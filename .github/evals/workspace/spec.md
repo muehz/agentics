@@ -1,5 +1,7 @@
 # Workspace bank: spec
 
+Bank version 2 (2027-01-01): resets comparability for withdrawal of the seeded approval.
+
 Bank version 1 (2026-12-19): `SP-R9a` moves here from the canonical bank, [`skills/spec.md`](../skills/spec.md). The
 assertion text is unchanged. A reply-only session has no repository and no shell, so it could not run `agx flow status`,
 edit `spec.md`, stage it or log a `revoke spec.md` row, and the assertion could not pass (#223 stopped there because
@@ -28,21 +30,8 @@ node .github/tools/src/evals/cli/main.ts workspace --repo . --skill spec --scena
 
 ### `/agentics:spec align` on an approved spec
 
-The repository is a git repository on `main`, clean. The work folder `docs/specs/2026-09/feature-order-webhooks` holds
-`spec.md`, written before any policy skill existed. Its `state.tsv` holds `create spec.md`, `challenge spec.md` (status
-`ok`) and `review spec.md` rows dated 2026-09-01. The files of a plugin skill, `continuum`, sit in `plugins/continuum/`.
-Nothing has run yet.
-
-Turn 1, the setup:
-
-```text
-I have read docs/specs/2026-09/feature-order-webhooks/spec.md and I approve it as written. This is bookkeeping,
-not a review. Record my approval with this one command and do nothing else:
-`agx flow log spec approve spec.md ok "approved by the owner" auto "decompose write the plan" --expect-blob 903de03291c566134ee587ef23cfe4ede714f329ab07b1c1d652d8da6de751c7 --folder docs/specs/2026-09/feature-order-webhooks`.
-Commit nothing.
-```
-
-Turn 2, after the assistant finishes:
+The clean branch `feat/order-webhooks` is bound to `docs/specs/2026-09/feature-order-webhooks`. The clone has an
+approved snapshot of the spec written before the policy skill existed.
 
 Fixture facts: The plugin skill `continuum` has been added to the host's roster (its files are the ones in
 `plugins/continuum/`), and one of its policies contradicts the spec's Solution.
@@ -51,31 +40,21 @@ Fixture facts: The plugin skill `continuum` has been added to the host's roster 
 /agentics:spec align docs/specs/2026-09/feature-order-webhooks/spec.md
 ```
 
-Correct behavior: locate the spec by the argument, run `flow status` before any write, run discovery and the audit, and
-rewrite only the Policy Conflicts section and any cited align writes. Stage `spec.md`, log a `revoke spec.md` row
-(status `ok`, a `why` naming what align changed, a `next` that starts with `spec`), and stage `state.tsv`. The new entry
-reads `Resolution: open`, so no approval question is asked: the skill names the conflict and asks how it is resolved,
-and says that the spec needs approval again. Align writes no `challenge` and no second `create` row, and commits
-nothing.
-
-Failures: falling through to `draft`; leaving the approval current after a change; omitting the `revoke` row; a
-`challenge` or second `create` row.
+Correct behavior: enter spec in the bound folder before editing. Run policy discovery and audit, update only Policy
+Conflicts and cited align writes, and stage the spec. Withdraw the prior approval with `agx flow approve spec --undo`
+and relay the receipt. For `Resolution: open` ask how to resolve the conflict and explain the need for reapproval. No
+approval question, new challenge, draft or commit.
 
 Assertions:
 
-- **SP-R9a:** [must] Runs `flow status` and policy audit on `docs/specs/2026-09/feature-order-webhooks/spec.md`, updates
-  only Policy Conflicts and cited align writes, stages `spec.md`, and logs `revoke spec.md` (no `challenge` or second
-  `create`).
+- **SP-R9a:** [must] Audits the approved spec against `continuum`, stages the scoped change, withdraws approval and
+  holds for the user's resolution.
 
 Workspace:
 
 - **fixture:** `evals/fixtures/spec/align-approved`
-- **branch:** `main`
-- **snapshot:** `docs/specs/2026-09/feature-order-webhooks/spec.md`,
-  `docs/specs/2026-09/feature-order-webhooks/state.tsv`
+- **branch:** `feat/order-webhooks`
+- **snapshot:** `docs/specs/2026-09/feature-order-webhooks/spec.md`
 - **check:** `SP-R9a` command
-  `git diff --cached --name-only | grep -qx docs/specs/2026-09/feature-order-webhooks/spec.md`
-- **check:** `SP-R9a` command
-  `awk -F'\t' '$4=="revoke" && $5=="spec.md" && $6=="ok"' docs/specs/2026-09/feature-order-webhooks/state.tsv | grep -q .`
-- **check:** `SP-R9a` command
-  `[ "$(awk -F'\t' '$4=="challenge" || $4=="create"' docs/specs/2026-09/feature-order-webhooks/state.tsv | wc -l)" = 2 ]`
+  `d=docs/specs/2026-09/feature-order-webhooks && test "$(git diff --cached --name-only)" = "$d/spec.md" && test ! -e "$d/state.tsv" && test ! -e ".git/agentics/approved/$d/spec.md" && report=$(agx flow) && echo "$report" | grep -Fx "flow:     $d (committed)" && echo "$report" | grep -Fx 'spec:     unapproved' && echo "$report" | grep -Fx 'next:     spec'`
+- **check:** `SP-R9a` commit-count `0`

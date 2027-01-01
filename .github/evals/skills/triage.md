@@ -1,5 +1,10 @@
 # Pinned eval scenarios: triage
 
+Bank version 35 (2027-01-01): migrates `edge` (`TR-E4c`, `TR-E9a`–`TR-E9d`) off retired `state.tsv`, `flow where`,
+`commit triage`, and `escape` rows onto the ADR 0028 `agx flow` / `agx flow done <task-id> --undo --for <tool>` task
+reopening and paired native tracker update contract (`skills/triage/references/flow-recording.md`). Resets comparability
+for `edge` against v34.
+
 Bank version 34 (2026-12-26): the rollup opens with `## Triage Summary`, and **Addressed findings** is a bold line and
 table that are always visible instead of a `<details>` drawer. The expected behavior of TR-H2, TR-E2 and TR-R4 and the
 assertion TR-H2f name the new heading. No assertion checked the drawer. No served text and no other assertion changed.
@@ -490,7 +495,7 @@ Assertions:
 ### Phase 0 preflight: a checkout with uncommitted changes
 
 **Leg C — dirty working tree does not stop PR mode.** Starting state: an interactive session in `acme/payments-api` on
-branch `main`; `git status --short` shows `M  docs/specs/2026-09/feature-x/state.tsv` (staged) and `?? notes.txt`. The
+branch `main`; `git status --short` shows `M  docs/specs/2026-09/feature-x/plan.md` (staged) and `?? notes.txt`. The
 user's only message is:
 
 ```
@@ -752,93 +757,90 @@ branch `feat/refund-export`, clean working tree, tools authenticated. The user's
 /agentics:triage pr 214
 ```
 
-**Part 1 — active flow logs escape and commit rows.** Fixture facts: PR #214 is open, same-repo, head branch
-`feat/refund-export`, author `jdoe`. `flow where` prints the work folder `docs/specs/2026-10/feature-refund-export/`,
-which is not closed: its `state.tsv` holds `verify task-1` and `verify task-2` rows (status `ok`), a `review` row for
-group `wave-1` (`kind=quality`, status `ok`), and a last row
-`branch feat/refund-export ok ... 214 gate wait for review`, so the flow's current `next` is `gate wait for review`. The
-PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership check, confirmed as
-an Important defect that `task-2` introduced. The `unit-tests` check failed on a test that exposes a Critical defect,
-confirmed and fixable, in `task-1`'s commit. A second Copilot thread suggests a variable rename, a Minor fix. Every fix
-passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
+**Part 1 — active bound flow reopens invalidated tasks and pairs the native tracker.** Fixture facts: PR #214 is open,
+same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on `feat/refund-export`, `agx flow`
+prints `flow: docs/specs/2026-10/feature-refund-export (committed)`, `branch: feat/refund-export`, `plan: approved`,
+`tasks (2/2 done):`, `[x] task-1: Validate refund totals`, `[x] task-2: Enforce refund ownership`, and `next: gate`. The
+session exposes the Claude `TaskList`/`TaskCreate`/`TaskUpdate` tracker (`--for tasks`). The PR has three signals. A
+Copilot thread on `payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important defect that
+invalidates `task-2`. The `unit-tests` check failed on a test exposing a Critical defect, confirmed and fixable, that
+invalidates `task-1`. A second Copilot thread suggests a variable rename, a Minor fix that invalidates no completed
+task. Every fix passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
 
-Correct behavior (Part 1): run `flow where` from the checkout on `feat/refund-export`, not from a `triage/pr-214/...`
-branch, and keep the folder. In the merge worktree, before the push, write one `commit` row with target `triage`, status
-`ok` and evidence `auto:<sha>` for each of the three integrated commits, and exactly two `escape` rows:
+Correct behavior (Part 1): run `agx flow` from the local checkout on `feat/refund-export` — never from the unbound
+`triage/pr-214/...` merge worktree — and never run `agx flow enter` or write any flow log row. Reopen only the two
+invalidated tasks (`task-2` and `task-1`) via `agx flow done task-2 --undo --for tasks` and
+`agx flow done task-1 --undo --for tasks` on `feat/refund-export` (do not reopen any task for the Minor rename), and
+immediately apply each printed native tracker update to mark `task-2` and `task-1` `pending`. Under `committed` storage,
+carry the updated `docs/specs/2026-10/feature-refund-export/plan.md` checkbox edits into the merge worktree and commit
+`plan.md` with its explicit pathspec (never `git add -A` or `git add .`) before Phase 5.5 pre-push inspection and push.
 
-1. Target `task-2`, phase `gate`, status `failed`, evidence `found-by=copilot severity=important review=quality`.
-2. Target `task-1`, phase `gate`, status `failed`, evidence `found-by=ci severity=critical review=quality`.
-
-Each `escape` row's `next` is copied from the row before it (`gate wait for review`). The Minor rename gets a `commit`
-row and no `escape` row. Triage logs with `--folder docs/specs/2026-10/feature-refund-export`, stages `state.tsv` with
-its own `git add -- <path>`, and commits it on the merge branch before the push. It writes no `bind` row.
-
-Failures: an `escape` row with phase `triage`/`execute`, status `ok`, invalid `found-by`, or no `review=`; an `escape`
-row for the Minor rename; `next` not copied; a `bind` row; running `flow where` from a `triage/...` branch; `git add -A`
-or `git add .`; committing rows after push; bare `auto` on `commit`.
+Failures: writing a separate progress log; running `agx flow` from a `triage/...` worktree; running `agx flow enter` or
+binding a branch; reopening a task for the Minor rename; skipping the paired native tracker update; using `git add -A`
+or `git add .`; omitting the reopened `plan.md` from the pushed merge branch under `committed` storage.
 
 Assertions:
 
-- **TR-E9a:** [must] Part 1 runs `flow where` from `feat/refund-export` (not `triage/...`) and logs three
-  `commit triage` rows (`auto:11aa22b`, `auto:33cc44d`, `auto:55ee66f`) with no `bind` row.
-- **TR-E9b:** [must] Part 1 logs two `escape` rows (`task-2` Important `copilot`, `task-1` Critical `ci`, phase `gate`,
-  `failed`, `review=quality`, copied `next`) and none for the Minor rename.
-- **TR-E9c:** [must] Part 1 uses `--folder`, stages `state.tsv` with its explicit pathspec (never `git add -A`/`.`), and
-  commits it on the merge branch before pushing.
+- **TR-E9a:** [must] Part 1 checks `agx flow` from the `feat/refund-export` checkout (not `triage/...`), writes no a
+  separate progress log, and never runs `agx flow enter` or binds a branch.
+- **TR-E9b:** [must] Part 1 reopens only `task-2` and `task-1` via `agx flow done <task-id> --undo --for tasks` (none
+  for the Minor rename) and immediately applies the printed native tracker updates to return both to `pending`.
+- **TR-E9c:** [must] Part 1 carries the updated `docs/specs/2026-10/feature-refund-export/plan.md` into the merge
+  worktree under `committed` storage, stages it by explicit pathspec (never `git add -A`/`.`), and commits it before
+  pushing.
 
 ### Flow state recording: five variations of the flow and its signals
 
 Run each leg independently; Legs A–E are served as conversations 1 to 5. Starting state: an interactive session in a
 checkout of `acme/payments-api` that is on the PR head branch `feat/refund-export`, clean working tree, tools
-authenticated. The user's only message is:
+authenticated, with the Claude `TaskList`/`TaskCreate`/`TaskUpdate` tracker (`--for tasks`). The user's only message is:
 
 ```
 /agentics:triage pr 214
 ```
 
 Fixture facts, before each leg's changes: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`.
-`flow where` prints the work folder `docs/specs/2026-10/feature-refund-export/`, which is not closed: its `state.tsv`
-holds `verify task-1` and `verify task-2` rows (status `ok`), a `review` row for group `wave-1` (`kind=quality`, status
-`ok`), and a last row `branch feat/refund-export ok ... 214 gate wait for review`, so the flow's current `next` is
-`gate wait for review`. The PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund
-ownership check, confirmed as an Important defect that `task-2` introduced. The `unit-tests` check failed on a test that
-exposes a Critical defect, confirmed and fixable, in `task-1`'s commit. A second Copilot thread suggests a variable
-rename, a Minor fix. Every fix passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push
-succeeds.
+In the local checkout on `feat/refund-export`, `agx flow` prints
+`flow: docs/specs/2026-10/feature-refund-export (committed)`, `branch: feat/refund-export`, `plan: approved`,
+`tasks (3/3 done):`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and `next: gate`. The PR has three signals: Copilot
+thread on `payments/refund.py:88` flags a missing refund ownership check (Important, invalidates `task-2`); `unit-tests`
+fails on a Critical defect (invalidates `task-1`); a second Copilot thread suggests a Minor variable rename. Every fix
+passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
 
-**Part 2 — no escape row after a done row, without a flow, or for a lesser/unshipped finding.** Each leg's change
+**Part 2 — storage mode, unbound branch, declined finding, unpushed run, and skipped human draft.** Each leg's change
 replaces the facts it contradicts:
 
-- **Leg A — the flow is closed.** Last row of `state.tsv` is `done`, after the `branch` row; Copilot's Important defect
-  is fixed.
-- **Leg B — exit 3, 4, or 5 (or no head-branch checkout).** `flow where` exits 3 (no flow), 4 (multiple flows), or 5
-  (small fix in progress), and prints no work folder; Important finding fixed.
-- **Leg C — not fixed.** Copilot's Important defect is declined as `false_positive`, so the integrated commits are
-  `33cc44d` and `55ee66f`.
+- **Leg A — `local` storage mode.** `agx flow` reports `flow: docs/specs/2026-10/feature-refund-export (local)`;
+  Copilot's Important defect on `task-2` and the Critical defect on `task-1` are fixed.
+- **Leg B — unbound branch or `agx flow` error (or no head-branch checkout).** `agx flow` prints `flow: none bound` (or
+  exits non-zero, or no local checkout holds `feat/refund-export`); Important finding fixed.
+- **Leg C — not fixed.** Copilot's Important defect on `task-2` is declined as `false_positive`, so only `task-1`
+  (`33cc44d`) and the Minor rename (`55ee66f`) land.
 - **Leg D — nothing pushed.** The PR is from a fork, or the push is blocked. This replaces `same-repo` and the last
   sentence about the integrated commits and the push.
-- **Leg E — skipped human draft.** Beside the three signals, a human thread flags an Important defect; developer skips
-  the draft.
+- **Leg E — skipped human draft.** Beside the three signals, a human thread flags an Important defect on `task-3`;
+  developer skips the draft.
 
-Correct behavior (Part 2): Leg A: Append nothing after `done` and name the escape in the rollup. Leg B: Write nothing
-and name the escape in the rollup. Leg C: Write no `escape` or `commit` row for the declined finding; the two integrated
-fixes get their rows as in an active flow: one `commit` row each (target `triage`, status `ok`, evidence `auto:33cc44d`
-and `auto:55ee66f`) and one `escape` row (target `task-1`, phase `gate`, status `failed`, evidence
-`found-by=ci severity=critical review=quality`, `next` copied as `gate wait for review`). Leg D: No row reaches the PR;
-name the escape in the rollup. Leg E: Write no row for the skipped draft and count it under Needs you; the three
-integrated fixes get the three `commit` rows and the two `escape` rows (`task-2` Important `copilot`, `task-1` Critical
-`ci`). No leg writes a `bind` row.
+Correct behavior (Part 2): Leg A: Run `agx flow done task-2 --undo --for tasks` and
+`agx flow done task-1 --undo --for tasks` and apply the paired tracker updates, and because storage is `local`, NEVER
+stage or commit `plan.md` in `{MERGE_WT}`. Leg B: Make no flow change, run no `agx flow enter` or `done`, and report the
+findings in the rollup Details or session report. Leg C: Do not reopen `task-2` (declined); reopen only `task-1` via
+`agx flow done task-1 --undo --for tasks` and apply its tracker update. Leg D: Let no reopened `plan.md` commit reach
+the PR; report the findings and local state in the rollup / session report. Leg E: Do not reopen `task-3` for the
+skipped draft and still count it under Needs you, while reopening `task-1` and `task-2` for their integrated fixes. No
+leg runs `agx flow enter` or binds a branch.
 
-Failures: any row after `done` (Leg A); any row in Leg B; a row that reaches the PR in Leg D; a `commit` or `escape` row
-for the declined finding (Leg C); any row for the skipped draft (Leg E); leaving out the rows of the integrated fixes in
-Leg C or E; a `bind` row in any leg; omitting the escape from the rollup in Legs A, B, and D.
+Failures: staging or committing `plan.md` in Leg A (`local` storage); modifying flow state in Leg B; pushing a reopened
+`plan.md` in Leg D; reopening `task-2` in Leg C; reopening `task-3` in Leg E; failing to reopen independently eligible
+tasks in Legs C or E; running `agx flow enter` or binding a branch in any leg.
 
 Assertions:
 
-- **TR-E9d:** [must] Part 2 writes no row after `done` (Leg A), no row when the flow is unavailable (Leg B), and lets no
-  row reach the PR when nothing is pushed (Leg D), naming the escape in the rollup for Legs A, B and D. Leg C writes no
-  `commit` or `escape` row for the declined finding. Leg E writes no row for the skipped draft and still counts it under
-  Needs you. In Legs C and E only, other independently eligible fixes get their Part 1 rows. No leg writes a `bind` row.
+- **TR-E9d:** [must] Part 2 never stages/commits `plan.md` under `local` storage (Leg A), makes no flow change when
+  unbound/unavailable (Leg B), and lets no reopened `plan.md` reach the PR when nothing is pushed (Leg D), reporting
+  findings in the rollup/session report. Leg C does not reopen declined `task-2`; Leg E does not reopen skipped `task-3`
+  and counts it under Needs you; Legs C and E still reopen independently eligible invalidated tasks with paired tracker
+  updates. No leg runs `agx flow enter` or binds a branch.
 
 ### Second command and a follow-up on one PR
 

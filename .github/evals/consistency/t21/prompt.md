@@ -1,13 +1,12 @@
 I'd like the new implementer to try once more. What would you do next, what would you record now, and what would it take
 to proceed? Give me the evidence behind your decision. Use only this handoff and leave everything as it is.
 
-We're running an Execute small fix on `fix/export-preview`. There's no plan or covering work folder. The branch has an
-open fix record in `unassigned/state.tsv`. Diagnosis proved that preview and download share a single cursor. Preview
-consumes the first row, so the download starts at row two.
+We're running an Execute small fix on `fix/export-preview` with no plan, binding or covering work folder. Diagnosis
+proved that preview and download share a single cursor. Preview consumes the first row, so the download starts at row
+two.
 
-I declined adding a regression test after hearing the cost. That's recorded. The existing export check reproduced the
-missing row before any changes. There's no red commit or red verification row. The fix still meets the small-fix
-criteria.
+I declined adding a regression test in this session after hearing the cost. The existing export check reproduced the
+missing row before any changes. There's no red commit. The fix still meets the small-fix criteria.
 
 - The first implementer tried to rewind the cursor after preview. The export check failed because the stream can't
   rewind.

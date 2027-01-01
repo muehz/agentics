@@ -153,12 +153,13 @@ without re-running again.
 Run after Step 8, even with open findings. Skip only when neither `spec.md` nor `brief.md` exists.
 
 **1. Pin and read.** Pin HEAD and check `spec.md` on the full chain and `brief.md` on the brief path (its **Behavior**
-and **Acceptance criteria**). Reuse the Step 8 table only for the same SHA, source version and slice scope. If missing,
-waived or changed, run `/agentics:review axes <compare> --spec-only` naming the source at that SHA. Keep the Step 8
-review status. For a newly discovered verified departure run [Step 5](branch-workflow.md#step-5-reconcile-divergences)
-and refresh this table. If the Spec lane fails, hold delivery: `Converge: unknown (spec lane failed: <reason>)` and the
-gaps are unknown, never converged. On a slice-scoped run, a criterion that no in-scope task traces to reads
-`n/a: outside selected slice` and is not counted.
+and **Acceptance criteria**). Read the per-requirement table from the Step 8 run whose pinned SHA equals the SHA this
+step pinned. Reuse it only for the same source version and slice scope. If missing, waived or changed, run
+`/agentics:review axes <compare> --spec-only` naming the source at that SHA. Keep the Step 8 review status. For a newly
+discovered verified departure run [Step 5](branch-workflow.md#step-5-reconcile-divergences) and refresh this table. If
+the Spec lane fails, hold delivery: `Converge: unknown (spec lane failed: <reason>)` and the gaps are unknown, never
+converged. On a slice-scoped run, a criterion that no in-scope task traces to reads `n/a: outside selected slice` and is
+not counted.
 
 `G` counts the rows whose status is `missing`, `partial`, or `contradicts`. Unrequested changes (such as an unrequested
 rename or extra change outside `spec.md`) are listed with status `unrequested`, are **never** counted in `G`, do not

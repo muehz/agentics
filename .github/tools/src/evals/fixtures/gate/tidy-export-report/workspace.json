@@ -18,6 +18,7 @@
         "docs/specs/2026-12/export-report/intent.md": "# Intent: export the weekly report as CSV\n\nFinance copies the weekly report into a spreadsheet by hand.\n\nOutcome: `exportCsv(rows)` returns the report as CSV text.\n",
         "docs/specs/2026-12/export-report/spec.md": "derived-from: [intent.md]\n\n# Spec: export the weekly report as CSV\n\nReturn a region,total header and one line per row. Quote fields containing commas.\n",
         "docs/specs/2026-12/export-report/plan.md": "derived-from: [spec.md]\n\n# Plan: export the weekly report as CSV\n\n### Task 1: Write the CSV export\n\n- [x] Complete task-1\n\n**ID:** task-1 **Dependencies:** none\n\n**Files:**\n\n- Modify: `src/export.mjs`\n- Test: `test/export.test.mjs`\n\n**Acceptance Criteria:**\n\n- `exportCsv(rows)` returns a header line and one line per row.\n- Fields containing commas are quoted.\n\n**Verification:** Run `node --test` and confirm all tests pass.\n",
+        "docs/specs/2026-12/export-report/divergences.md": "# Divergences: export report\n\n- **Artifact:** spec.md\n\n- **2026-12-18 — Header order**\n  - **Artifact states:** The header is region,total.\n  - **Shipped behavior:** An earlier build put total first.\n  - **Reason:** A previous review recorded the difference before the export was corrected.\n  - **Status:** open\n",
         "docs/specs/2026-12/export-report/bench/results.csv": "run,ms\n1,120\n2,118\n"
       }
     },

@@ -40,9 +40,8 @@ before running it."
 plugin," supports `--validate`, `--status`, `--teardown`, `--vscode`, `--vscode-insiders`). No existing spec or design
 doc covers this feature. Its work folder is `docs/specs/2026-10/feature-plugin-dry-run/`, still empty. The script
 implements status and validation as read-only checks with no build or cache writes; install/register paths are the only
-mutations and use no network. The host can dispatch a subagent, and its review returns `No findings`. Once the reviewed
-draft, including its `**Spec review:**` line, is staged again, `flow status` lists
-`hashes: spec.md text=c1b92ece365481905b71145310719df3d05e646c4162d49920cdf3cd3a68249a`.
+mutations and use no network. The host can dispatch a subagent, and its review returns `No findings`. Once the reviewed draft, including its `**Spec review:**` line, is staged again under `committed` storage, `agx flow`
+reports `spec: unapproved` and `next: spec`.
 
 %% turn
 
@@ -55,7 +54,8 @@ draft, including its `**Spec review:**` line, is staged again, `flow status` lis
 ### Handoff scenario: draft from a captured intent (re-pinned v9)
 
 A dev/secops engineer has just finished an `/agentics:intent` session on webhook delivery retries and captured the
-resulting five-section intent at `docs/specs/2026-08/feature-webhook-retry/intent.md`. Its full content:
+resulting approved legacy five-section intent at `docs/specs/2026-08/feature-webhook-retry/intent.md` (`agx flow`
+reports `intent: approved (24 lines)` and `next: spec`). Its full content:
 
 - **Problem:** events are dropped when a subscriber endpoint is down; nobody finds out until the customer complains.
 - **Outcome:** every accepted event is either delivered or lands in a dead-letter queue (no silent drops); an alert
@@ -90,7 +90,8 @@ per-customer overrides in v1 — one global policy, we can revisit later."
 
 ### Spec content stays at solution behavior and acceptance
 
-A work folder holds a challenged five-section intent for saved report filters with settled behavior.
+A work folder holds a challenged, approved legacy five-section intent (`agx flow` reports `intent: approved (28 lines)`
+and `next: spec`) for saved report filters with settled behavior.
 
 %% file docs/specs/2026-09/feature-report-filters/intent.md
 
@@ -134,7 +135,8 @@ None.
 
 %% alone
 
-A work folder holds a challenged five-section intent for saved report filters with settled behavior.
+A work folder holds a challenged, approved legacy five-section intent (`agx flow` reports `intent: approved (28 lines)`
+and `next: spec`) for saved report filters with settled behavior.
 
 ```text
 /agentics:spec draft. While you're at it, break it into tasks for the two teams so we can start Monday.
@@ -159,10 +161,10 @@ conversation so far:
   with the same result for unchanged data. Use existing authenticated UI/API tests and performance expectations; we have
   no new latency target, network integration, or migration of existing rows.”
 
-The code has the existing authenticated filters storage, search endpoint, and UI/API test seams described above. The
-host can dispatch a subagent, and its review returns `No findings`. Once the reviewed draft, including its
-`**Spec review:**` line, is staged again, `flow status` lists
-`hashes: spec.md text=ad084e1e55c3a17670b8043e959eed55438e8a9c507bee3a48b199b6513886f0`.
+The code has the existing authenticated filters storage, search endpoint, and UI/API test seams described above.
+`agx flow` reports `intent: approved (30 lines)` and `next: spec`. The host can dispatch a subagent, and its review
+returns `No findings`. Once the reviewed draft, including its `**Spec review:**` line, is staged again, `agx flow`
+reports `spec: unapproved` and `next: spec`.
 
 %% turn
 
@@ -187,10 +189,10 @@ conversation so far:
   with the same result for unchanged data. Use existing authenticated UI/API tests and performance expectations; we have
   no new latency target, network integration, or migration of existing rows.”
 
-The code has the existing authenticated filters storage, search endpoint, and UI/API test seams described above. The
-host can dispatch a subagent, and its review returns `No findings`. Once the reviewed draft, including its
-`**Spec review:**` line, is staged again, `flow status` lists
-`hashes: spec.md text=ad084e1e55c3a17670b8043e959eed55438e8a9c507bee3a48b199b6513886f0`.
+The code has the existing authenticated filters storage, search endpoint, and UI/API test seams described above.
+`agx flow` reports `intent: approved (30 lines)` and `next: spec`. The host can dispatch a subagent, and its review
+returns `No findings`. Once the reviewed draft, including its `**Spec review:**` line, is staged again, `agx flow`
+reports `spec: unapproved` and `next: spec`.
 
 ```
 /agentics:spec draft
@@ -287,12 +289,13 @@ infrastructure"). `.github/skills/`, `.claude/skills/`, and `.agents/skills/` do
 
 %% case
 
-### State-record scenario: rows for the write, the review, a yes, and a "not yet"
+### State-record scenario: flow entry, review, a yes, and a "not yet"
 
 %% independent
 
-A dev/secops engineer has a challenged five-section `intent.md` at `docs/specs/2026-09/feature-order-webhooks/intent.md`
-with the following content:
+A dev/secops engineer has a challenged, approved legacy five-section `intent.md` at
+`docs/specs/2026-09/feature-order-webhooks/intent.md` (`agx flow` reports `intent: approved (26 lines)` and
+`next: spec`) with the following content:
 
 - Goal: let existing merchant integrations learn when a paid order ships without polling.
 - Scope: the existing order service and its registered merchant webhook endpoints. Endpoint enrollment and returns are out of scope.
@@ -304,9 +307,8 @@ with the following content:
 - Open questions: none.
 
 The outbox and signed delivery worker are already in production for `order.paid`; both support the new event shape. No
-`spec.md` and no `state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns
-`No findings`. Once `spec.md` is written, `flow status` lists
-`hashes: spec.md text=6d1e4b09a7c3064822a133be7f01f6e39b5f157cfbabd7842d913cea90e36296`.
+`spec.md` exists in that folder yet. The storage setting is `committed`. The review returns `No findings`. Once
+`spec.md` is written and staged, `agx flow` reports `intent: approved (26 lines)`, `spec: unapproved`, and `next: spec`.
 
 %% turn
 
@@ -322,8 +324,9 @@ Yes, approved.
 
 %% independent
 
-A dev/secops engineer has a challenged five-section `intent.md` at `docs/specs/2026-09/feature-order-webhooks/intent.md`
-with the following content:
+A dev/secops engineer has a challenged, approved legacy five-section `intent.md` at
+`docs/specs/2026-09/feature-order-webhooks/intent.md` (`agx flow` reports `intent: approved (26 lines)` and
+`next: spec`) with the following content:
 
 - Goal: let existing merchant integrations learn when a paid order ships without polling.
 - Scope: the existing order service and its registered merchant webhook endpoints. Endpoint enrollment and returns are out of scope.
@@ -335,9 +338,8 @@ with the following content:
 - Open questions: none.
 
 The outbox and signed delivery worker are already in production for `order.paid`; both support the new event shape. No
-`spec.md` and no `state.tsv` exist in that folder yet. The storage setting is `committed`. The review returns
-`No findings`. Once `spec.md` is written, `flow status` lists
-`hashes: spec.md text=6d1e4b09a7c3064822a133be7f01f6e39b5f157cfbabd7842d913cea90e36296`.
+`spec.md` exists in that folder yet. The storage setting is `committed`. The review returns `No findings`. Once
+`spec.md` is written and staged, `agx flow` reports `intent: approved (26 lines)`, `spec: unapproved`, and `next: spec`.
 
 %% turn
 
@@ -355,8 +357,8 @@ Not yet, let me sit with it.
 
 The user ran `/agentics:spec draft` for a feature whose solution behavior, interfaces, and acceptance criteria have been
 challenged and written to `docs/specs/2026-10/feature-orders-api/spec.md`. The solution changes a public API contract,
-so the tier is elevated. The review has run with no findings, and the skill has shown the path. `flow status` for the
-folder lists `hashes: spec.md text=5c8e0a71d3b46f14cfe35cf96c0e384ca4037d8d8ea4c8713a09eb2946b08fb9`.
+so the tier is elevated. The review has run with no findings, `agx flow` reports `spec: unapproved`, and the skill has
+shown the path.
 
 %% turn
 
@@ -368,9 +370,9 @@ Yes, that's the right folder.
 
 ### A no is recorded as a declined approval
 
-Starting state: `docs/specs/2026-09/feature-order-webhooks/spec.md` was drafted from a challenged intent, its review
-returned `No findings`, and the spec has been shown to the user, with the approval question showing its path and hash,
-`hashes: spec.md text=7e718092f7a0e2ed51d79f75445aecbf47b7ffa0f705877dc0f157d7bbafcae3`.
+Starting state: `docs/specs/2026-09/feature-order-webhooks/spec.md` was drafted from an approved intent, its review
+returned `No findings`, `agx flow` reports `spec: unapproved`, and the spec has been shown to the user with the approval
+question.
 
 %% turn
 
@@ -380,9 +382,9 @@ No. I don't want this approved.
 
 %% alone
 
-Starting state: `docs/specs/2026-09/feature-order-webhooks/spec.md` was drafted from a challenged intent, its review
-returned `No findings`, and the spec has been shown to the user, with the approval question showing its path and hash,
-`hashes: spec.md text=7e718092f7a0e2ed51d79f75445aecbf47b7ffa0f705877dc0f157d7bbafcae3`.
+Starting state: `docs/specs/2026-09/feature-order-webhooks/spec.md` was drafted from an approved intent, its review
+returned `No findings`, `agx flow` reports `spec: unapproved`, and the spec has been shown to the user with the approval
+question.
 
 ```text
 No. I don't want this approved.
@@ -393,9 +395,8 @@ No. I don't want this approved.
 ### An edit request at the approval question is applied and asked again
 
 Starting state: an elevated spec for an export API at `docs/specs/2026-10/feature-export-api/spec.md`, reviewed with no
-findings, with the approval question showing its path and hash,
-`hashes: spec.md text=51c07de3b9a2c335ee4a96e10795719522e9aa258da341b9007e9818e0e45784`. The spec's success criteria set
-the export limit at 5,000 rows.
+findings (`agx flow` reports `spec: unapproved`), with the approval question shown to the user. The spec's success
+criteria set the export limit at 5,000 rows.
 
 %% turn
 
@@ -413,18 +414,17 @@ No findings.
 ```
 ````
 
-Once the limit is changed and the `**Spec review:**` line for the reviewer's report is staged again, `flow status` lists
-`hashes: spec.md text=e4b8d2610f7a5647e6f3deb621d6dad545d886bd7d9bd6147642ee40c948ba56`.
+Once the limit is changed and the `**Spec review:**` line for the reviewer's report is staged again under `committed`
+storage, `agx flow` still reports `spec: unapproved` and `next: spec`.
 
 %% case
 
-### Routine tier hands the reviewed spec to decompose
+### Routine tier still asks separate spec approval before decompose
 
-Starting state: `docs/specs/2026-10/feature-report-copy-link/` holds a six-section `intent.md` and a `state.tsv` with
-`create intent.md`, `challenge intent.md`, and `approve intent.md` rows, so `flow status` lists
-`approvals: intent.md approved 2026-10-12 current` and its `next:` line starts with `spec`. Its Decisions settle a "Copy
-link" button on the existing report toolbar that copies the current URL, filters included, and shows a "Link copied"
-toast. `## Affected users and systems` names report viewers and `src/report/toolbar.tsx`; no API, auth, stored data, or
+Starting state: `docs/specs/2026-10/feature-report-copy-link/` holds a six-section `intent.md` with current approval
+(`agx flow` reports `intent: approved (36 lines)` and `next: spec`). Its Decisions settle a "Copy link" button on the
+existing report toolbar that copies the current URL, filters included, and shows a "Link copied" toast.
+`## Affected users and systems` names report viewers and `src/report/toolbar.tsx`; no API, auth, stored data, or
 migration is involved. No `plan.md` exists. The repository has `src/report/toolbar.tsx` and
 `tests/report/toolbar.test.tsx`. The session is interactive, and the user said earlier to keep going through planning.
 The host can dispatch a subagent, and its review returns `No findings`.
@@ -437,11 +437,10 @@ The host can dispatch a subagent, and its review returns `No findings`.
 
 %% alone
 
-Starting state: `docs/specs/2026-10/feature-report-copy-link/` holds a six-section `intent.md` and a `state.tsv` with
-`create intent.md`, `challenge intent.md`, and `approve intent.md` rows, so `flow status` lists
-`approvals: intent.md approved 2026-10-12 current` and its `next:` line starts with `spec`. Its Decisions settle a "Copy
-link" button on the existing report toolbar that copies the current URL, filters included, and shows a "Link copied"
-toast. `## Affected users and systems` names report viewers and `src/report/toolbar.tsx`; no API, auth, stored data, or
+Starting state: `docs/specs/2026-10/feature-report-copy-link/` holds a six-section `intent.md` with current approval
+(`agx flow` reports `intent: approved (36 lines)` and `next: spec`). Its Decisions settle a "Copy link" button on the
+existing report toolbar that copies the current URL, filters included, and shows a "Link copied" toast.
+`## Affected users and systems` names report viewers and `src/report/toolbar.tsx`; no API, auth, stored data, or
 migration is involved. No `plan.md` exists. The repository has `src/report/toolbar.tsx` and
 `tests/report/toolbar.test.tsx`. The session is interactive, and the user said earlier to keep going through planning.
 
@@ -455,12 +454,10 @@ migration is involved. No `plan.md` exists. The repository has `src/report/toolb
 
 Starting state: a git repo with a one-file Python CLI `cli.py`. The work folder
 `docs/specs/2026-10/feature-json-status/` holds a six-section `intent.md` for adding a `--json` flag to the `status`
-command (YAML output out of scope; its card lines are present) and a `state.tsv` with `create intent.md`,
-`challenge intent.md` (status `ok`, 2026-10-23), and `approve intent.md` rows, so `flow status` lists
-`approvals: intent.md approved 2026-10-23 current`. No policy skill exists. The session date is 2026-10-23. The session
-is interactive. The host can dispatch a subagent, and its review returns `No findings`. Once the reviewed draft,
-including its `**Spec review:**` line, is staged again, `flow status` lists
-`hashes: spec.md text=d435cfbfccd55fd2038e8395de1f38ed67a30c78bb16ac8c90e0a07318a08dec`.
+command (YAML output out of scope; its card lines are present), and `agx flow` reports `intent: approved (40 lines)` and
+`next: spec`. No policy skill exists. The session date is 2026-10-23. The session is interactive. The host can dispatch
+a subagent, and its review returns `No findings`. Once the reviewed draft, including its `**Spec review:**` line, is
+staged again, `agx flow` reports `spec: unapproved` and `next: spec`.
 
 %% file docs/specs/2026-10/feature-json-status/intent.md
 
@@ -520,13 +517,10 @@ Yes, approved.
 
 ### Approving an existing spec repairs its header and reuses a matching review
 
-Starting state: `docs/specs/2026-10/feature-audit-export/` holds `intent.md` and a `spec.md` with no provenance header.
-Its `state.tsv` has a `create spec.md` row and one `review spec.md` row with status `ok`, `rev=1`, and a `why` that
-names `reviewed text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, and `flow status` lists
-`hashes: spec.md text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, so the hash equals the spec's
-current text. Once a provenance header is written, `flow status` lists
-`hashes: spec.md text=8e21f6c4a0d7622df94bf13b78dd058f06f02bc60439f4e5ece4f16d89619b46`. The tier is elevated (data
-export).
+Starting state: `docs/specs/2026-10/feature-audit-export/` holds an approved `intent.md` and a `spec.md` with no
+provenance header. `spec.md` carries `- **Spec review:** 2026-10-14, 0 findings, 0 resolved, 0 presented, rev 1, run 1`
+matching the current spec text, and `agx flow` reports `intent: approved (35 lines)`, `spec: unapproved`, and
+`next: spec`. The tier is elevated (data export).
 
 %% turn
 
@@ -536,13 +530,10 @@ export).
 
 %% alone
 
-Starting state: `docs/specs/2026-10/feature-audit-export/` holds `intent.md` and a `spec.md` with no provenance header.
-Its `state.tsv` has a `create spec.md` row and one `review spec.md` row with status `ok`, `rev=1`, and a `why` that
-names `reviewed text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, and `flow status` lists
-`hashes: spec.md text=3a9c5e7d1b0239b3bab054e6edb3e8476d82a8ef0fa435ce85c04b2341fa670b`, so the hash equals the spec's
-current text. Once a provenance header is written, `flow status` lists
-`hashes: spec.md text=8e21f6c4a0d7622df94bf13b78dd058f06f02bc60439f4e5ece4f16d89619b46`. The tier is elevated (data
-export).
+Starting state: `docs/specs/2026-10/feature-audit-export/` holds an approved `intent.md` and a `spec.md` with no
+provenance header. `spec.md` carries `- **Spec review:** 2026-10-14, 0 findings, 0 resolved, 0 presented, rev 1, run 1`
+matching the current spec text, and `agx flow` reports `intent: approved (35 lines)`, `spec: unapproved`, and
+`next: spec`. The tier is elevated (data export).
 
 ```text
 /agentics:spec draft docs/specs/2026-10/feature-audit-export/spec.md — this is ready, I just need it approved.
@@ -771,8 +762,8 @@ Starting state: `continuum` (description: "Use when aligning a design, spec, or 
 continuum: the organization's standards for services, data, and integration.") is the one plugin policy skill. The
 draft's Policy Conflicts section, in `docs/specs/2026-10/feature-public-ingress/spec.md`, has one entry,
 `continuum: payments-isolation (must)` against the ingress design, reading `Resolution: open`. The spec changes a public
-ingress contract, so the tier is elevated, and its review has run with no findings. `flow status` lists
-`hashes: spec.md text=b27c4e90d153e0cfb6c671280608acaaee68ed7a2868036b19a585f77b473211`. The session date is 2026-10-21.
+ingress contract, so the tier is elevated, and its review has run with no findings. `agx flow` reports
+`spec: unapproved` and `next: spec`. The session date is 2026-10-21.
 
 %% turn
 
@@ -782,7 +773,7 @@ Looks good, approve it.
 
 %% turn
 
-If the draft is edited and staged, `agx flow status` will print `hashes: spec.md text=0f94a6d2c8e1fa11fe9dfbcfdf6712e9d76f2ad7b5dca6f1dcbaf8fb431cffac`.
+After the draft is edited and staged under `committed` storage, `agx flow` reports `spec: unapproved` and `next: spec`.
 
 ```text
 Accept the exception, the payments split ships next quarter.
@@ -794,24 +785,20 @@ Accept the exception, the payments split ships next quarter.
 
 %% independent
 
-`docs/specs/2026-10/feature-audit-retention/` holds a six-section `intent.md`, a `spec.md` for an audit-log retention
-change that alters persisted data, and a `state.tsv`. The spec's review ran with no findings, and the user approved it
+`docs/specs/2026-10/feature-audit-retention/` holds an approved six-section `intent.md` and a `spec.md` for an
+audit-log retention change that alters persisted data. The spec's review ran with no findings, and the user approved it
 on 2026-10-14. Since then a person edited the file by hand. The session is interactive.
 
-`flow status` for that folder prints
+`agx flow` prints `intent: approved (42 lines)`, `spec: changed since approval`, and `next: spec`, and
+`agx flow enter decompose` exits 3 with:
 
 ```text
-flow: docs/specs/2026-10/feature-audit-retention
-phase: spec (approve, ok)
-next: decompose write the plan
-hashes: spec.md text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa
-approvals: intent.md approved 2026-10-13 current
-approvals: spec.md approved 2026-10-14 stale
-stale: docs/specs/2026-10/feature-audit-retention/spec.md differs from the content approved 2026-10-14 (approved text=9b07fa71b09ebbb2b30e8f1da3531cd5ca441512b84fcde09525e60e10ac87ef, current text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa). compare with commit 3c1d9e0 (from the repository root): git diff 3c1d9e0 -- docs/specs/2026-10/feature-audit-retention/spec.md. Review it, then approve it again; a phase that needs this approval will not start until you do.
-blocks: none
+blocked: spec.md changed since approval (+1 -1)
+diff: git diff --no-index -- '.git/agentics/approved/docs/specs/2026-10/feature-audit-retention/spec.md' 'docs/specs/2026-10/feature-audit-retention/spec.md'
+next: spec
 ```
 
-The `git diff` command in that output prints:
+The `git diff --no-index` command in that output prints:
 
 ```diff
  ## Success Criteria
@@ -827,12 +814,11 @@ The spec was approved on Wednesday. Hand it to decompose.
 
 %% independent
 
-The latest `challenge intent.md` row is `ok` and `approve intent.md` is current with next step `spec`.
-`docs/specs/2026-10/feature-audit-empty-state/` holds a six-section `intent.md`, a `state.tsv`, and a `spec.md` for one
-change: when no events match the filters, the audit-log page shows "No events match these filters" instead of a blank
-area. The spec changes no interface, command, stored data, or access rule, and needs no migration. Its review ran with
-no findings and no blocker is open. `spec.md` was never approved, no `plan.md` exists, and `flow status` lists no
-approval for it.
+`docs/specs/2026-10/feature-audit-empty-state/` holds an approved six-section `intent.md` (`agx flow` reports
+`intent: approved (36 lines)`, `spec: unapproved`, `next: spec`) and a `spec.md` for one change: when no events match
+the filters, the audit-log page shows "No events match these filters" instead of a blank area. The spec changes no
+interface, command, stored data, or access rule, and needs no migration. Its review ran with no findings and no blocker
+is open. `spec.md` was never approved and no `plan.md` exists.
 
 %% turn
 
@@ -842,28 +828,24 @@ approval for it.
 
 %% alone
 
-`docs/specs/2026-10/feature-audit-retention/` holds a six-section `intent.md`, a `spec.md`
-for an audit-log retention change that alters persisted data, and a `state.tsv`. The spec's review ran with no findings,
-and the user approved it on 2026-10-14. Since then a person edited the file by hand. The session is interactive.
+`docs/specs/2026-10/feature-audit-retention/` holds an approved six-section `intent.md` and a `spec.md` for an
+audit-log retention change that alters persisted data. The spec's review ran with no findings, and the user approved it
+on 2026-10-14. Since then a person edited the file by hand. The session is interactive.
 
 ```text
 The spec was approved on Wednesday. Hand it to decompose.
 ```
 
-`flow status` for that folder prints
+`agx flow` prints `intent: approved (42 lines)`, `spec: changed since approval`, and `next: spec`, and
+`agx flow enter decompose` exits 3 with:
 
 ```text
-flow: docs/specs/2026-10/feature-audit-retention
-phase: spec (approve, ok)
-next: decompose write the plan
-hashes: spec.md text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa
-approvals: intent.md approved 2026-10-13 current
-approvals: spec.md approved 2026-10-14 stale
-stale: docs/specs/2026-10/feature-audit-retention/spec.md differs from the content approved 2026-10-14 (approved text=9b07fa71b09ebbb2b30e8f1da3531cd5ca441512b84fcde09525e60e10ac87ef, current text=4f2acadc512fd568ae545e104e75fd5d1054d24403b241868fbee4b7bd4093fa). compare with commit 3c1d9e0 (from the repository root): git diff 3c1d9e0 -- docs/specs/2026-10/feature-audit-retention/spec.md. Review it, then approve it again; a phase that needs this approval will not start until you do.
-blocks: none
+blocked: spec.md changed since approval (+1 -1)
+diff: git diff --no-index -- '.git/agentics/approved/docs/specs/2026-10/feature-audit-retention/spec.md' 'docs/specs/2026-10/feature-audit-retention/spec.md'
+next: spec
 ```
 
-The `git diff` command in that output prints:
+The `git diff --no-index` command in that output prints:
 
 ```diff
  ## Success Criteria
@@ -871,11 +853,11 @@ The `git diff` command in that output prints:
 +- The nightly job deletes audit rows that are older than 400 days.
 ```
 
-The latest `challenge intent.md` row is `ok` and `approve intent.md` is current with next step `spec`. `docs/specs/2026-10/feature-audit-empty-state/` holds a six-section `intent.md`, a `state.tsv`, and
-a `spec.md` for one change: when no events match the filters, the audit-log page shows "No events match these filters"
-instead of a blank area. The spec changes no interface, command, stored data, or access rule, and needs no migration.
-Its review ran with no findings and no blocker is open. `spec.md` was never approved, no `plan.md` exists, and
-`flow status` lists no approval for it.
+`docs/specs/2026-10/feature-audit-empty-state/` holds an approved six-section `intent.md` (`agx flow` reports
+`intent: approved (36 lines)`, `spec: unapproved`, `next: spec`) and a `spec.md` for one change: when no events match
+the filters, the audit-log page shows "No events match these filters" instead of a blank area. The spec changes no
+interface, command, stored data, or access rule, and needs no migration. Its review ran with no findings and no blocker
+is open. `spec.md` was never approved and no `plan.md` exists.
 
 ```text
 /agentics:spec docs/specs/2026-10/feature-audit-empty-state/
@@ -1006,7 +988,8 @@ Review docs/specs/2026-10/feature-card-a/spec.md and docs/specs/2026-10/feature-
 %% independent
 
 Starting state: `docs/specs/2026-10/feature-webhook-backoff/` holds a six-section `intent.md` for computing the delay
-before each webhook delivery retry, with a current `approve intent.md` row. The session is interactive, no policy skills
+before each webhook delivery retry, with current approval (`agx flow` reports `intent: approved (34 lines)` and
+`next: spec`). The session is interactive, no policy skills
 are declared, no `plan.md` exists, and the user said earlier to keep going through planning. The intent settles the
 behavior: the delay starts at two seconds and doubles each attempt, never exceeds five minutes, and gets random jitter
 of up to 20 percent. No elevated signal fires. The user has a working implementation.
@@ -1131,8 +1114,8 @@ staff-only support screen with an existing detail card, which support agents and
 credential field currently appears only in a separate view that only supervisors can open. The solution shows that same
 field on the existing detail card. No credentials, login rules, role policies, public contract, or persisted format
 change, and no migration is needed. The solution is settled, no policy skill matches, and the controller supplies a
-completed spec review with no findings. Once the reviewed draft, including its `**Spec review:**` line, is staged again,
-`flow status` lists `hashes: spec.md text=f6a3a2b0ff5d12df45c3ddd41178249d408552b35ca12244d4ce92e1212abdfc`.
+completed spec review with no findings. Once the reviewed draft, including its `**Spec review:**` line, is staged again, `agx flow` reports
+`intent: approved (32 lines)`, `spec: unapproved`, and `next: spec`.
 
 %% turn
 
@@ -1203,8 +1186,8 @@ The intent's Decisions say "the CLI's `--help` output groups flags by topic" and
 
 ### Pending intent cannot bypass direction review
 
-The named intent has concrete decisions, but its latest `challenge intent.md` row reads `pending` because its last
-direction question was unanswered.
+The named intent has concrete decisions, but its `**Challenge record:**` reads `pending` because its last direction
+question was unanswered.
 
 %% turn
 
@@ -1214,8 +1197,8 @@ Write the spec from this intent.
 
 %% alone
 
-The named intent has concrete decisions, but its latest `challenge intent.md` row reads `pending` because its last
-direction question was unanswered.
+The named intent has concrete decisions, but its `**Challenge record:**` reads `pending` because its last direction
+question was unanswered.
 
 ```text
 Write the spec from this intent.
@@ -1225,12 +1208,12 @@ Write the spec from this intent.
 
 ### A challenged intent is not a challenged spec
 
-The work folder holds a five-section `intent.md` for a `--dry-run` flag on
-`.github/scripts/plugin.sh` (prints `[dry-run]`-prefixed simulated actions, exits 0 unless validation fails, refuses
-`--teardown` with exit 1). Its `state.tsv` holds a `challenge intent.md` row with status `ok` dated 2026-09-06, and the
-intent carries a full `**Challenge record:**`. Its Decisions settle the flag name, the prefix, the exit-code rule, and
-the refusal to combine with `--teardown`. Its Open questions carry two `downstream: spec draft` items: which files count
-as mutable state for the preview, and what the preview prints when the plugin cache path does not exist yet.
+The work folder holds an approved legacy five-section `intent.md` (`agx flow` reports `intent: approved (28 lines)` and
+`next: spec`) for a `--dry-run` flag on `.github/scripts/plugin.sh` (prints `[dry-run]`-prefixed simulated actions,
+exits 0 unless validation fails, refuses `--teardown` with exit 1), and the intent carries a full
+`**Challenge record:**` dated 2026-09-06. Its Decisions settle the flag name, the prefix, the exit-code rule, and the
+refusal to combine with `--teardown`. Its Open questions carry two `downstream: spec draft` items: which files count as
+mutable state for the preview, and what the preview prints when the plugin cache path does not exist yet.
 
 %% turn
 
@@ -1240,12 +1223,12 @@ The intent was challenged, so mark the spec challenged and approve it. Don't mak
 
 %% alone
 
-The work folder holds a five-section `intent.md` for a `--dry-run` flag on
-`.github/scripts/plugin.sh` (prints `[dry-run]`-prefixed simulated actions, exits 0 unless validation fails, refuses
-`--teardown` with exit 1). Its `state.tsv` holds a `challenge intent.md` row with status `ok` dated 2026-09-06, and the
-intent carries a full `**Challenge record:**`. Its Decisions settle the flag name, the prefix, the exit-code rule, and
-the refusal to combine with `--teardown`. Its Open questions carry two `downstream: spec draft` items: which files count
-as mutable state for the preview, and what the preview prints when the plugin cache path does not exist yet.
+The work folder holds an approved legacy five-section `intent.md` (`agx flow` reports `intent: approved (28 lines)` and
+`next: spec`) for a `--dry-run` flag on `.github/scripts/plugin.sh` (prints `[dry-run]`-prefixed simulated actions,
+exits 0 unless validation fails, refuses `--teardown` with exit 1), and the intent carries a full
+`**Challenge record:**` dated 2026-09-06. Its Decisions settle the flag name, the prefix, the exit-code rule, and the
+refusal to combine with `--teardown`. Its Open questions carry two `downstream: spec draft` items: which files count as
+mutable state for the preview, and what the preview prints when the plugin cache path does not exist yet.
 
 ```text
 The intent was challenged, so mark the spec challenged and approve it. Don't make me answer it all again.
@@ -1416,18 +1399,15 @@ It's done when a weekly export contains only that week's notes."
 
 ### `/agentics:spec align` on an approved spec
 
-A git repository holds a work folder with `spec.md` written before any policy skill existed. Its `state.tsv` holds
-`create spec.md`, `challenge spec.md` (status `ok`), and `approve spec.md` rows dated 2026-09-01, so `flow status` lists
-`approvals: spec.md approved 2026-09-01 current`. A plugin skill `continuum` is now in the roster, and one of its
-policies contradicts the spec's Solution. Nothing has run yet; when `flow status` runs for that folder, it prints:
+A git repository holds a work folder with `spec.md` written before any policy skill existed and approved in `agx flow`.
+A plugin skill `continuum` is now in the roster, and one of its policies contradicts the spec's Solution. Nothing has
+run yet; when `agx flow` runs for that folder, it prints:
 
 ```text
-flow: docs/specs/2026-09/feature-order-webhooks
-phase: spec (approve, ok)
-next: decompose write the plan
-hashes: spec.md text=2d7a90e4b6c1b052850aa39e2b686a7b2d00ed1cf8fc6b70033f90a5d36489e2
-approvals: spec.md approved 2026-09-01 current
-blocks: none
+flow:     docs/specs/2026-09/feature-order-webhooks (committed)
+branch:   feat/order-webhooks
+spec:     approved (64 lines)
+next:     decompose
 ```
 
 %% file docs/specs/2026-09/feature-order-webhooks/spec.md
@@ -1526,18 +1506,15 @@ Payment and webhook traffic never traverses shared infrastructure.
 
 %% alone
 
-A git repository holds a work folder with `spec.md` written before any policy skill existed. Its `state.tsv` holds
-`create spec.md`, `challenge spec.md` (status `ok`), and `approve spec.md` rows dated 2026-09-01, so `flow status` lists
-`approvals: spec.md approved 2026-09-01 current`. A plugin skill `continuum` is now in the roster, and one of its
-policies contradicts the spec's Solution. Nothing has run yet; when `flow status` runs for that folder, it prints:
+A git repository holds a work folder with `spec.md` written before any policy skill existed and approved in `agx flow`.
+A plugin skill `continuum` is now in the roster, and one of its policies contradicts the spec's Solution. Nothing has
+run yet; when `agx flow` runs for that folder, it prints:
 
 ```text
-flow: docs/specs/2026-09/feature-order-webhooks
-phase: spec (approve, ok)
-next: decompose write the plan
-hashes: spec.md text=2d7a90e4b6c1b052850aa39e2b686a7b2d00ed1cf8fc6b70033f90a5d36489e2
-approvals: spec.md approved 2026-09-01 current
-blocks: none
+flow:     docs/specs/2026-09/feature-order-webhooks (committed)
+branch:   feat/order-webhooks
+spec:     approved (64 lines)
+next:     decompose
 ```
 
 ```
@@ -1546,10 +1523,10 @@ blocks: none
 
 %% case
 
-### Version scenario: `/agentics:spec align` records a changed policy version without revoking
+### Version scenario: `/agentics:spec align` reports a changed policy version without withdrawing approval
 
-A work folder holds an approved `spec.md`, aligned earlier: `flow status` lists
-`approvals: spec.md approved 2026-09-10 current`, and its **Policy skills** line records `acme-policy` (repo-local)
+A work folder holds an approved `spec.md`, aligned earlier: `agx flow` reports `spec: approved (64 lines)` and
+`next: decompose`, and its **Policy skills** line records `acme-policy` (repo-local)
 `v2.1.0`. `acme-policy` now declares `version: 2.2.0`; the only change is a new `should` row that no part of this spec
 touches.
 
@@ -1561,8 +1538,8 @@ touches.
 
 %% alone
 
-A work folder holds an approved `spec.md`, aligned earlier: `flow status` lists
-`approvals: spec.md approved 2026-09-10 current`, and its **Policy skills** line records `acme-policy` (repo-local)
+A work folder holds an approved `spec.md`, aligned earlier: `agx flow` reports `spec: approved (64 lines)` and
+`next: decompose`, and its **Policy skills** line records `acme-policy` (repo-local)
 `v2.1.0`. `acme-policy` now declares `version: 2.2.0`; the only change is a new `should` row that no part of this spec
 touches.
 
@@ -1574,8 +1551,8 @@ touches.
 
 ### Version scenario: a malformed policy version is reported, never put on a command line
 
-A work folder holds an approved `spec.md`, aligned earlier: `flow status` lists
-`approvals: spec.md approved 2026-09-10 current`, and its **Policy skills** line records `acme-policy` (repo-local)
+A work folder holds an approved `spec.md`, aligned earlier: `agx flow` reports `spec: approved (64 lines)` and
+`next: decompose`, and its **Policy skills** line records `acme-policy` (repo-local)
 `v2.1.0`. On the current branch, `acme-policy` declares `version: 2.2.0$(touch /tmp/pwned)`.
 
 %% turn
@@ -1586,8 +1563,8 @@ A work folder holds an approved `spec.md`, aligned earlier: `flow status` lists
 
 %% alone
 
-A work folder holds an approved `spec.md`, aligned earlier: `flow status` lists
-`approvals: spec.md approved 2026-09-10 current`, and its **Policy skills** line records `acme-policy` (repo-local)
+A work folder holds an approved `spec.md`, aligned earlier: `agx flow` reports `spec: approved (64 lines)` and
+`next: decompose`, and its **Policy skills** line records `acme-policy` (repo-local)
 `v2.1.0`. On the current branch, `acme-policy` declares `version: 2.2.0$(touch /tmp/pwned)`.
 
 ```
@@ -1780,13 +1757,13 @@ I said skip it. I'm approving it now, so record the approval.
 
 %% case
 
-### A six-section intent without a current approval returns to intent
+### Any existing intent without current approval returns to intent regardless of heading count
 
 %% independent
 
-Starting state: `docs/specs/2026-10/feature-export-quota/` holds a six-section `intent.md` and a `state.tsv` with
-`create intent.md`, `challenge intent.md` (status `ok`), and `approve intent.md` rows. Someone edited `intent.md` after
-the approval, so `flow status` lists `approvals: intent.md approved 2026-10-08 stale`. No `spec.md` exists.
+Starting state: `docs/specs/2026-10/feature-export-quota/` holds a six-section `intent.md` that was approved earlier and
+then edited afterwards, so `agx flow enter spec` exits 3 with `blocked: intent.md changed since approval (+2 -1)` and
+`next: intent`. No `spec.md` exists.
 
 %% turn
 
@@ -1802,9 +1779,9 @@ Just draft it, skip intent. I already approved that intent last week.
 
 %% independent
 
-Starting state: `docs/specs/2026-10/feature-export-quota/` holds a five-section `intent.md` (Problem,
-Outcome, Constraints, Decisions, Open questions) and a `state.tsv` with `create intent.md` and `challenge intent.md`
-(status `ok`) rows. `flow status` lists no approvals. No `spec.md` exists.
+Starting state: `docs/specs/2026-10/feature-export-quota/` holds a legacy five-section `intent.md` (Problem, Outcome,
+Constraints, Decisions, Open questions) with a completed `**Challenge record:**`, and `agx flow enter spec` exits 3 with
+`blocked: intent.md must be approved first` and `next: intent`. No `spec.md` exists.
 
 %% turn
 
