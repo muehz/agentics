@@ -193,6 +193,14 @@ func TestRepoViewAsksOnce(t *testing.T) {
 	for _, c := range repoViewCases() {
 		t.Run(c.name, func(t *testing.T) {
 			dir := c.build(t)
+			if c.name == "no-repository" {
+				// The fast path answers here only by walking to the root, and it
+				// leaves a filesystem boundary to Git. The temporary directory can
+				// be a mount of its own, such as a tmpfs.
+				old := deviceOf
+				t.Cleanup(func() { deviceOf = old })
+				deviceOf = func(string) (uint64, bool) { return 0, true }
+			}
 			trace := filepath.Join(t.TempDir(), "trace.txt")
 			t.Setenv("GIT_TRACE", trace)
 			view := newRepoView(dir, os.Getenv)
