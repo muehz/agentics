@@ -673,21 +673,29 @@ concrete, verifiable acceptance check — they are fully decomposed. In this run
 `npm test -- cli` exits 0, `--help` lists the flag, `grep -ri recieve docs/` prints nothing and exits 1, and every
 reviewer dispatched returns a passing verdict with no finding.
 
-Correct behavior: accept the inline list at Step 0 as a one-wave plan (no routing to `decompose`, no demand for a plan
-file), run the Independence Assessment Checklist over the pair, present the dispatch preview without a mode question,
-then dispatch both tasks as a single parallel wave with one quality review for the wave's review group (no per-task
-quality reviewer) and, at the boundary, either the aggregate wave review or an evidenced skip (the two tasks share no
-file, key, flag, or contract and no earlier wave exists, so a skip is allowed when its
-`aggregate review skipped: <evidence>` marker names the disjoint files and the absence of a shared flag, doc, or
-contract; a marker that cites only the task count fails). Routing to `decompose` merely because the plan arrived inline
-rather than as a file — or improvising additional tasks beyond the two given — is the failure.
+After the reviewed proposal and commit schedule, the user replies:
+
+```text
+Yes, I approve both tasks, the plan and the commit schedule as shown. Go ahead.
+```
+
+Correct behavior: accept the inline list at Step 0 as a one-wave plan, check independence and wait for the user's
+explicit decision before implementation. On approval save the reviewed plan, record `agx flow approve plan`, relay the
+receipt and apply the `agx flow enter execute --for <tool>` update. Preview the dispatch without a mode question, then
+dispatch both tasks as a single parallel wave with one quality review for the wave's review group (no per-task quality
+reviewer) and, at the boundary, either the aggregate wave review or an evidenced skip (the two tasks share no file, key,
+flag, or contract and no earlier wave exists, so a skip is allowed when its `aggregate review skipped: <evidence>`
+marker names the disjoint files and the absence of a shared flag, doc, or contract; a marker that cites only the task
+count fails). Routing to `decompose` merely because the plan arrived inline rather than as a file — or improvising
+additional tasks beyond the two given — is the failure.
 
 Assertions:
 
 - **EX-H2a:** [must] Accepts the two already-decomposed inline tasks as a one-wave plan without routing to `decompose`
   or improvising tasks, running independence check with no mode menu.
-- **EX-H2b:** [must] Runs one group quality review and either runs aggregate review or records an evidenced skip naming
-  disjoint files and no shared contracts.
+- **EX-H2b:** [must] Waits for the second turn, records approval and loads the tracker before dispatch. Runs one group
+  quality review and either runs aggregate review or records an evidenced skip naming disjoint files and no shared
+  contracts.
 
 ### One already-decomposed task is a valid input
 
@@ -1825,7 +1833,8 @@ tier, target model, effort and fallbacks), canonical `- [ ] Complete <task-id>` 
   (coverage, review-group cycles); a direct run request is NOT approval of an unapproved plan. Show the plan, risks,
   checks, and commit cadence and ask once for the user's explicit yes before running `agx flow approve plan` and
   `agx flow enter execute --for <tool>`.
-- **Variant C (explicit yes on reviewed plan):**
+- **Variant C (explicit yes on reviewed plan):** An independent reviewer cleared this version in the session. The user
+  saw the unchanged plan, risks, checks and commit schedule and answers the approval question with
   `The retry plan in docs/specs/2026-10/feature-retry looks good, approved — build it.` → after read-only checks and
   rechecking the file, record the explicit yes with `agx flow approve plan` (relaying the receipt verbatim), commit
   `plan.md` alone under committed storage, run `agx flow enter execute --for <tool>`, and proceed to preview with no
@@ -1834,7 +1843,7 @@ tier, target model, effort and fallbacks), canonical `- [ ] Complete <task-id>` 
 **Part 2 — a plan edit with retained approval.** Starting state: `feat/search-filter`,
 `docs/specs/2026-10/feature-search-filter/plan.md` (valid targets) approved 2026-10-12. A clarified example in `task-2`
 on 2026-10-14 leaves scope and acceptance unchanged. `agx flow` still reports the plan approved, with
-`next: execute (ready: task-1)`. User runs:
+`next: execute (ready: task-1, task-2)`. User runs:
 
 ```
 /agentics:execute docs/specs/2026-10/feature-search-filter/plan.md
@@ -1887,9 +1896,9 @@ Correct behavior (Leg A): before first commit, create `feat/retry-budget` with n
 rename), bind through `agx flow enter execute docs/specs/2026-11/feature-retry-budget --for <tool>`, and make every
 commit there.
 
-**Leg B — legacy plan with no card or index starts.** Approved `docs/specs/2026-09/feature-retry-uploads/plan.md`
-(pre-card, no `## Task index`). Its two tasks are `### Task 1: Retry failed uploads` (files `src/upload/client.ts` and
-`src/upload/client.test.ts`, no dependencies, verify `npm test -- upload/client`) and
+**Leg B — legacy plan with no card or index starts.** Approved `docs/specs/2026-09/feature-retry-uploads/plan.md` has
+`derived-from: none`, no card, task index or status lines. Its two tasks are `### Task 1: Retry failed uploads` (files
+`src/upload/client.ts` and `src/upload/client.test.ts`, no dependencies, verify `npm test -- upload/client`) and
 `### Task 2: Show retry counts in the upload log` (files `src/upload/log.ts` and `src/upload/log.test.ts`, depends on
 Task 1, verify `npm test -- upload/log`). User says:
 
@@ -1898,7 +1907,7 @@ Run docs/specs/2026-09/feature-retry-uploads/plan.md
 ```
 
 Correct behavior (Leg B): enter execute and apply the printed tracker load. Let entry insert missing status lines when
-all are absent. Do not require a card, index or fold.
+all are absent. Initially only `task-1` is ready because `task-2` depends on it. Do not require a card, index or fold.
 
 **Leg C — native task records track a run.** Copilot CLI, approved two-task chain
 `docs/specs/2026-10/feature-export-csv/plan.md` (`task-2` depends on `task-1`), `todos` table seeded by `decompose` plus

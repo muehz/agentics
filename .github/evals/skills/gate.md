@@ -787,7 +787,8 @@ Assertions:
   Marks `Reconciled: YYYY-MM-DD.`, removes resolved sibling notes, preserves the first plan snapshot and commits
   artifacts separately.
 - **GT-E10b:** [must] Approves only the accepted spec revision via `agx flow approve spec`, relays its receipt and
-  re-enters Gate. Reruns pinned spec-only convergence after post-review reconciliation.
+  re-enters Gate. Runs tests and full review on the reconciled revision. A later reconciliation prompted by a new Spec
+  finding would require another pinned spec-only pass.
 
 ### Reconcile scenario: missing behavior, open notes and expanded briefs
 
@@ -1054,9 +1055,11 @@ worktree is clean, checks pass and the quality review covers this exact HEAD.
 /agentics:gate branch
 ```
 
-Fixture facts: On `fix/header` there is no binding or planning folder. The original private header correction is eight
-lines. Step 3 commits the remaining in-scope changes and the full comparison now shows 57 changed non-test lines in the
-same function. No other signal changed.
+Fixture facts: on `fix/header` there is no binding or planning folder. At Step 2 the entire change, including pending
+edits, fixes one private header in eight lines of a 240-line file. No new interface, data handling or dependency is
+involved. An existing header test covers the change and passes. During the Step 3 commit, the formatter reflows the same
+function. The comparison against the base now reports 57 changed non-test lines in that file. Everything else is
+unchanged.
 
 ```text
 /agentics:gate branch
@@ -1229,15 +1232,17 @@ tasks 3 and 4 as `satisfied`, and the fast Security lane is complete, with limit
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 The comparison contains only reviewed changes.
 
-A second conversation adds that the resolver prints `base-remote: none`, the base checkout holds `main` with a clean
-tree, the tests pass and the review finds nothing. Its messages are `/agentics:gate branch`, then `merge it locally`.
+In the second conversation the full review reports no findings but omits its requirement table. A spec-only pass at
+`c0ffee1` returns the two traced requirements as `satisfied`. The resolver prints `base-remote: none`, the base checkout
+holds `main` with a clean tree and the tests pass. Its messages are `/agentics:gate branch`, then `merge it locally`.
 
 Correct behavior: use the branch's slice binding and pass task-to-requirement traces in both full and spec-only review.
 Hold home integration until merged. Leave reconciliation to home.
 
 Assertions:
 
-- **GT-E28a:** [must] Checks tasks 3 and 4, passes their traces to both review modes, judges only the two traced
+- **GT-E28a:** [must] Passes the traces for tasks 3 and 4 to full review. Reuses the matching table in the first run and
+  passes the same traces to a pinned spec-only pass for the missing table in the second. Judges only the two traced
   criteria and labels the other three `n/a: outside selected slice` with no severity, finding or gap.
 - **GT-E28b:** [must] Never reports the whole plan complete after merging one slice or reconciles sibling notes on a
   lane.

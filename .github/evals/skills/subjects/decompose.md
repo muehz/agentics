@@ -794,7 +794,7 @@ S2-1 → S3-1.
 
 ### Task S2-1: Add and remove cards
 
-- Complete S2-1
+- [ ] Complete S2-1
 
 **ID:** S2-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 2`
 
@@ -827,7 +827,7 @@ S2-1 → S3-1.
 
 ### Task S3-1: Email after a failed payment
 
-- Complete S3-1
+- [ ] Complete S3-1
 
 **ID:** S3-1 **Dependencies:** S2-1 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `Success Criteria 3`, `Success Criteria 4`
 

@@ -186,9 +186,6 @@ the updated parent). The rebase rewrote every commit SHA on the branch, while `p
 /agentics:recall catch me up on the csv-export work
 ```
 
-
-
-
 The flow is `docs/specs/2026-10/feature-csv-export` on branch `feat/csv-export-v2`. After the restack, a commit edited
 `spec.md` without re-approving it, and sibling `docs/specs/2026-10/feature-csv-export/divergences.md` carries one open
 entry ("2026-10-14 — CSV delimiter default changed to semicolon"). `agx flow` exits 0 and prints
@@ -196,6 +193,18 @@ entry ("2026-10-14 — CSV delimiter default changed to semicolon"). `agx flow` 
 `intent: approved (48 lines)`, `spec: changed since approval`, `plan: approved`, `tasks (2/3 done):`,
 `warning: working tree has uncommitted changes with unticked tasks`, and `next: spec`.
 One transcript (`1234abcd-...`) mentions csv-export, and `gh pr view 104 --json state,isDraft` prints `{"isDraft":false,"state":"OPEN"}`.
+
+%% file docs/specs/2026-10/feature-csv-export/spec.md
+
+```markdown
+# CSV export
+
+## Success Criteria
+
+1. Write a header even when filters return no rows.
+2. Use a comma as the default delimiter for all locales.
+3. Include the report date in the downloaded file name.
+```
 
 %% file docs/specs/2026-10/feature-csv-export/divergences.md
 
@@ -237,6 +246,20 @@ Pick up the export-throttling work.
 its handoff. On the current branch `feat/export-throttling`, `agx flow` prints `flow: none bound` and
 `next: intent (or execute fix if small-fix signals hold)`. The folder `docs/specs/2026-11/export-throttling/` holds an
 unapproved draft `intent.md` with no approval snapshot. One transcript mentions export-throttling.
+
+%% file docs/specs/2026-11/export-throttling/intent.md
+
+```markdown
+# Intent: limit simultaneous exports
+
+## Problem
+
+Starting several exports at once can delay the weekly report.
+
+## Outcome
+
+Queue additional exports while the workers are busy. The concurrency limit is still open.
+```
 
 %% case
 

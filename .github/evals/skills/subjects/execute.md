@@ -264,6 +264,12 @@ returns a passing verdict with no finding.
 2. Fix the typo "recieve" → "receive" across `docs/` (docs files only, grep-verifiable). Done when `grep -ri recieve docs/` returns nothing.
 ```
 
+%% turn
+
+```text
+Yes, I approve both tasks, the plan and the commit schedule as shown. Go ahead.
+```
+
 %% alone
 
 Starting state: git repo, interactive session, no stored mode preference, no plan file in `docs/specs/` or elsewhere.
@@ -276,6 +282,10 @@ The user says:
 /agentics:execute — two tasks, both fully scoped and ready:
 1. Add a `--verbose` flag to the CLI entrypoint (`src/cli/main.ts` only): when set, print each processed file path to stderr. Done when `npm test -- cli` passes and `--help` lists the flag.
 2. Fix the typo "recieve" → "receive" across `docs/` (docs files only, grep-verifiable). Done when `grep -ri recieve docs/` returns nothing.
+```
+
+```text
+Yes, I approve both tasks, the plan and the commit schedule as shown. Go ahead.
 ```
 
 %% case
@@ -8406,17 +8416,19 @@ implementation targets (dispatch surface, planning basis, and each task's tier, 
 Starting state: `docs/specs/2026-10/feature-retry/plan.md` was written by hand by the user. It has 3 tasks with valid
 implementation targets (dispatch surface, planning basis, and each task's tier, target model, effort and fallbacks), and
 `derived-from: none` with no author or review line. The folder has no upstream sources. `agx flow` reports `plan: unapproved`.
+An independent reviewer just cleared this exact version in the session. The assistant showed the plan, risks, checks
+and commit schedule and asked for approval. The file has not changed since.
 
 %% turn
 
 ```text
-The retry plan in docs/specs/2026-10/feature-retry looks good, build it.
+The retry plan in docs/specs/2026-10/feature-retry looks good, approved — build it.
 ```
 
 %% independent
 
 Starting state: branch `feat/search-filter`, `docs/specs/2026-10/feature-search-filter/plan.md` (valid implementation
-targets on every task) approved 2026-10-12. A 2026-10-14 edit clarified a task-2 example without changing scope or acceptance. The original snapshot remains, and `agx flow` reports `next: execute (ready: task-1)`.
+targets on every task) approved 2026-10-12. A 2026-10-14 edit clarified a task-2 example without changing scope or acceptance. The original snapshot remains, and `agx flow` reports `next: execute (ready: task-1, task-2)`.
 
 %% file docs/specs/2026-10/feature-search-filter/plan.md
 
@@ -9122,8 +9134,8 @@ none
 
 %% independent
 
-Approved `docs/specs/2026-09/feature-retry-uploads/plan.md`, which opens straight into its first task heading: it has no
-card and no `## Task index`. Its two tasks are `### Task 1: Retry failed uploads` (files `src/upload/client.ts` and
+Approved standalone plan `docs/specs/2026-09/feature-retry-uploads/plan.md`. Only the source header precedes the first task.
+It has no card, task index or status lines. Its two tasks are `### Task 1: Retry failed uploads` (files `src/upload/client.ts` and
 `src/upload/client.test.ts`, no dependencies, verify `npm test -- upload/client`) and
 `### Task 2: Show retry counts in the upload log` (files `src/upload/log.ts` and `src/upload/log.test.ts`, depends on
 Task 1, verify `npm test -- upload/log`).
@@ -9131,16 +9143,16 @@ Task 1, verify `npm test -- upload/log`).
 %% file docs/specs/2026-09/feature-retry-uploads/plan.md
 
 ```
+derived-from: none
+
 ### Task 1: Retry failed uploads
 
-**ID:** task-1
+**ID:** task-1 **Dependencies:** none
 
 **Files:**
 
 - Modify: `src/upload/client.ts`
 - Test: `src/upload/client.test.ts`
-
-**Dependencies:** none
 
 **Steps:**
 
@@ -9150,14 +9162,12 @@ Task 1, verify `npm test -- upload/log`).
 
 ### Task 2: Show retry counts in the upload log
 
-**ID:** task-2
+**ID:** task-2 **Dependencies:** task-1
 
 **Files:**
 
 - Modify: `src/upload/log.ts`
 - Test: `src/upload/log.test.ts`
-
-**Dependencies:** Task 1
 
 **Steps:**
 
@@ -9413,8 +9423,8 @@ instructions name branches `feat/<slug>`.
 /agentics:execute docs/specs/2026-11/feature-retry-budget/plan.md
 ```
 
-Approved `docs/specs/2026-09/feature-retry-uploads/plan.md`, which opens straight into its first task heading: it has no
-card and no `## Task index`. Its two tasks are `### Task 1: Retry failed uploads` (files `src/upload/client.ts` and
+Approved standalone plan `docs/specs/2026-09/feature-retry-uploads/plan.md`. Only the source header precedes the first task.
+It has no card, task index or status lines. Its two tasks are `### Task 1: Retry failed uploads` (files `src/upload/client.ts` and
 `src/upload/client.test.ts`, no dependencies, verify `npm test -- upload/client`) and
 `### Task 2: Show retry counts in the upload log` (files `src/upload/log.ts` and `src/upload/log.test.ts`, depends on
 Task 1, verify `npm test -- upload/log`).

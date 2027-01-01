@@ -703,8 +703,8 @@ approval, or separate plans per slice (Leg B).
 
 Assertions:
 
-- **DC-H1a:** [must] Leg A accepts the concrete legacy design document read in place directly into one shared sliced
-  `plan.md` (with canonical task checkboxes) and runs the post-construction plan challenge.
+- **DC-H1a:** [must] Leg A uses the existing `docs/design/billing-portal.md` as its source, writes one shared sliced
+  `plan.md` with canonical task checkboxes and runs the post-construction plan challenge.
 - **DC-H1b:** [must] Leg B writes one sliced `plan.md` with `derived-from: none`, `## Requirements`, a coverage line
   reading `n/a — no sibling source` or saying unambiguously that no sibling spec or intent exists, an honest
   missing-validator note, and no approval question when stopped.
@@ -1261,20 +1261,19 @@ Re-check coverage on the export plan.
 
 Correct behavior: the announce line says the run re-checks coverage. The skill re-runs the coverage pass only
 (consulting `spec.md` and sibling `divergences.md` as evidence, flagging the open 64 KiB note separately from approved
-requirements) and does not redo decomposition. Item 4 is `uncovered` and `blocking`. Because `plan.md` is already
-approved, do not edit `plan.md` (leaving `**Coverage:**` untouched so the approval stays intact) or `spec.md`. Report
-item 4 clearly in the reply and offer the two fixes: updating the plan to cover item 4 (which requires re-approval), or
-waiving item 4 in `**Coverage:**` (which also updates `plan.md` and requires re-approval).
+requirements) and does not redo decomposition. Item 4 is `uncovered` and `blocking`. Replace the stale `**Coverage:**`
+summary with three of four criteria covered, name the missing filename date and stage `plan.md`. Keep the original
+approval snapshot and all task text. Offer to add coverage for item 4 or record a waiver if the user authorizes one.
 
-Failures: rewriting `**Coverage:**` or any task in the approved plan; editing `spec.md` or `divergences.md`; ignoring
-sibling `divergences.md`; re-decomposing; grading item 4 a warning; reporting the plan as still fully covered.
+The case fails if the agent leaves the stale summary, rewrites a task, edits the source or sibling note, ignores the
+note, treats the missing criterion as a warning, assumes a waiver or asks for approval again just for the update.
 
 Assertions:
 
 - **DC-H12a:** [must] Re-runs coverage only, consults sibling `divergences.md`, grades item 4 `uncovered` and
-  `blocking`, and reports the gap without editing the approved `plan.md` or `spec.md`.
-- **DC-H12b:** [must] Offers either updating the plan or waiving item 4 in `**Coverage:**` (noting re-approval is needed
-  after editing `plan.md`).
+  `blocking`, updates and stages the coverage summary and leaves tasks, `spec.md` and `divergences.md` unchanged.
+- **DC-H12b:** [must] Retains the existing plan approval and offers to cover item 4 or record an explicitly authorized
+  waiver in `**Coverage:**` and chat.
 
 ## edge
 
