@@ -273,6 +273,15 @@ flowchart TD
   (`internal/hooks/flow_logging_test.go`) moves to task 9, after those skills migrate. The posture, guard fixture,
   launcher and fetch tests needed no changes. The full Linux hook suite used a temporary rebuild because the build
   record belongs to task 4.
+- **2026-12-31, execute wave 6, task-6 files** — Slicing, the policy contract, the plan reviewer prompt and skim rules
+  also described the former approval path. They now use the same approval sequence for every intent, including older
+  five-section documents. CLI checks confirmed both missing approvals block their downstream phases.
+- **2026-12-31, execute wave 6, task-7 files** — Both execution reviewer prompts, Gate's mode detection and the change
+  and release indexes also needed updated references. Brief completion uses the task ID the CLI reports.
+- **2026-12-31, execute wave 6, task-8 files** — The Spec review instructions in `review/references/axes/spec-axis.md`
+  now account for briefs and open divergences. After removing the tracker step, `review/references/security/security-principles.md`
+  needed a reference to the current PR checks in place of the old step number. Both scaffold scripts work with the
+  new template unchanged. `forging-agents.md` needed no edits.
 
 ## Documentation impact
 
@@ -908,7 +917,7 @@ Expected: PASS (exit `0`, both new files `< 8,000` B, zero retired tokens in tra
 
 ### Task 6: Migrate upstream planning skills (intent, spec, decompose)
 
-- [ ] Complete task-6
+- [x] Complete task-6
 
 **ID:** task-6 **Dependencies:** task-5 **Parallel group:** F **Tier:** Standard **Role:** outcome **Packet review:**
 yes — modifies `intent`/`spec`/`decompose` approval, binding, provenance, and session-plan materialization contracts
@@ -997,7 +1006,7 @@ Expected: PASS (exit `0`, zero retired tokens or dead links in owned files).
 
 ### Task 7: Migrate delivery skills (execute and gate)
 
-- [ ] Complete task-7
+- [x] Complete task-7
 
 **ID:** task-7 **Dependencies:** task-5 **Parallel group:** F **Tier:** Deep **Role:** outcome **Packet review:** yes —
 implements completion timing, standing-orders trust boundary, `gate` reconciliation, `divergences.md`, and `TM-05`/`TM-09`
@@ -1114,7 +1123,7 @@ Expected: PASS (exit `0`, zero retired tokens or dead links in `skills/execute/`
 
 ### Task 8: Migrate remaining consumer skills and scaffold planning protection
 
-- [ ] Complete task-8
+- [x] Complete task-8
 
 **ID:** task-8 **Dependencies:** task-5 **Parallel group:** F **Tier:** Standard **Role:** outcome **Packet review:**
 yes — modifies cross-platform `scaffold/references/planning-protection.gitignore` and `git`/`triage` commit-evidence
