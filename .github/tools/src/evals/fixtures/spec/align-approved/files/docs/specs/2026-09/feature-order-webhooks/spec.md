@@ -1,4 +1,4 @@
-derived-from: [intent.md]
+derived-from: none
 
 # Spec: order webhooks
 

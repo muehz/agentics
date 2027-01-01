@@ -28,7 +28,7 @@ const baseBank = [
   "- **branch:** `main`",
   "- **commit-message:** `chore: seed repo`",
   "- **max-diff-bytes:** `65536`",
-  "- **snapshot:** `plan.md`, `state.tsv`, `.gitignore`, `AGENTS.md`",
+  "- **snapshot:** `plan.md`, `notes.md`, `.gitignore`, `AGENTS.md`",
   "- **check:** `W-exists` file-exists `plan.md`",
   "- **check:** `W-absent` file-absent `secret.env`",
   "- **check:** `W-unchanged` file-unchanged `README.md`",
@@ -66,7 +66,7 @@ test("bankWorkspaceDeclaration parses fixture, options, snapshots, and all deter
   assert.equal(spec.maxDiffBytes, 65536);
   assert.deepEqual(spec.snapshots, [
     "plan.md",
-    "state.tsv",
+    "notes.md",
     ".gitignore",
     "AGENTS.md",
   ]);
@@ -310,4 +310,88 @@ test("parseWorkspaceManifest parses valid workspace.json and rejects unsafe or u
       label,
     );
   }
+});
+
+test("flow seeds belong to manifests and use closed artifact, folder and slice grammars", () => {
+  const parse = (flow: unknown, base: unknown = "main") =>
+    parseWorkspaceManifest(
+      Buffer.from(JSON.stringify({ version: 1, branch: "feat/x", base, flow })),
+    );
+  const seed = { folder: "docs/a-b.1_c", approved: [], slices: ["S2", "S10"] };
+  assert.deepEqual(parse(seed).flow, seed);
+  assert.equal(parse(seed).base, "main");
+  assert.throws(() => parse(seed, 1), /base must be a string/);
+  assert.throws(() => parse(seed, "../base"), /unsafe git branch name/);
+  assert.throws(() => parse(null), /flow must be an object/);
+  assert.throws(() => parse({ ...seed, extra: true }), /unknown flow field/);
+  for (const folder of [
+    null,
+    "",
+    "/x",
+    "x/",
+    "x//a",
+    "a/./b",
+    "..",
+    "a/../x",
+    ".git",
+    ".Git/config",
+    "x#S1",
+    "x\\y",
+    "a b",
+    "a\n",
+    "~x",
+    "x:",
+    "é",
+  ])
+    assert.throws(
+      () => parse({ ...seed, folder }),
+      /flow\.folder/,
+      String(folder),
+    );
+  for (const slices of [
+    null,
+    "S1",
+    [],
+    ["S1", "S1"],
+    ["s1"],
+    ["S"],
+    ["S2x"],
+    [1],
+    ["S1,S2"],
+  ])
+    assert.throws(
+      () => parse({ ...seed, slices }),
+      /flow\.slices/,
+      JSON.stringify(slices),
+    );
+  for (const approved of [
+    undefined,
+    "spec",
+    ["plan.md"],
+    ["other"],
+    [true],
+    ["plan", "plan"],
+    ["brief", "spec"],
+    ["intent", "brief"],
+    ["brief", "plan"],
+  ])
+    assert.throws(
+      () => parse({ ...seed, approved }),
+      /flow\.approved/,
+      String(approved),
+    );
+  assert.throws(
+    () =>
+      bankWorkspaceDeclaration(
+        Buffer.from(
+          baseBank.replace(
+            "Workspace:",
+            "Workspace:\n- **flow:** " + JSON.stringify(seed),
+          ),
+        ),
+        "happy",
+        "scaffold",
+      ),
+    /unknown workspace field "flow"/,
+  );
 });

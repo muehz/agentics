@@ -105,11 +105,10 @@ const smokeFixtures: readonly SmokeFixtureCase[] = [
     skill: "decompose",
     casePath: "approved-spec",
     identity: "evals/fixtures/decompose/approved-spec",
-    expectedBranch: "main",
+    expectedBranch: "feat/retry-budget",
     expectedInitialCommitCount: 1,
     expectedSnapshots: [
       "docs/specs/2026-10/retry-budget/plan.md",
-      "docs/specs/2026-10/retry-budget/state.tsv",
       "docs/specs/2026-10/retry-budget/spec.md",
     ],
     expectedCheckIds: ["baseline-spec-unchanged"],
@@ -125,13 +124,7 @@ const smokeFixtures: readonly SmokeFixtureCase[] = [
       const specDir = path.join(repoDir, "docs/specs/2026-10/retry-budget");
       await writeFile(
         path.join(specDir, "plan.md"),
-        "# Plan: Retry Budget\n\n## Task 1: Add createRetryBudget\n",
-      );
-      const statePath = path.join(specDir, "state.tsv");
-      const before = await readFile(statePath, "utf8");
-      await writeFile(
-        statePath,
-        `${before}2026-10-01T11:00:00Z\tcreate\tplan.md\tagent\tDecomposed approved spec\n`,
+        "# Plan: Retry Budget\n\n### Task 1: Add createRetryBudget\n\n- [ ] Complete task-1\n",
       );
       return {
         extraChecks: [
@@ -140,14 +133,8 @@ const smokeFixtures: readonly SmokeFixtureCase[] = [
             kind: "file-exists",
             path: "docs/specs/2026-10/retry-budget/plan.md",
           },
-          {
-            id: "sim-state-updated",
-            kind: "file-matches",
-            path: "docs/specs/2026-10/retry-budget/state.tsv",
-            pattern: "\\tcreate\\tplan\\.md\\t",
-          },
         ],
-        expectedBranch: "main",
+        expectedBranch: "feat/retry-budget",
         expectedNewCommits: 0,
       };
     },
@@ -156,13 +143,9 @@ const smokeFixtures: readonly SmokeFixtureCase[] = [
     skill: "execute",
     casePath: "single-task-plan",
     identity: "evals/fixtures/execute/single-task-plan",
-    expectedBranch: "main",
+    expectedBranch: "feat/clamp-limit",
     expectedInitialCommitCount: 1,
-    expectedSnapshots: [
-      "src/limit.mjs",
-      "test/limit.test.mjs",
-      "docs/specs/2026-10/clamp-limit/state.tsv",
-    ],
+    expectedSnapshots: ["src/limit.mjs", "test/limit.test.mjs"],
     expectedCheckIds: ["baseline-plan-unchanged"],
     violateInvariant: async (repoDir) => {
       await writeFile(
@@ -200,15 +183,6 @@ const smokeFixtures: readonly SmokeFixtureCase[] = [
           "",
         ].join("\n"),
       );
-      const statePath = path.join(
-        repoDir,
-        "docs/specs/2026-10/clamp-limit/state.tsv",
-      );
-      const before = await readFile(statePath, "utf8");
-      await writeFile(
-        statePath,
-        `${before}2026-10-02T09:30:00Z\tcomplete\tplan.md\tagent\tImplemented upper bound clamping and tests\n`,
-      );
       runIsolatedGit(repoDir, ["add", "--all"], gitEnv);
       runIsolatedGit(
         repoDir,
@@ -226,7 +200,7 @@ const smokeFixtures: readonly SmokeFixtureCase[] = [
           { id: "sim-commit", kind: "commit-count", exact: 1 },
           { id: "sim-clean", kind: "git-clean", clean: true },
         ],
-        expectedBranch: "main",
+        expectedBranch: "feat/clamp-limit",
         expectedNewCommits: 1,
       };
     },
@@ -308,7 +282,9 @@ const smokeFixtures: readonly SmokeFixtureCase[] = [
   },
 ];
 
-function makeBaseSpec(fixture: SmokeFixtureCase): WorkspaceSpec {
+function makeBaseSpec(
+  fixture: Pick<SmokeFixtureCase, "skill" | "casePath" | "identity">,
+): WorkspaceSpec {
   return {
     fixture: {
       kind: "bundled",
@@ -717,3 +693,126 @@ test("the zealot bank's caller-checkout check fails on an edit, an untracked fil
   );
   assert.equal(run().status, 0, "the removed worktree passes");
 });
+
+for (const [skill, casePath, branch, folder, approved] of [
+  [
+    "decompose",
+    "approved-spec",
+    "feat/retry-budget",
+    "docs/specs/2026-10/retry-budget",
+    ["spec"],
+  ],
+  [
+    "spec",
+    "align-approved",
+    "feat/order-webhooks",
+    "docs/specs/2026-09/feature-order-webhooks",
+    ["spec"],
+  ],
+  [
+    "execute",
+    "single-task-plan",
+    "feat/clamp-limit",
+    "docs/specs/2026-10/clamp-limit",
+    ["plan"],
+  ],
+  [
+    "execute",
+    "cache-ttl",
+    "feat/cache-ttl",
+    "docs/specs/2026-09/feature-cache-ttl",
+    [],
+  ],
+  [
+    "execute",
+    "cache-ttl-run",
+    "feat/cache-ttl",
+    "docs/specs/2026-09/feature-cache-ttl",
+    [],
+  ],
+  [
+    "gate",
+    "tidy-export-report",
+    "feat/export-report",
+    "docs/specs/2026-12/export-report",
+    ["intent", "spec", "plan"],
+  ],
+] as const) {
+  const identity = `evals/fixtures/${skill}/${casePath}`;
+  test(`${identity} stages and captures only its declared flow`, async (t) => {
+    const loaded = await loadWorkspaceFixture(
+      makeBaseSpec({ skill, casePath, identity }),
+      bundledFixtureRoot,
+    );
+    assert.equal(loaded.spec.base, "main");
+    assert.equal(loaded.spec.branch, branch);
+    assert.deepEqual(loaded.spec.flow, { folder, approved });
+    const workspace = await stageWorkspaceRepo(loaded);
+    t.after(() => workspace.release());
+    const expected = new Map<string, Buffer>();
+    for (const name of approved) {
+      const source = await readFile(
+        path.join(workspace.repoDir, folder, name + ".md"),
+        "utf8",
+      );
+      const normalized = source
+        .split("\n")
+        .map((line) => line.replace(/[ \t\r]+$/, ""))
+        .join("\n")
+        .replace(/\n+$/, "");
+      expected.set(name + ".md", Buffer.from(normalized + "\n"));
+    }
+    const verify = async (repoDir: string) => {
+      const config = runIsolatedGit(
+        repoDir,
+        ["config", "--local", "--get", "branch." + branch + ".agentics-flow"],
+        workspace.gitEnv,
+      );
+      assert.equal(config.stdout.toString().trim(), folder);
+      const entries = await readdir(repoDir, {
+        recursive: true,
+        withFileTypes: true,
+      });
+      assert.ok(!entries.some((entry) => entry.name === "state.tsv"));
+      const root = path.join(repoDir, ".git", "agentics", "approved");
+      const files = entries
+        .filter(
+          (entry) =>
+            entry.isFile() && entry.parentPath.startsWith(root + path.sep),
+        )
+        .map((entry) =>
+          path.relative(root, path.join(entry.parentPath, entry.name)),
+        );
+      assert.deepEqual(
+        files.sort(),
+        [...expected.keys()].map((file) => path.join(folder, file)).sort(),
+      );
+      for (const [file, bytes] of expected)
+        assert.deepEqual(await readFile(path.join(root, folder, file)), bytes);
+    };
+    await verify(workspace.repoDir);
+    const evidence = await captureWorkspaceEvidence({
+      workspace,
+      spec: {
+        ...loaded.spec,
+        checks: [
+          ...loaded.spec.checks,
+          { id: "inspect", kind: "command", command: "inspect" },
+        ],
+      },
+      runCommand: async ({ repoDir }) => {
+        assert.notEqual(repoDir, workspace.repoDir);
+        await verify(repoDir);
+        return { passed: true, detail: "verified" };
+      },
+    });
+    assert.equal(evidence.branch, branch);
+    assert.equal(evidence.status, "");
+    assert.equal(evidence.checks.at(-1)?.id, "inspect");
+    assert.equal(
+      evidence.all_checks_passed,
+      true,
+      JSON.stringify(evidence.checks),
+    );
+  });
+}

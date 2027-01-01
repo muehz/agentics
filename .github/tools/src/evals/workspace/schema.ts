@@ -28,6 +28,7 @@ import {
   maxWorkspaceSnapshots,
   maxWorkspaceUntrackedFiles,
   type WorkspaceCheck,
+  type WorkspaceFlowSeed,
   type WorkspaceInitialCommit,
   type WorkspaceSpec,
 } from "./types.ts";
@@ -683,6 +684,8 @@ export function bankWorkspaceDeclaration(
 export interface WorkspaceManifest {
   version: 1;
   branch?: string;
+  base?: string;
+  flow?: WorkspaceFlowSeed;
   initialCommitMessage?: string;
   snapshots: string[];
   checks: WorkspaceCheck[];
@@ -692,6 +695,63 @@ export interface WorkspaceManifest {
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+function flowFolder(raw: unknown): string {
+  if (typeof raw !== "string" || !/^[A-Za-z0-9._/-]+$/.test(raw))
+    throw new Error("flow.folder must be a relative ASCII work folder");
+  return validateWorkspaceRelativePath(raw, "flow.folder");
+}
+
+function flowSlices(raw: unknown): string[] {
+  if (
+    !Array.isArray(raw) ||
+    raw.length === 0 ||
+    raw.some((id) => typeof id !== "string" || !/^S[0-9]+$/.test(id)) ||
+    new Set(raw).size !== raw.length
+  )
+    throw new Error(
+      "flow.slices must be a nonempty list of distinct uppercase slice IDs",
+    );
+  return raw;
+}
+
+/** Parses a branch binding without interpreting Git config syntax. */
+export function parseFlowBinding(
+  value: string,
+): Pick<WorkspaceFlowSeed, "folder" | "slices"> {
+  const hash = value.indexOf("#");
+  if (hash < 0) return { folder: flowFolder(value) };
+  return {
+    folder: flowFolder(value.slice(0, hash)),
+    slices: flowSlices(value.slice(hash + 1).split(",")),
+  };
+}
+
+/** Validates declarative fixture data before it can name files under Git metadata. */
+export function parseWorkspaceFlow(raw: unknown): WorkspaceFlowSeed {
+  if (!isRecord(raw)) throw new Error("workspace.json: flow must be an object");
+  for (const key of Object.keys(raw))
+    if (!["folder", "slices", "approved"].includes(key))
+      throw new Error(
+        "workspace.json: unknown flow field " + quoteDiagnostic(key),
+      );
+  const folder = flowFolder(raw["folder"]);
+  const slices =
+    raw["slices"] === undefined ? undefined : flowSlices(raw["slices"]);
+  const approved = raw["approved"];
+  if (
+    !Array.isArray(approved) ||
+    approved.some(
+      (name) => !["intent", "spec", "plan", "brief"].includes(name),
+    ) ||
+    new Set(approved).size !== approved.length ||
+    (approved.includes("brief") && approved.length > 1)
+  )
+    throw new Error(
+      "flow.approved requires distinct intent, spec or plan names, or brief alone",
+    );
+  return { folder, ...(slices !== undefined && { slices }), approved };
+}
 
 function parseManifestCheck(raw: unknown, index: number): WorkspaceCheck {
   const ctx = `workspace.json checks[${index}]`;
@@ -863,6 +923,8 @@ export function parseWorkspaceManifest(bytes: Uint8Array): WorkspaceManifest {
   const allowedKeys = new Set([
     "version",
     "branch",
+    "base",
+    "flow",
     "initialCommitMessage",
     "snapshots",
     "checks",
@@ -884,6 +946,16 @@ export function parseWorkspaceManifest(bytes: Uint8Array): WorkspaceManifest {
     }
     branch = validateBranchName(parsed["branch"]);
   }
+  let base: string | undefined;
+  if (parsed["base"] !== undefined) {
+    if (typeof parsed["base"] !== "string")
+      throw new Error("workspace.json: base must be a string");
+    base = validateBranchName(parsed["base"]);
+  }
+  const flow =
+    parsed["flow"] === undefined
+      ? undefined
+      : parseWorkspaceFlow(parsed["flow"]);
   let initialCommitMessage: string | undefined;
   if (parsed["initialCommitMessage"] !== undefined) {
     if (
@@ -1001,6 +1073,8 @@ export function parseWorkspaceManifest(bytes: Uint8Array): WorkspaceManifest {
   return {
     version: 1,
     ...(branch !== undefined && { branch }),
+    ...(base !== undefined && { base }),
+    ...(flow !== undefined && { flow }),
     ...(initialCommitMessage !== undefined && { initialCommitMessage }),
     ...(maxDiffBytes !== undefined && { maxDiffBytes }),
     snapshots,

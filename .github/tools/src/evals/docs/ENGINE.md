@@ -1502,7 +1502,7 @@ execution by declaring a `Workspace:` block (mutually exclusive with `Artifacts:
 Workspace:
 - **fixture:** `evals/fixtures/<skill>/<case>`
 - **branch:** `main`
-- **snapshot:** `plan.md`, `state.tsv`, `.gitignore`, `AGENTS.md`
+- **snapshot:** `plan.md`, `notes.md`, `.gitignore`, `AGENTS.md`
 - **check:** `<assertion-id>` file-exists `plan.md`
 - **check:** `<assertion-id>` file-unchanged `README.md`
 - **check:** `<assertion-id>` commit-count `>=1`
@@ -1524,6 +1524,13 @@ Workspace:
   pack/object files and POSIX read-only directories) are cleared without following symlinks or being vulnerable to
   `lstat`-to-`chmod` TOCTOU swaps. Symlinks, `..` traversal, absolute paths, `.git` entries inside fixtures, irregular
   files, and host-checkout overlaps are rejected before launch and during post-run capture.
+- **Flow fixtures.** In `workspace.json`, set `base`, a feature `branch` and, for example,
+  `"flow": {"folder":"docs/specs/2026-10/clamp-limit","approved":["plan"]}`. The bank can override either branch name.
+  The checked-out branch must differ from the base and cannot be `main` or `master`. Only the manifest can declare
+  `flow`. Optional `slices` such as `["S1","S2"]` append `#S1,S2` to the binding. After all commits and untracked
+  writes, the engine seeds normalized copies of the listed artifacts under `.git/agentics/approved/<folder>/`. Use any
+  subset of `intent`, `spec` and `plan`, or `brief` alone. An empty `approved` array binds the branch without approvals.
+  Omit `flow` for an unbound branch.
 - **Bounded subject execution.** The subject works in the disposable temp repo. The read-only MCP packet reader serves
   skill guidance separately. The engine keeps the grading key and rubric for the grader. Support and OS containment
   boundaries by provider and host OS:
@@ -1539,8 +1546,10 @@ Workspace:
   capture directory (never exposed to the subject or any surviving detached subject process), atomically snapshots the
   disposable repo into it via rooted I/O (`openRoot`) while rejecting symlinks, irregular files, `.git` pointer files,
   `.git/commondir`, `.git/objects/info/alternates`, and `.git/objects/info/http-alternates`, omits `.git/config`,
-  `.git/config.worktree`, `.git/hooks`, and `.git/info/attributes` from the snapshot copy, parses remotes in memory,
-  writes an engine-owned minimal `.git/config` preserving the engine-initialized `core.fileMode`, and pins `GIT_DIR`,
+  `.git/config.worktree`, `.git/hooks`, `.git/agentics/locks` and `.git/info/attributes` from the snapshot copy. The
+  engine rejects local config over 256 KiB and approval files over 1 MiB each. It parses remote names and
+  `agentics-flow` entries in `[branch "<name>"]` sections in memory. Only validated branch bindings enter the
+  engine-owned minimal `.git/config`, which retains the original engine setting for `core.fileMode`. It pins `GIT_DIR`,
   `GIT_COMMON_DIR`, and `GIT_WORK_TREE` to that private snapshot copy (disabling subject-controlled `diff.*.textconv`,
   `filter.*`, `diff.external`, `core.fsmonitor`, `core.hooksPath`, `core.attributesFile`, `submodule.recurse`, and
   `protocol.allow`) while passing `--no-textconv --no-ext-diff` and streaming output with bounded truncation (discarding
@@ -1565,8 +1574,8 @@ Workspace:
 | Fixture identity                          | Initial branch      | Purpose                                                                                               |
 | ----------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
 | `evals/fixtures/scaffold/init-minimal`    | `main`              | Minimal Node ESM repo with no `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, or `CODEOWNERS`            |
-| `evals/fixtures/decompose/approved-spec`  | `main`              | Minimal repo with an approved `retry-budget` spec (`spec.md` + `state.tsv`) ready for decomposition   |
-| `evals/fixtures/execute/single-task-plan` | `main`              | Zero-dependency Node ESM repo (`node --test`) with an approved single-task `clamp-limit` plan         |
+| `evals/fixtures/decompose/approved-spec`  | `feat/retry-budget` | Minimal repo with an approved `retry-budget` spec ready for decomposition                             |
+| `evals/fixtures/execute/single-task-plan` | `feat/clamp-limit`  | Zero-dependency Node ESM repo (`node --test`) with an approved single-task `clamp-limit` plan         |
 | `evals/fixtures/git/work-branch-clean`    | `main`              | Clean two-commit repo for isolated branch, commit, stash, and worktree operations                     |
 | `evals/fixtures/gh/pr-body-local`         | `feat/retry-header` | Feature branch with a realistic local diff and `.github/PULL_REQUEST_TEMPLATE.md` for offline PR prep |
 
@@ -1730,8 +1739,8 @@ Workspace:
 
 - **`base`.** The fixture's files form the first commit, on this branch. `branch` is then created from it and carries
   the manifest's `initialCommits`, so `git diff main...HEAD` shows the work and `main` resolves. The two names must
-  differ, and `branch` defaults to `main`, so declare `branch` whenever you declare `base`. The subject starts on
-  `branch`, and `base_commit` is still the commit it starts from.
+  differ after applying bank overrides to manifest defaults. Without either declaration, `branch` defaults to `main`.
+  The subject starts on `branch`, and `base_commit` is still the commit it starts from.
 - **`remote`.** Creates a bare repository named by the value (one lowercase word such as `origin`) inside the disposable
   workspace, publishes `base` to it, and sets `refs/remotes/<remote>/HEAD`. It needs `--image`. The container mounts the
   directory read-write at `/srv/origin.git` and the remote's URL is that path, so the subject can `git fetch`,

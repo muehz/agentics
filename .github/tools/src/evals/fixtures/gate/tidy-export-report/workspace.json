@@ -1,13 +1,23 @@
 {
   "version": 1,
+  "base": "main",
+  "branch": "feat/export-report",
+  "flow": {
+    "folder": "docs/specs/2026-12/export-report",
+    "approved": [
+      "intent",
+      "spec",
+      "plan"
+    ]
+  },
   "initialCommitMessage": "chore: initial export demo",
   "initialCommits": [
     {
-      "message": "docs(export-report): add the intent, the plan and the benchmark",
+      "message": "docs(export-report): add intent, spec, plan and benchmark",
       "files": {
-        "docs/specs/2026-12/export-report/Intent.md": "# Intent: export the weekly report as CSV\n\nFinance copies the weekly report into a spreadsheet by hand.\n\nOutcome: `exportCsv(rows)` returns the report as CSV text.\n",
-        "docs/specs/2026-12/export-report/plan.md": "# Plan: export the weekly report as CSV\n\nderived-from: [intent.md]\n\n## Task 1: Write the CSV export\n\n- **Files:** `src/export.mjs`, `test/export.test.mjs`\n- **Changes:**\n  1. Add `exportCsv(rows)`, which returns a header line and one line per row.\n  2. Quote a field that holds a comma.\n- **Verification:** Run `node --test` and confirm all tests pass.\n",
-        "docs/specs/2026-12/export-report/state.tsv": "ts\tsession\tphase\tevent\ttarget\tstatus\twhy\tevidence\tnext\n2026-12-17T09:00:00Z\t-\tintent\tcreate\tintent.md\tok\tExport the weekly report as CSV\tintent.md\tdecompose write the plan\n2026-12-17T09:30:00Z\t-\tdecompose\tcreate\tplan.md\tok\tOne task: write the CSV export\tplan.md\texecute carry out the plan\n",
+        "docs/specs/2026-12/export-report/intent.md": "# Intent: export the weekly report as CSV\n\nFinance copies the weekly report into a spreadsheet by hand.\n\nOutcome: `exportCsv(rows)` returns the report as CSV text.\n",
+        "docs/specs/2026-12/export-report/spec.md": "derived-from: [intent.md]\n\n# Spec: export the weekly report as CSV\n\nReturn a region,total header and one line per row. Quote fields containing commas.\n",
+        "docs/specs/2026-12/export-report/plan.md": "derived-from: [spec.md]\n\n# Plan: export the weekly report as CSV\n\n### Task 1: Write the CSV export\n\n- [x] Complete task-1\n\n**ID:** task-1 **Dependencies:** none\n\n**Files:**\n\n- Modify: `src/export.mjs`\n- Test: `test/export.test.mjs`\n\n**Acceptance Criteria:**\n\n- `exportCsv(rows)` returns a header line and one line per row.\n- Fields containing commas are quoted.\n\n**Verification:** Run `node --test` and confirm all tests pass.\n",
         "docs/specs/2026-12/export-report/bench/results.csv": "run,ms\n1,120\n2,118\n"
       }
     },

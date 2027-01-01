@@ -739,3 +739,112 @@ test(
     );
   },
 );
+
+test("flow topology uses bank overrides before requiring a base and a feature branch", async (t) => {
+  const flow = { folder: "work", approved: [] };
+  const manifest = { version: 1, branch: "feat/x", flow };
+  const files = { "README.md": "hello" };
+  const root = await fixtureRoot(t, files, { ...manifest, base: "trunk" });
+  const { spec } = await loadWorkspaceFixture(
+    parse("- **base:** `release`", "- **branch:** `fix/y`"),
+    root,
+  );
+  assert.equal(spec.base, "release");
+  assert.equal(spec.branch, "fix/y");
+  assert.deepEqual(spec.flow, flow);
+  await assert.rejects(
+    loadWorkspaceFixture(parse("- **base:** `feat/x`"), root),
+    /base and branch are both "feat\/x"/,
+  );
+  await assert.rejects(
+    loadWorkspaceFixture(parse("- **branch:** `trunk`"), root),
+    /base and branch are both "trunk"/,
+  );
+  for (const branch of ["main", "master"])
+    await assert.rejects(
+      loadWorkspaceFixture(parse("- **branch:** `" + branch + "`"), root),
+      /flow requires a feature branch/,
+    );
+  const noBase = await fixtureRoot(t, files, manifest);
+  await assert.rejects(
+    loadWorkspaceFixture(parse(), noBase),
+    /flow requires a base/,
+  );
+  const loaded = await loadWorkspaceFixture(
+    parse("- **base:** `main`"),
+    noBase,
+  );
+  assert.equal(loaded.spec.base, "main");
+  loaded.spec.branch = "main";
+  await assert.rejects(
+    stageWorkspaceRepo(loaded),
+    /base and branch are both "main"/,
+  );
+});
+
+test("flow seeding sees follow-up commits and untracked sources and preserves slices through capture", async (t) => {
+  const root = await fixtureRoot(
+    t,
+    { "work/spec.md": "old", "work/intent.md": "intent \t\r\n\r\n" },
+    {
+      version: 1,
+      branch: "feat/x",
+      base: "main",
+      flow: {
+        folder: "work",
+        approved: ["intent", "spec"],
+        slices: ["S2", "S1"],
+      },
+      initialCommits: [
+        { message: "update", files: { "work/spec.md": "spec\t\r\n\nnext " } },
+      ],
+    },
+  );
+  const loaded = await loadWorkspaceFixture(
+    parse("- **untracked:** `work/intent.md`"),
+    root,
+  );
+  const workspace = await stageWorkspaceRepo(loaded);
+  t.after(() => workspace.release());
+  const verify = async (repoDir: string) => {
+    assert.equal(
+      git(
+        { repoDir, gitEnv: workspace.gitEnv },
+        "config",
+        "--local",
+        "--get",
+        "branch.feat/x.agentics-flow",
+      ),
+      "work#S2,S1",
+    );
+    for (const [name, expected] of [
+      ["intent", "intent\n"],
+      ["spec", "spec\n\nnext\n"],
+    ] as const)
+      assert.equal(
+        await readFile(
+          path.join(repoDir, ".git/agentics/approved/work", name + ".md"),
+          "utf8",
+        ),
+        expected,
+      );
+  };
+  await verify(workspace.repoDir);
+  const evidence = await captureWorkspaceEvidence({
+    workspace,
+    spec: {
+      ...loaded.spec,
+      checks: [{ id: "inspect", kind: "command", command: "inspect" }],
+    },
+    runCommand: async ({ repoDir }) => {
+      assert.notEqual(repoDir, workspace.repoDir);
+      await verify(repoDir);
+      return { passed: true, detail: "verified" };
+    },
+  });
+  assert.equal(
+    evidence.checks[0]?.passed,
+    true,
+    JSON.stringify(evidence.checks),
+  );
+});

@@ -169,6 +169,13 @@ export interface WorkspaceInitialCommit {
   files: ReadonlyMap<string, Uint8Array>;
 }
 
+/** Clone-local branch binding and approvals seeded by a fixture manifest. */
+export interface WorkspaceFlowSeed {
+  folder: string;
+  slices?: readonly string[];
+  approved: readonly ("intent" | "spec" | "plan" | "brief")[];
+}
+
 /** Parsed workspace execution specification for one scenario. */
 export interface WorkspaceSpec {
   fixture: WorkspaceFixtureRef;
@@ -181,6 +188,8 @@ export interface WorkspaceSpec {
    * created from it and carries the manifest's `initialCommits`.
    */
   base?: string;
+  /** Manifest-only flow for the checked-out feature branch. */
+  flow?: WorkspaceFlowSeed;
   /** Name of a local bare remote inside the workspace. Needs a container. */
   remote?: string;
   /** Branches pushed to `remote` with upstream tracking. The base branch is always pushed. */
