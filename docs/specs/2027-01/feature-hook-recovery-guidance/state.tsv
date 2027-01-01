@@ -1,0 +1,6 @@
+ts	session	phase	event	target	status	why	evidence	next
+2027-01-01T19:33:16Z	-	execute	create	plan.md	ok	Scope the three requested recovery improvements	inline task	execute approve plan.md
+2027-01-01T19:33:24Z	-	execute	approve	plan.md	ok	n/a: no spec; user requested implementation of the first three fixes	text=2aac43141b5aab5ccce102f034e8dbf686e6f2db733153fd5797a1050c4e080d	execute enter run
+2027-01-01T19:33:24Z	-	execute	enter	run	ok	One task with shared wording, tests and build outputs	mode=auto branch=fix/hook-recovery-guidance	execute run wave 1
+2027-01-01T19:33:25Z	-	execute	bind	fix/hook-recovery-guidance	ok	bound fix/hook-recovery-guidance to this flow	none	execute run wave 1
+2027-01-01T19:34:01Z	-	execute	approve	plan.md	ok	n/a: no spec; record the original inline request with the required standalone header, unchanged scope	text=aa4d8820415b600abe421fb9c3f85e41c55a77563c13138f7b1dfd3bcf10fb19	execute run wave 1
