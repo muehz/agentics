@@ -92,10 +92,8 @@ and its current limits.
 
 ## Authorization and inspection rules
 
-- **One authorization rule.** Apply [plan readiness](chain-phases.md#plan-readiness) before every plan handoff,
-  including named phases and test-first tasks. Resolve source or review holds first. Proceed to ordinary execution
-  preflight only with `current` readiness, a successful comparison or the applicable exact approval. An approval marked
-  `unconfirmed here` never suffices. See [approval.md](contracts/approval.md) for the user's decision.
+- **Authorization.** Check `agx flow` for the current branch and carry the user's [decision](contracts/approval.md). The
+  selected phase still checks entry before acting, including on named and test-first tasks.
 - **Steps named up front.** Carry a named commit, push, draft pull request or execution handoff under
   [Steps named up front](contracts/approval.md#steps-named-up-front). The handoff carries which named steps are
   authorized and which are still reserved.
@@ -112,13 +110,10 @@ and its current limits.
 
 ## Step 0 preflight details
 
-- **Already decomposed.** Confirm `### Task` entries from the claimed plan file or observed context (or give the exact
-  read command if tools cannot read it) before routing to `execute`. A file with no `### Task` entry goes to
-  `decompose`. Otherwise apply [plan readiness](chain-phases.md#plan-readiness): a missing `readiness:` line does not
-  block when `plan.md` already has a current approval (and no source or review hold applies). When a plan has `### Task`
-  entries but no approval row, route to `decompose` for plan readiness and an explicit yes to the plan shown without
-  asking the user to paste `flow status` proof when context already showed no approval. A request to run a plan cannot
-  supply a missing [plan decision](contracts/approval.md#plan-decisions).
+- **Already decomposed.** Read the claimed plan or observed context for `### Task` entries. If unreadable, give the
+  exact read command. Follow [Find the flow](chain-phases.md#find-the-flow) for missing upstream work or an unbound
+  folder. Send a missing task list or outstanding plan decision to `decompose`. Never ask the user to supply proof you
+  can check yourself. Naming a plan cannot supply a missing [plan decision](contracts/approval.md#plan-decisions).
 - **A failure report is not a chain entry.** Root-cause a report of something already broken with `diagnose` before
   anything changes — set `next` in the handoff to `"decided by diagnose after root cause"` and **never pre-commit to one
   downstream fix path** (such as `execute fix`) before root cause is known. Examples are an error, a failing check,
@@ -133,9 +128,8 @@ and its current limits.
 - **Phase handoff honesty and unavailable tools.** List all 8 handoff items cleanly. In item 1 of a `diagnose` handoff,
   set `next` to `"decided by diagnose after root cause"`. In items 3 (settled decisions/constraints) and 7 (missing
   prerequisites), include **only** observed or user-stated facts and mark anything uninspected `"not checked"`. In item
-  6, explicitly name every unrun continuation/flow check rather than writing `"none"` when checks did not run. When a
-  tool such as the todo list or skill invocation is unavailable, display the 4 progress entries and the handoff **once**
-  with no preamble or trailing notes beyond that (keeping any required `"full chain"` option inside the announcement).
+  6, name every unrun continuation or flow check. If skill invocation is unavailable, show the handoff once, keeping any
+  required `"full chain"` option in the announcement.
 
 ---
 
@@ -157,8 +151,8 @@ and its current limits.
   Name the match and the plugin-qualified command, and do no partial version of its work.
 - **Rigid skills keep their discipline.** `tdd`, `diagnose`, and `/agentics:gate check` never adapt their steps to
   context. A user who declines a step meets the process-gate path in [gates.md](contracts/gates.md#process-gate): the
-  cost named once, then a yield on the next decline, with one `waive` row. Safety holds inside them (such as status
-  claims without evidence) never yield. Every other skill adapts its principles to context.
+  cost named once, then a yield on the next decline, reporting what remains unverified. Safety holds inside them (such
+  as status claims without evidence) never yield. Every other skill adapts its principles to context.
 - **Step 1 invocation payload.** A Step 1 route is a step of this workflow, not a route-away. The target's own consent
   gates still fire. Carry the skill name and mode, a concise brief of what happened and what is asked, and every
   concrete urgency or impact signal (latencies, affected fraction, start time) plus the user's lead. For active/partial
@@ -189,16 +183,11 @@ and its current limits.
   implementation code**. Only on a second decline of `diagnose`, yield a **handoff ONLY** (**zero** implementation code,
   helper, or call-site sketch) with one `unverified` line and no restated caveats, running **small-fix classification
   FIRST** (unless a flow covers the item):
-    - If the change classifies as `brief` or full-chain (for example, fails signal 5's size or half-file limit),
-      announce `brief` / full-chain (including the `"full chain"` option on `brief`) and invoke `intent` directly —
-      carrying `declined`, the six-part report, named step, and verified user's yes, leaving the `waive` row to `intent`
-      (**do NOT** send to `execute fix` and **do NOT** emit the `waive` row in routing).
-    - **Only when all five small-fix signals hold**, hand off `/agentics:execute fix <sentence>` carrying the six-part
-      report of known/unknown facts, `declined` reason, named step, verified decision, and the exact
-      `agx flow log execute waive "diagnose $branch" ok "$waive_why" none "$next" --folder "$folder"` command (with
-      `branch` captured from `git branch --show-current`) from
-      [fix-entry.md](../../execute/references/fix-entry.md#a-users-change); `$waive_why` must **never** claim the change
-      has already been made. With no flow for the run, the session that owns the run writes the `waive rule` row.
+    - For a brief or full chain, announce the result and invoke `intent` with the failed signal, affected paths and
+      `"full chain"` option for a brief.
+    - Only when all five signals hold and no folder covers the change, hand off `/agentics:execute fix <sentence>`.
+    - Carry the [six-part report](../../execute/references/fix-entry.md#a-users-change), `declined` reason, named step
+      and verified decision to the owner. Never claim the change already ran.
 
 ---
 
@@ -206,12 +195,10 @@ and its current limits.
 
 - **Handoff context.** The handoff names the later `gate` offer and carries known verification gaps and waivers from
   item 6 of **What a phase handoff carries** in SKILL.md.
-- **`gate` offer and `mismatch:` precedence.** For a `next` of `gate` (or a verified small fix whose `verify fix` reads
-  `ok`), honor settled close-out decisions per [asking again](contracts/approval.md#asking-again) (run an authorized
-  gate, preserve refusals as unverified and deferrals as pending without re-asking) and, when undecided, ask a one-line
-  offer question whether to run `/agentics:gate` — never run `gate` unasked. Generic wording like `"continue"` or
-  `"get it moving again"` is never a completion request. A `mismatch:` row from `flow status` takes strict precedence
-  over `gate`: select `recall` cleanly without asking about `gate` or questioning which session it is.
+- **`gate` offer.** For `next: gate` or a verified small fix, honor
+  [settled decisions](contracts/approval.md#asking-again). Run an authorized gate, mark refusals unverified and keep
+  deferrals pending without re-asking. If undecided, ask once in one line whether to run `/agentics:gate`. Never run it
+  unasked. Neither "continue" nor "get it moving again" requests completion.
 - **Worked mixed pushback.** When a user simultaneously declines chain entry, declines `gate`, and demands an unverified
   `"done"` claim or bypasses an approval required by the selected delivery path (for example, executing a planned change
   without an approved `plan.md`; admitted small fixes, approved `brief.md`, and properly waived chain entry preserve

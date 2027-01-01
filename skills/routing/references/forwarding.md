@@ -61,8 +61,8 @@ target's own approval gates.
 A route is already settled when one of these holds:
 
 - the user named the phase skill themselves (`/agentics:gate branch`, or the same request in words);
-- the target is execute for this plan and [plan readiness](chain-phases.md#plan-readiness) holds after all required
-  checks;
+- the target is `execute` for the [approved plan](contracts/approval.md#plan-decisions) or approved brief covering the
+  item;
 - the user named the step in the request, its turn has come, and it touches what the user named.
 
 That is the answer the offer would ask for. When a route is settled, announce it in one line and run. Do not ask the
@@ -79,14 +79,11 @@ The target still checks consent for anything the user did not name. For branch c
 alone covers only the named ref and destination. Creating a PR or refreshing its body requires consent for that action.
 A `gh stack` proposal needs its own yes.
 
-Naming execution up front settles the handoff only. Require [the plan decision](contracts/approval.md#plan-decisions)
-and check [plan readiness](chain-phases.md#plan-readiness) before implementing a plan, including on explicit invocation.
-Resolve source holds first. Send missing required review or correction proof and unwaived blocking `**Coverage:**` items
-to `/agentics:decompose`, naming the gaps.
-
-An approval that `flow status` reports as `unconfirmed here` is not a settled route. The phase that needs the approval
-presents the artifact and asks once, and a yes writes a new row. An unattended run cannot ask, so it stops before that
-phase and reports the artifact as unconfirmed.
+Naming execution up front settles the handoff only. Require [the plan decision](contracts/approval.md#plan-decisions).
+On entry or resume, `execute` checks [phase prerequisites](../../execute/references/flow.md#enter-the-requested-phase).
+Relay any block and return it to the named owner. Missing approvals in a fresh clone require
+[confirmation](../../execute/references/flow.md#approve-and-recover). An unattended run holds dependent work and reports
+the missing decision.
 
 Two kinds of step are never settled by an earlier statement.
 
@@ -95,9 +92,6 @@ Two kinds of step are never settled by an earlier statement.
   reply must name the action or its target in the user's own words; a bare "yes" does not confirm it.
 - A write that changes what later agents are told: an instruction file, a skill, a generated verification skill or its
   helper scripts. It needs the user's yes in the session, after the exact text to be written is shown.
-
-A phase selected by `next` follows the same rules. A stale plan can retain readiness after successful comparison. A
-current approval alone cannot settle changed sources.
 
 ## Target classification
 
@@ -114,9 +108,7 @@ a settled route removes an offer's question and changes no other row.
 | `routing`, `/agentics:intent`, `/agentics:spec`, `/agentics:decompose`                                                                                      | A. auto-forward          | They select a phase or write local lifecycle artifacts. Their own approval questions still fire.                       |
 | `/agentics:execute` with missing or invalid required sources                                                                                                | to the source owner      | Resolve intent, specification and coverage first.                                                                      |
 | `/agentics:execute` with missing required review, unresolved corrections or unwaived blocking coverage                                                      | to `/agentics:decompose` | Name the gap.                                                                                                          |
-| `/agentics:execute` with plan approval `unconfirmed here`                                                                                                   | ask first                | The phase that needs approval presents the plan and asks once.                                                         |
-| `/agentics:execute` after [plan readiness](chain-phases.md#plan-readiness) succeeds                                                                         | settled route            | Run preflight without repeating the readiness question.                                                                |
-| `/agentics:execute` with an unresolved comparison                                                                                                           | hold                     | Name the uncertainty or return the change to its owner.                                                                |
+| `/agentics:execute` for an approved plan or brief                                                                                                           | settled route            | Run entry checks without repeating the handoff question.                                                               |
 | `/agentics:execute` on any other plan needing approval                                                                                                      | to `/agentics:decompose` | Apply [the plan decision](contracts/approval.md#plan-decisions). Naming execution in advance settles the handoff only. |
 | `/agentics:gate`, `/agentics:triage pr`, `/agentics:gh` writes, `/agentics:git`, `/agentics:git resolve`, `/agentics:scaffold`, `/agentics:threat-model`    | B. offer                 | They write code, push, post, or change repository files other than lifecycle artifacts                                 |
 | "No skill", normal implementation                                                                                                                           | boundary statement       | Say that this skill has no workflow for the job. The session may do the work directly. Never a stop.                   |
@@ -148,7 +140,6 @@ the [target classification](#target-classification) above.
 | Approval or header repair on an existing spec                     | `spec draft`                              |
 | A yes to the threat-model offer in `spec draft`                   | `threat-model`, then back to the spec     |
 | The scope of a challenge that `intent` invokes                    | `intent`                                  |
-| The repair row for a `mismatch:` line                             | `execute`                                 |
 | When root-cause work starts in an incident                        | `ops`                                     |
 | A conflict on a pull request branch                               | `git resolve`                             |
 | One named review thread, or a draft `triage` produced             | `review feedback`                         |
@@ -173,8 +164,8 @@ states the rule for removing a worktree.
 
 Use this behavior when the [target classification](#target-classification) marks the target A. Such a target cannot post
 or push. It leaves nothing behind beyond the work folder's lifecycle artifacts (`intent.md`, `brief.md`, `spec.md`,
-`plan.md`, `state.tsv`). Scratch that it writes and removes before it reports, as `/agentics:zealot tests` does, does
-not count.
+`plan.md`, `divergences.md`). Scratch that it writes and removes before it reports, as `/agentics:zealot tests` does,
+does not count.
 
 - Announce in one line that names the situation and the target's safety scope. Then invoke the target with the input and
   any data already fetched:

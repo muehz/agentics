@@ -19,10 +19,10 @@ Keep the exact paths, hashes, commit and task IDs, rows, commands and diagnostic
 request, quoting untrusted data literally. Explain any missing proof. Leave CLI output, records and required verbatim
 previews intact. Always show a required exact diff before asking.
 
-For each guarded approval, retain the version offered and its original `flow status` `text=` hash together. An evidence
-request leaves the offer open. Before writing, recheck the offer and use only that hash with `--expect-blob`. On drift
-or lost evidence, hold the affected write, explain the gap and repeat the required checks before a fresh offer. Never
-apply the old answer to a replacement version.
+Keep the offered version while answering evidence requests. Recheck it before recording approval. If it changed or the
+evidence is lost, hold that decision and repeat the required checks before a fresh offer. After `agx flow approve`
+succeeds, relay the visible receipt including any line delta and next step. Never apply an old answer to replacement
+text.
 
 ## Verbatim drafts and zero placeholders
 
@@ -68,5 +68,5 @@ Every gate follows [gates.md](gates.md):
 
 - **Safety gate:** state once what is held, the harm prevented, and the user's alternative; repeated demands get a
   one-line pointer back.
-- **Repository policy:** hold while enabled, name the governing setting once, and write no `waive` row.
-- **Process gate:** name the cost once and yield on the next declining reply with the required waiver record.
+- **Repository policy:** hold while enabled and name the governing setting once.
+- **Process gate:** name the cost once. On the next decline yield and report what remains unverified.
