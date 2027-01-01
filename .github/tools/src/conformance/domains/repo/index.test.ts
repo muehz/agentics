@@ -13,6 +13,7 @@ import path from "node:path";
 import { test } from "node:test";
 import type { RunOptions } from "../../check.ts";
 import {
+  fixtureGitEnv,
   initCheckout,
   tempIsInsideRepository,
 } from "../../testing/git-checkout.ts";
@@ -503,7 +504,10 @@ test(
   async () => {
     await withRepoRepo(async (root) => {
       mkdirSync(path.join(root, ".git"));
-      assert.deepEqual(await auditRepo(root), {
+      // Git words this error differently when it stops at a filesystem boundary, and the temp directory can be a mount
+      // of its own, such as a tmpfs.
+      const env = { ...fixtureGitEnv(), GIT_DISCOVERY_ACROSS_FILESYSTEM: "1" };
+      assert.deepEqual(await run(root, { ...options, env }), {
         failures: [],
         error:
           "repo: listing tracked files: git exited with code 128: fatal: not a git repository (or any of the parent directories): .git",
