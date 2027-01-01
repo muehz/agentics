@@ -95,9 +95,6 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 				return
 			}
 			file := searchOptionReadsFile(verb, name)
-			if role == searchPattern || role == searchFile {
-				explicit = true
-			}
 			if joined {
 				if role == searchFile || role == searchFilter {
 					pathRole := searchLiteralPath
@@ -108,24 +105,30 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 					}
 					result.joinedPaths = append(result.joinedPaths, searchPath{text: value, role: pathRole, knownFile: valid && file})
 				}
-				return
-			}
-			if i+1 >= len(words) {
+			} else if i+1 >= len(words) {
 				valid = false
-				return
+			} else {
+				i++
+				if valid && file {
+					result.recordFile(i)
+				}
+				if dialect == shellwords.POSIX && searchBraceExpansion(words[i].Raw) {
+					result.reason = shellwords.GuardSearchBraceExpansion
+				}
+				if !searchLiteralArgument(ctx, words[i], dialect) {
+					valid = false
+				}
+				if role == searchPattern || dialect == shellwords.PowerShell && role == searchFilter && !file {
+					result.patterns[i] = true
+				}
 			}
-			i++
-			if valid && file {
-				result.recordFile(i)
-			}
-			if dialect == shellwords.POSIX && searchBraceExpansion(words[i].Raw) {
-				result.reason = shellwords.GuardSearchBraceExpansion
-			}
-			if !searchLiteralArgument(ctx, words[i], dialect) {
-				valid = false
-			}
-			if role == searchPattern || dialect == shellwords.PowerShell && role == searchFilter && !file {
-				result.patterns[i] = true
+			if role == searchPattern || role == searchFile {
+				// An explicit pattern settles the first operand's file role
+				// before later arguments can invalidate pattern exemptions.
+				if valid && !explicit && len(operands) > 0 {
+					result.recordFile(operands[0])
+				}
+				explicit = true
 			}
 		}
 		if strings.HasPrefix(word.Text, "--") {
@@ -187,10 +190,6 @@ func searchReadArguments(ctx context.Context, verb string, words []shellwords.Wo
 	}
 	if !valid {
 		result.patterns = nil
-	} else if explicit && len(operands) > 0 {
-		// A later explicit pattern makes the first operand a file too.
-		// All subsequent operands already had a preceding pattern or file.
-		result.recordFile(operands[0])
 	}
 	return result
 }
