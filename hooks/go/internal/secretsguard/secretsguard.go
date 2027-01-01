@@ -762,30 +762,15 @@ func (s shellInspection) readMessage(findings []finding) string {
 
 // possiblePattern affects wording only. Preserve direct path options and
 // actual glob matches when an external search loses its pattern exemption.
-func possiblePattern(verb string, words []shellwords.Word, i int, search searchArguments, candidate shellPath) bool {
-	previous := words[i-1]
+func (s searchArguments) possiblePattern(verb string, index int, candidate shellPath) bool {
+	if s.files[index] {
+		return false
+	}
 	switch verb {
 	case "select-string", "sls":
-		// A joined option owns its value. A separate option owns the next
-		// word only if it has no value of its own.
-		flag, _, literal := shellwords.PowerShellReadPathFlag(words[i])
-		if flag == "" {
-			flag, _, literal = shellwords.PowerShellReadPathFlag(previous)
-			if previous.Text == "--" || flag != "" && strings.Contains(previous.Text, ":") {
-				return true
-			}
-		}
-		if flag != "" {
-			// Every abbreviated prefix of Path also matches Pattern.
-			return !literal && flag != "-path"
-		}
-		// A literal pattern may follow the command or a single known switch.
-		first, _, _ := shellwords.PowerShellReadPathFlag(words[1])
-		afterPattern := i == 2 || i == 3 && (first == "-pattern" || first == "-simplematch")
-		return !afterPattern || !previous.Literal
+		return true
 	case "rg", "grep":
-		return search.patterns == nil && !searchOptionReadsFile(verb, previous.Raw) && previous.Raw != "--pre" &&
-			!(candidate.ExpandPattern && strings.ContainsAny(candidate.Text, "*?["))
+		return s.patterns == nil && !(candidate.ExpandPattern && strings.ContainsAny(candidate.Text, "*?["))
 	}
 	return false
 }
@@ -1019,6 +1004,9 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 			if result.Err != nil {
 				return result
 			}
+			if verb == "select-string" || verb == "sls" {
+				search.recordSelectStringFiles(invocation.Words[1:])
+			}
 			for index, arg := range invocation.Words[1:] {
 				if search.patterns[index] {
 					continue
@@ -1033,7 +1021,7 @@ func inspectShellReads(ctx context.Context, call toolcall.Call, inspection toolc
 						continue
 					}
 					candidate := makePath(part, expand)
-					if possiblePattern(verb, invocation.Words, index+1, search, candidate) {
+					if search.possiblePattern(verb, index, candidate) {
 						if result.possibleSearchText == nil {
 							result.possibleSearchText = make(map[int]bool)
 						}
