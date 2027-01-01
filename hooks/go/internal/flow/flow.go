@@ -144,6 +144,11 @@ func Run(args []string, dir string, getenv func(string) string, _ func() time.Ti
 }
 
 func (c command) run(v *repoView, out *strings.Builder) *FlowError {
+	// Validate before creating locks. Close and unbound status never resolve
+	// a folder, and folder resolution reuses this view's cached setting.
+	if _, err := v.storage(); err != nil {
+		return &FlowError{2, err.Error()}
+	}
 	switch c.verb {
 	case "":
 		return c.report(v, out)
