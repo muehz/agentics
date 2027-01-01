@@ -26,7 +26,8 @@ func TestFlowCallForm(t *testing.T) {
 	for _, surface := range surface.All() {
 		for _, verb := range []struct{ name, args string }{
 			{"read", ""},
-			{"enter", enterProseArgs},
+			{"enter-execute", "enter execute --slice S1 --for tasks"},
+			{"enter-prose", enterProseArgs},
 			{"approve", "approve intent spec plan"},
 			{"done", "done task-1 --for tasks"},
 			{"close", "close --discard"},

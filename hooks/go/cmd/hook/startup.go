@@ -131,8 +131,8 @@ const (
 // startupWorkingDir resolves the working directory for the optional flow
 // orientation hint: cwd -> workspacePaths[0] -> os.Getwd(). Fallback to the
 // next candidate happens only for missing, empty, or plain relative values.
-// Unreadable, oversized, malformed, wrong-typed, or unsafe inputs omit the
-// hint instead of leaking a bound process working directory.
+// Unreadable, oversized, malformed, wrong-typed, unsafe, or unresolvable
+// inputs omit the hint instead of leaking a bound process working directory.
 func startupWorkingDir(data []byte, ok bool) string {
 	if !ok {
 		return ""
@@ -157,14 +157,14 @@ func startupWorkingDir(data []byte, ok bool) string {
 	}
 	switch classifyStartupPath(cwd) {
 	case startupPathUse:
-		return cwd
+		return resolveStartupDir(cwd)
 	case startupPathUnsafe:
 		return ""
 	}
 	if len(workspacePaths) > 0 {
 		switch classifyStartupPath(workspacePaths[0]) {
 		case startupPathUse:
-			return workspacePaths[0]
+			return resolveStartupDir(workspacePaths[0])
 		case startupPathUnsafe:
 			return ""
 		}
@@ -177,7 +177,26 @@ func processStartupWorkingDir() string {
 	if err != nil || classifyStartupPath(wd) != startupPathUse {
 		return ""
 	}
-	return wd
+	return resolveStartupDir(wd)
+}
+
+// resolveStartupDir resolves an absolute candidate before any lexical cleaning
+// can collapse missing or redirected parent components. Windows additionally
+// requires the resolved path to match the cleaned input so junctions and
+// symlinks cannot bypass reparse checks.
+func resolveStartupDir(p string) string {
+	resolved, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return ""
+	}
+	if runtime.GOOS == "windows" && !strings.EqualFold(resolved, filepath.Clean(p)) {
+		return ""
+	}
+	info, err := os.Lstat(resolved)
+	if err != nil || info.Mode().Type() != os.ModeDir {
+		return ""
+	}
+	return resolved
 }
 
 func parseStartupOptionalString(obj map[string]json.RawMessage, key string) (string, bool) {
@@ -243,20 +262,15 @@ func classifyStartupPath(p string) startupPathKind {
 			return startupPathUnsafe
 		}
 		if filepath.IsAbs(p) {
-			if len(vol) == 2 {
+			if len(vol) == 2 && windowsPathSegmentsSafe(p[len(vol):]) {
 				return startupPathUse
 			}
 			return startupPathUnsafe
 		}
 		// Drive-relative (C:dir) and root-relative (\dir, /dir) paths are
 		// ambiguous on Windows; omit the hint instead of falling back.
-		if vol != "" || p[0] == '/' || p[0] == '\\' {
+		if vol != "" || p[0] == '/' || p[0] == '\\' || !windowsPathSegmentsSafe(p) {
 			return startupPathUnsafe
-		}
-		for _, seg := range strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' }) {
-			if seg != "." && seg != ".." && !filepath.IsLocal(seg) {
-				return startupPathUnsafe
-			}
 		}
 		return startupPathFallback
 	}
@@ -264,4 +278,13 @@ func classifyStartupPath(p string) startupPathKind {
 		return startupPathUse
 	}
 	return startupPathFallback
+}
+
+func windowsPathSegmentsSafe(p string) bool {
+	for _, seg := range strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if seg != "." && seg != ".." && !filepath.IsLocal(seg) {
+			return false
+		}
+	}
+	return true
 }
