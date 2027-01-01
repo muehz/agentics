@@ -47,7 +47,6 @@ const (
 	hintFile     = "The script must be a plain UTF-8 file that stays unchanged while it is inspected; check the path and the file."
 	hintLimit    = "The script tree exceeds an inspection limit; split it or run the inner commands as their own tool calls."
 	hintForm     = "Call the script as bash or sh with a literal .sh path from a proven working directory and no options other than --, --noprofile, --norc, -e or -u."
-	hintWriter   = "Run the command that writes files or shell state as its own tool call before the script call, and drop the & or loop that runs beside it."
 	hintCallerIn = "Do not pass a protected target, a check-bypass flag or an unquoted pattern as an argument to a script that uses its parameters; quote a pattern, and run the command itself when it needs a protected target."
 )
 
@@ -56,7 +55,7 @@ var ruleSpellings = [ruleEnd]struct{ name, hint string }{
 	RuleUnreadable:            {"script-unreadable", hintFile},
 	RuleEncoding:              {"script-encoding", hintFile},
 	RuleChanging:              {"script-changing", hintFile},
-	RuleBudget:                {"script-budget", hintLimit},
+	RuleBudget:                {"script-budget", "The guard reached its script inspection limit. Use a smaller script or split the work into separate calls that preserve dependencies and failure handling."},
 	RuleDepth:                 {"script-depth", hintLimit},
 	RuleCycle:                 {"script-cycle", hintLimit},
 	RuleTooLarge:              {"script-too-large", hintLimit},
@@ -65,15 +64,15 @@ var ruleSpellings = [ruleEnd]struct{ name, hint string }{
 	RuleContextUnqualified:    {"script-context-unqualified", hintForm},
 	RuleExtension:             {"script-extension", hintForm},
 	RulePathNotLiteral:        {"script-path-not-literal", hintForm},
-	RuleCwdUnproven:           {"script-cwd-unproven", hintForm},
+	RuleCwdUnproven:           {"script-cwd-unproven", "The guard cannot determine the script's working directory. Start in the original working directory and use a literal script path if the script can run there."},
 	RulePathProtected:         {"script-path-protected", "Scripts under a credential or device directory are not inspected; move the script."},
-	RuleOperandNotLiteral:     {"script-operand-not-literal", "Give the protected command inside the script a literal operand, or run that command as its own tool call."},
+	RuleOperandNotLiteral:     {"script-operand-not-literal", "The guard cannot verify the target of a command in this script. Check the intended target and give the command a literal operand."},
 	RuleCallerArgument:        {"script-caller-argument", hintCallerIn},
 	RuleStdinFed:              {"script-stdin-fed", "Do not feed standard input to a script that reads it; pass the data as a file argument."},
-	RuleEnvPinned:             {"script-env-pinned", "Do not set PATH, IFS or another name the shell trusts on the script call; set it inside the script."},
-	RulePredecessorMayWrite:   {"script-predecessor-may-write", hintWriter},
-	RulePredecessorState:      {"script-predecessor-state", hintWriter},
-	RuleWritesInspected:       {"script-writes-inspected", hintWriter},
+	RuleEnvPinned:             {"script-env-pinned", "An override can change how commands are found or run. Remove the environment override. Use the inherited environment or a known absolute executable path."},
+	RulePredecessorMayWrite:   {"script-predecessor-may-write", "Another command could change the script. Run the preparatory command in a separate tool call. If it is a prerequisite, continue only if it succeeds. Otherwise preserve the original condition."},
+	RulePredecessorState:      {"script-predecessor-state", "An earlier command may change how the shell runs the script. Call the script with the inherited shell state and supply any required inputs explicitly."},
+	RuleWritesInspected:       {"script-writes-inspected", "A write could change a script under inspection. Keep the write and the script in separate tool calls, preserving their order and failure handling."},
 }
 
 func (r Rule) valid() bool { return r >= ruleFirst && r <= ruleLast }
@@ -333,6 +332,9 @@ type Refusal struct {
 	form      formKind
 	cancel    cancelKind
 	guard     uint8
+	// An unresolved PowerShell path list shares the unsupported-syntax
+	// identifier. Only its remedy distinguishes it from other syntax.
+	pathList bool
 }
 
 // CallerArgumentRefusal refuses a script call for the arguments its caller passes, located at the script's path.
@@ -443,8 +445,20 @@ func (r Refusal) Canceled() bool {
 // typed-form kinds quote words of the command, so only they report false.
 func (r Refusal) ContentFree() bool { return r.form == formNone }
 
-// Hint returns the remedy of a named rule, "" for any other kind.
-func (r Refusal) Hint() string { return Rule(r.rule).Hint() }
+// Hint returns the most specific remedy for a named rule, "" for any other kind.
+func (r Refusal) Hint() string {
+	switch r.construct {
+	case constructPinnedAssignment:
+		return "This script may change a setting that affects how commands are found or run. Leave the setting unchanged. If needed, have the operator configure it before starting the session."
+	case constructCommandPositionExpansion:
+		return "The guard cannot determine which command will run. Use a literal command name or a known absolute executable path."
+	case constructUnsupportedSyntax:
+		if r.pathList {
+			return "The guard cannot resolve every entry in the path list. Specify one literal path at a time."
+		}
+	}
+	return r.Rule().Hint()
+}
 
 // String renders the refusal as the parser and guards have always spelled it.
 func (r Refusal) String() string {

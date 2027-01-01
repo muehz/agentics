@@ -5828,7 +5828,9 @@ func PowerShellReadPathWords(ctx context.Context, word Word) ([]Word, bool, Refu
 		return nil, false, cancelRefusal(PowerShell)
 	}
 	if !resolved {
-		return nil, literalPath, opaqueRefusal(constructUnsupportedSyntax, nil)
+		refusal := opaqueRefusal(constructUnsupportedSyntax, nil)
+		refusal.pathList = true
+		return nil, literalPath, refusal
 	}
 	return parts, literalPath, Refusal{}
 }

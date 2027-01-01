@@ -573,6 +573,30 @@ func TestPowerShellReaderPathElements(t *testing.T) {
 	}
 }
 
+// Displaying a possible search pattern must not hide a known file operand,
+// even when candidate deduplication has already combined the two spellings.
+func TestSearchRecoveryRoles(t *testing.T) {
+	const search = "Select-String -Pattern .env -Path notes.txt"
+	for _, command := range []string{
+		search + "; Get-Content .env", "Get-Content .env; " + search,
+		"sls text .env",
+		"Select-String -Pattern text .env",
+		"Select-String -Pattern text -Path .env",
+		"Select-String -LiteralPath:.env -Pattern text",
+		"Select-String -LiteralPath .env -Pattern text",
+	} {
+		kind, message := run(t, buildEvent(t, "PowerShell", map[string]any{"command": command}), nil)
+		if kind != "deny" || !strings.Contains(message, "1 credential file read(s) blocked") ||
+			!strings.Contains(message, ".env (dotenv, critical)") || strings.Contains(message, "search text from a file path") {
+			t.Errorf("%q: got %s %q", command, kind, message)
+		}
+	}
+	kind, message := run(t, buildEvent(t, "PowerShell", map[string]any{"command": "sls marker/.env notes.txt"}), nil)
+	if kind != "deny" || strings.Contains(message, "marker") || !strings.Contains(message, "search text from a file path") {
+		t.Errorf("positional search text: got %s %q", kind, message)
+	}
+}
+
 func TestPowerShellReaderAliasPathElements(t *testing.T) {
 	for _, command := range []string{
 		"type alpha.txt,beta.txt",

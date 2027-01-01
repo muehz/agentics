@@ -58,6 +58,33 @@ func secretsShellStdin(surface surface.ID, root, tool, command string) string {
 	return string(hosttest.Stdin(surface, hosttest.Call{Tool: tool, Input: map[string]any{"command": command}, Cwd: root}))
 }
 
+func TestGroupedUnresolvedSearchRecovery(t *testing.T) {
+	pinScriptGuardEnv(t)
+	root := t.TempDir()
+	writeScript(t, root, "notes.txt", "needle\n")
+	for _, id := range scriptSurfaces {
+		for _, tc := range []struct{ name, command, reason, advice, retry, control string }{
+			{"unsupported", "cat " + canary + "/**/*.txt", "unsupported wildcard syntax", "list the exact files", "cat notes.txt", "cat .env"},
+			{"malformed", "cat " + canary + "[", "malformed wildcard", "list the exact files", "cat notes.txt", "cat .env"},
+			{"provider", "pwsh -Command 'Get-Content Env:" + canary + "*'", "non-filesystem wildcard location", "list the exact files", "pwsh -Command 'Get-Content notes.txt'", "pwsh -Command 'Get-Content .env'"},
+			{"unproved pattern", "rg --unknown " + canary + "/.env notes.txt", "(dotenv, critical)", "rg --no-config -e", "rg --no-config -e " + canary + "/.env notes.txt", "rg --no-config -e needle .env"},
+		} {
+			t.Run(string(id)+"/"+tc.name, func(t *testing.T) {
+				code, out, diag := invokeWithLegalArgs(t, scriptStdin(id, root, tc.command), id, pg)
+				reason := requireDeny(t, id, code, out, diag)
+				if !strings.Contains(reason, tc.reason) || !strings.Contains(reason, tc.advice) ||
+					strings.Contains(reason, "credential file read(s) blocked") || strings.Contains(out+diag, canary) {
+					t.Errorf("expected %q with a redacted remedy, got %q", tc.reason, reason)
+				}
+				code, out, diag = invokeWithLegalArgs(t, scriptStdin(id, root, tc.retry), id, pg)
+				requireSilent(t, id, code, out, diag)
+				code, out, diag = invokeWithLegalArgs(t, scriptStdin(id, root, tc.control), id, pg)
+				requireOutcome(t, id, "deny", "credential file read(s) blocked", code, out, diag)
+			})
+		}
+	}
+}
+
 // secretsWriteStdin is the payload a surface's host writes for a whole-file
 // write of probe.txt.
 func secretsWriteStdin(surface surface.ID, root, content string) string {

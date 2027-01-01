@@ -621,8 +621,10 @@ cmdlets with the inspected scripts. A named destination can appear before the so
 such as `$PSCommandPath` or `$MyInvocation.MyCommand.Path`, also matches. A destination under `$PSScriptRoot` is checked
 against the filename being written. Writing an ordinary log through `$logPath` inside the script passes.
 
-To run a writer and then a script, run the writer as its own tool call first and the script in the next one. Drop the
-`&` or the loop that runs beside the call.
+Keep writers and script calls separate when the original order and conditions can be preserved. For
+`make && bash ./run.sh`, run the build in its own call and start the script only after the build succeeds. A recovery
+script meant to run on failure still needs that failure. Separate calls may start fresh shells, so pass required inputs
+explicitly. If the script needs shared state or concurrent work, review that dependency before splitting the commands.
 
 ### Command-guardian inside the script
 
@@ -740,7 +742,10 @@ Other caller inputs:
   `read`, `mapfile`, `readarray`, `xargs`, or a bare `cat` in the text, so a word in a string also matches. Pass the
   data as a file argument instead.
 - `script-env-pinned`. A pinned name or any `IFS` on the call's own prefix assignments, in an `env` assignment, or
-  cleared with `env -i` or `env -u NAME`. Set the variable inside the script instead.
+  cleared with `env -i` or `env -u NAME`. An unsafe search path can trigger the same refusal on an ordinary command such
+  as `PATH=./tools report`. Remove the override and use the inherited environment or the tool's known absolute path. An
+  assignment in the script can itself cause `script-opaque:pinned-assignment`. Leave that setting unchanged and ask the
+  operator to configure any required environment before starting the session.
 
 ### Command-guardian reading the file
 
@@ -814,18 +819,24 @@ Each refusal names the reason and offers a remedy, and never shows a script line
 names the script path and line, appended as `(reason in path:line)`; a call chain adds `(via a.sh > b.sh)`. A refusal of
 the typed call itself ends in `(reason)`.
 
-| Reasons                                                                                                                              | Remedy shown                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `script-opaque:<construct>`                                                                                                          | Rewrite the script line so the command it runs is literal; eval, trap, a dynamic source and an expansion in command position cannot be inspected.                                                             |
-| `script-unreadable`, `script-encoding`, `script-changing`                                                                            | The script must be a plain UTF-8 file that stays unchanged while it is inspected; check the path and the file.                                                                                                |
-| `script-budget`, `script-depth`, `script-cycle`, `script-too-large`, `script-too-many-files`                                         | The script tree exceeds an inspection limit; split it or run the inner commands as their own tool calls.                                                                                                      |
-| `script-form-unsupported-option`, `script-context-unqualified`, `script-extension`, `script-path-not-literal`, `script-cwd-unproven` | Call the script as bash or sh with a literal .sh path from a proven working directory and no options other than --, --noprofile, --norc, -e or -u.                                                            |
-| `script-path-protected`                                                                                                              | Scripts under a credential or device directory are not inspected; move the script.                                                                                                                            |
-| `script-operand-not-literal`                                                                                                         | Give the protected command inside the script a literal operand, or run that command as its own tool call.                                                                                                     |
-| `script-caller-argument`                                                                                                             | Do not pass a protected target, a check-bypass flag or an unquoted pattern as an argument to a script that uses its parameters; quote a pattern, and run the command itself when it needs a protected target. |
-| `script-stdin-fed`                                                                                                                   | Do not feed standard input to a script that reads it; pass the data as a file argument.                                                                                                                       |
-| `script-env-pinned`                                                                                                                  | Do not set PATH, IFS or another name the shell trusts on the script call; set it inside the script.                                                                                                           |
-| `script-predecessor-may-write`, `script-predecessor-state`, `script-writes-inspected`                                                | Run the command that writes files or shell state as its own tool call before the script call, and drop the & or loop that runs beside it.                                                                     |
+| Reasons                                                                                                       | Remedy shown                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `script-opaque:<construct>`                                                                                   | Rewrite the script line so the command it runs is literal; eval, trap, a dynamic source and an expansion in command position cannot be inspected.                                                             |
+| `script-opaque:pinned-assignment`                                                                             | This script may change a setting that affects how commands are found or run. Leave the setting unchanged. If needed, have the operator configure it before starting the session.                              |
+| `script-opaque:command-position-expansion`                                                                    | The guard cannot determine which command will run. Use a literal command name or a known absolute executable path.                                                                                            |
+| `script-unreadable`, `script-encoding`, `script-changing`                                                     | The script must be a plain UTF-8 file that stays unchanged while it is inspected; check the path and the file.                                                                                                |
+| `script-depth`, `script-cycle`, `script-too-large`, `script-too-many-files`                                   | The script tree exceeds an inspection limit; split it or run the inner commands as their own tool calls.                                                                                                      |
+| `script-budget`                                                                                               | The guard reached its script inspection limit. Use a smaller script or split the work into separate calls that preserve dependencies and failure handling.                                                    |
+| `script-form-unsupported-option`, `script-context-unqualified`, `script-extension`, `script-path-not-literal` | Call the script as bash or sh with a literal .sh path from a proven working directory and no options other than --, --noprofile, --norc, -e or -u.                                                            |
+| `script-cwd-unproven`                                                                                         | The guard cannot determine the script's working directory. Start in the original working directory and use a literal script path if the script can run there.                                                 |
+| `script-path-protected`                                                                                       | Scripts under a credential or device directory are not inspected; move the script.                                                                                                                            |
+| `script-operand-not-literal`                                                                                  | The guard cannot verify the target of a command in this script. Check the intended target and give the command a literal operand.                                                                             |
+| `script-caller-argument`                                                                                      | Do not pass a protected target, a check-bypass flag or an unquoted pattern as an argument to a script that uses its parameters; quote a pattern, and run the command itself when it needs a protected target. |
+| `script-stdin-fed`                                                                                            | Do not feed standard input to a script that reads it; pass the data as a file argument.                                                                                                                       |
+| `script-env-pinned`                                                                                           | An override can change how commands are found or run. Remove the environment override. Use the inherited environment or a known absolute executable path.                                                     |
+| `script-predecessor-may-write`                                                                                | Another command could change the script. Run the preparatory command in a separate tool call. If it is a prerequisite, continue only if it succeeds. Otherwise preserve the original condition.               |
+| `script-predecessor-state`                                                                                    | An earlier command may change how the shell runs the script. Call the script with the inherited shell state and supply any required inputs explicitly.                                                        |
+| `script-writes-inspected`                                                                                     | A write could change a script under inspection. Keep the write and the script in separate tool calls, preserving their order and failure handling.                                                            |
 
 In command-guardian a refusal is reported in the `command_parse_limit` category. A script location printed in a message
 replaces control, ANSI, and bidirectional characters in the path with `?`, but a printable `:99 (via ...)` inside a real
@@ -853,7 +864,7 @@ script text, the call's arguments, and the call chain are never logged.
             "category": "command_parse_limit",
             "severity": "high",
             "match": "script content redacted (/repo/ci.sh:12)",
-            "suggestion": "Run the command that writes files ... (script-predecessor-may-write)"
+            "suggestion": "Another command could change the script. Run the preparatory command in a separate tool call. If it is a prerequisite, continue only if it succeeds. Otherwise preserve the original condition. (script-predecessor-may-write)"
         }
     ],
     "scripts": [{ "path": "/repo/ci.sh", "sha256": "<64 hex digits>", "bytes": 1432 }]
@@ -1249,8 +1260,9 @@ check.
   components and protected basenames. A protected path remains protected with a template suffix, including
   `.env.example`. The check does not traverse the filesystem or infer deletion from unrelated flags, commit-message
   filenames, or later search patterns. For POSIX `rm`/`unlink` and supported PowerShell removal commands, dynamic
-  operands, active globs, and unsupported forms are denied when the guard cannot inspect every operand; CMD-style `del`
-  retains its existing raw checks.
+  operands, active globs, and unsupported forms are denied when the guard cannot inspect every operand. Check the
+  intended files first and use one verified literal path with supported options. CMD-style `del` retains its existing
+  raw checks.
 - **The established GitHub-only data path remains narrower.** When the full Bash proof does not apply, literal
   echo/printf output, PowerShell output, commit messages, GitHub prose options, and search patterns retain their earlier
   exemption. Output-carrying commands on that path need no output redirection and only known text-reading pipeline
@@ -1786,6 +1798,13 @@ denies. Active shell expansion anywhere in argv conservatively withholds pattern
 pattern combined with an active file glob can still deny. This does not scan searched directories recursively or exempt
 any part of the command from secret-value detection.
 
+An argument to `Select-String` or an unproven `rg` or `grep` pattern can look like a credential path. When the guard
+cannot tell search text from a file path, it reports a possible credential path and keeps the argument private. For a
+text search, try a standalone command such as `rg --no-config -e 'literal.key' source.txt` if it preserves the intended
+search. An actual read of the same path still gives a credential finding. For a brace expansion or an unresolved
+PowerShell path list, name the intended files explicitly. A path list retains the `script-opaque:unsupported-syntax`
+reason and suggests one literal path at a time.
+
 ```bash
 echo "add .env to .gitignore"   # not flagged — reads nothing
 git add .env                    # not flagged — not a read
@@ -1889,6 +1908,11 @@ proves that the change ran. An OR predecessor, a CDPATH-dependent destination, o
 locations, missing working directories, explicit glob-option changes, and unsupported wildcard syntax fail closed when
 they prevent inspection. Absolute globs do not depend on an uncertain working directory.
 
+A directory change can fail or be skipped. Instead of `cd ./docs; rg --no-config -e needle *.txt`, start in the original
+working directory and search `rg --no-config -e needle ./docs/*.txt`. In PowerShell, name a specific file with
+`Get-Content -LiteralPath docs/notes.txt`. If the pattern is dynamic or too broad to inspect, find the files separately
+and supply the exact paths. Glob diagnostics omit operands and filesystem paths discovered during inspection.
+
 An explicit tool `workdir` or `cwd` must agree with the event directory before that directory is trusted. A conflicting,
 relative, or malformed override makes the starting directory uncertain; absolute glob paths remain inspectable.
 
@@ -1933,8 +1957,8 @@ What is specific to this guardian:
 
 - **Reads inside a script.** A script that reads a credential path (`cat ./.env`) is denied like the typed command. The
   message names the script and line (`script content redacted (<path:line>)`), not the path or the line's text, and a
-  glob error is reduced to the same location. A relative glob in a script is always refused, even after a proven `cd`;
-  spell the pattern with an absolute path. The visible text is "glob could not be resolved".
+  glob error is reduced to the same location. A relative glob in a script is always refused, even after a proven `cd`.
+  The message says "glob could not be resolved" and suggests an absolute pattern or an explicit list of files.
 - **The script's own path.** This guardian's credential classifier is the path policy for all three guardians. A script
   whose path, or the path it resolves to through a symlinked directory, is a credential path is refused as
   `script-path-protected` before the file is opened. The classifier protects only `id_*` names under `.ssh/`, not the

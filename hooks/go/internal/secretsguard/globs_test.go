@@ -32,6 +32,14 @@ func globFixture(t *testing.T, names ...string) string {
 	return root
 }
 
+func TestGlobRecoveryHidesFilesystemErrors(t *testing.T) {
+	candidate := shellPath{Text: "private-pattern*"}
+	err := candidate.globError(&os.PathError{Op: "stat", Path: "private-match", Err: os.ErrPermission})
+	if strings.Contains(err.Error(), "private-") || !strings.Contains(err.Error(), "list the exact files") {
+		t.Fatalf("filesystem diagnostic disclosed an operand or omitted recovery: %v", err)
+	}
+}
+
 func TestGuardGlobWorkingDirectory(t *testing.T) {
 	root := globFixture(t, "safe/value.go", "secret/.env")
 	for _, tc := range []struct{ command, want, fragment string }{

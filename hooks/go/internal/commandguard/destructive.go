@@ -10,6 +10,7 @@ import (
 
 const (
 	destructiveFileSuggestion = "Remove only specific, verified paths. Broad recursive deletion is blocked; target one known child path instead."
+	deletionTargetSuggestion  = "The guard could not verify every deletion target. List the intended files first. For a deletion, use one verified literal path and supported options."
 	findDeleteSuggestion      = "Use find against one specific child path, inspect the matches, and delete only that bounded result."
 )
 
@@ -75,7 +76,7 @@ func checkProtectedDeletionWithContext(invocations []shellwords.Invocation, cach
 			if !understood {
 				complete = false
 				if _, broad := broadProviderRemoval(edit); edit.unknown || !broad {
-					report(ruleUninspectableDeletion, inv.Raw, "Use literal deletion operands and supported options so the guard can inspect every target.")
+					report(ruleUninspectableDeletion, inv.Raw, deletionTargetSuggestion)
 				}
 			}
 			if complete {
@@ -114,7 +115,7 @@ func checkProtectedDeletionWithContext(invocations []shellwords.Invocation, cach
 		if !understood {
 			complete = false
 			if _, broad, _ := classifyRMTargets(rm); !broad {
-				report(ruleUninspectableDeletion, inv.Raw, "Use literal deletion operands and supported options so the guard can inspect every target.")
+				report(ruleUninspectableDeletion, inv.Raw, deletionTargetSuggestion)
 			}
 		}
 	}
