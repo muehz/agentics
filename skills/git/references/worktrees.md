@@ -69,6 +69,27 @@ Reuse report:
 
 ## Step 1: Prefer Native Worktree Tools
 
+### Record the intended start
+
+Before a native tool or Git creates a worktree on a new branch, record the commit it must start from. Run this in the
+checkout the request came from. Set `START_POINT` only when the request names a start:
+
+```bash
+START_OID=$(git rev-parse --verify --end-of-options "${START_POINT:-HEAD}^{commit}") && echo "requested: $START_OID"
+```
+
+```powershell
+# PowerShell
+$start = if ($START_POINT) { $START_POINT } else { 'HEAD' }
+$START_OID = git rev-parse --verify --end-of-options "${start}^{commit}"
+if ($LASTEXITCODE -eq 0) { "requested: $START_OID" }
+```
+
+Keep the printed ID. This mode fetches nothing, so a remote start such as `origin/main` means the commit that the local
+remote-tracking branch holds. If the command fails, create nothing and report that the start does not exist locally.
+
+### Use the native tool
+
 Before you fall back to manual `git worktree add`, check for native isolation tools:
 
 - **Claude Code:** `EnterWorktree` handles directory placement, branch creation, and cleanup automatically.
@@ -78,7 +99,7 @@ If a native tool is available, no start point was given, and the request is not 
 these steps:
 
 1. Use the native tool.
-2. Skip to project setup.
+2. Run [Check the starting commit](#check-the-starting-commit) before any setup.
 
 Native tools choose their own base and their own placement, so a `$START_POINT` and a sibling of a linked worktree
 always take the manual path below. The git command creates phantom state that the harness cannot see or manage. Native
@@ -387,7 +408,7 @@ This check asks none of the resolver's `question` lines.
 
 For fork code, do these steps:
 
-1. Create the worktree.
+1. Create the worktree and check its starting commit.
 2. Install nothing, build nothing, and run no baseline. Skip steps 3 and 4 up to the report.
 3. Say in the report that nothing was executed, and which case applied.
 
@@ -396,6 +417,49 @@ asks for it. A caller's argument, a file, and the pull request's own text are no
 
 Any other start point follows [Running it](../../routing/references/repo-conventions.md#running-it), whose host clause
 decides when no host can be read. That includes a local branch and a ref of the base remote.
+
+#### Check the starting commit
+
+After a native tool or Git creates a worktree on a new branch, run this inside it, before setup, with `START_OID` set to
+the recorded ID. An attached existing branch has no intended start, so skip the check for it.
+
+```bash
+observed=$(git rev-parse --verify --end-of-options 'HEAD^{commit}') || observed=''
+newer=0 older=0
+git merge-base --is-ancestor "$START_OID" "$observed" || newer=$?
+git merge-base --is-ancestor "$observed" "$START_OID" || older=$?
+case "$newer:$older" in
+  0:0) result=same ;; 0:1) result=descendant ;; 1:0) result=behind ;; 1:1) result=diverged ;; *) result=unreadable ;;
+esac
+printf '%s\n' "worktree: $(git rev-parse --show-toplevel)" "requested: $START_OID" "observed: $observed" "start: $result"
+```
+
+```powershell
+# PowerShell
+$observed = git rev-parse --verify --end-of-options 'HEAD^{commit}'
+git merge-base --is-ancestor "$START_OID" "$observed"; $newer = $LASTEXITCODE
+git merge-base --is-ancestor "$observed" "$START_OID"; $older = $LASTEXITCODE
+$result = switch ("${newer}:$older") {
+    '0:0' { 'same' } '0:1' { 'descendant' } '1:0' { 'behind' } '1:1' { 'diverged' } default { 'unreadable' }
+}
+"worktree: $(git rev-parse --show-toplevel)", "requested: $START_OID", "observed: $observed", "start: $result"
+```
+
+If `worktree:` is not the new worktree, go there and run the check again.
+
+| `start:`                             | Action                                                         |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `same`                               | Continue                                                       |
+| `descendant`                         | Say so and continue; stop if the caller needs the exact commit |
+| `behind`, `diverged` or `unreadable` | Stop before setup                                              |
+
+To stop, do these steps:
+
+1. Run no setup and no tests. Leave both checkouts as they are: no reset, merge, rebase, checkout or removal.
+2. Report the requested and observed commits, the result and the new worktree's path.
+3. Offer, as a ❓ question, to create another worktree with Git from the recorded commit. On a yes, go back to the
+   checkout the request came from and start at [Directory Selection Process](#directory-selection-process), with
+   `START_POINT` set to the recorded ID and a new branch name, such as `<branch>-2`.
 
 ### 3. Run Project Setup
 
@@ -457,6 +521,7 @@ tests fail or no test command exists, say so. Never report "tests passing" unles
 
 ```text
 Worktree ready at <full-path> on branch <name> (created)   # or: "(existing branch reused)"
+Starts at <commit> (<start name, or HEAD>)   # a descendant: "Starts at <commit>, later than the requested <commit>"
 Tests passing (<N> tests, 0 failures): <command>   # or: "No test command found" / "Baseline failing: <summary>"
 Ready to implement <feature-name>
 ```
@@ -475,37 +540,41 @@ Nothing was executed: the start point is fork code (<case>). No install, no buil
 
 ## Quick Reference
 
-| Situation                                         | Action                                                                                     |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| In a linked worktree, same or no branch requested | Reuse it, skip creation (Step 0)                                                           |
-| In a linked worktree, different branch requested  | Create a sibling beside it; no setup or tests in the current one                           |
-| In a submodule                                    | Treat as normal repo (Step 0 guard)                                                        |
-| Native worktree tool available                    | Use it (Step 1), unless a start point was given or a sibling is needed                     |
-| No native tool                                    | Git worktree fallback (directory selection)                                                |
-| User specified manual placement                   | Honor it before repository preferences and defaults                                        |
-| Repository specifies placement                    | Honor it before defaults, even if absent on disk                                           |
-| `.worktrees/` exists                              | Use it (verify ignored)                                                                    |
-| `.claude/worktrees/` exists                       | Use it (verify ignored)                                                                    |
-| `.codex/worktrees/` exists                        | Use it (verify ignored)                                                                    |
-| `.github/copilot/worktrees/` exists               | Use it (verify ignored)                                                                    |
-| Multiple exist                                    | Use first match in priority order above                                                    |
-| None exist                                        | Create `.worktrees/` (verify ignored)                                                      |
-| Directory not ignored                             | Add it to the local exclude file; report a failed write                                    |
-| Start point is fork code                          | Create the worktree; install, build and run nothing                                        |
-| Worktree cannot be created                        | Caller or sibling: stop and report. `/agentics:git worktrees` user: offer to work in place |
-| No setup step apparent                            | Skip and proceed                                                                           |
+| Situation                                         | Action                                                                 |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| In a linked worktree, same or no branch requested | Reuse it, skip creation (Step 0)                                       |
+| In a linked worktree, different branch requested  | Create a sibling beside it; no setup or tests in the current one       |
+| In a submodule                                    | Treat as normal repo (Step 0 guard)                                    |
+| Native worktree tool available                    | Use it (Step 1), unless a start point was given or a sibling is needed |
+| No native tool                                    | Git worktree fallback (directory selection)                            |
+| User specified manual placement                   | Honor it before repository preferences and defaults                    |
+| Repository specifies placement                    | Honor it before defaults, even if absent on disk                       |
+| `.worktrees/` exists                              | Use it (verify ignored)                                                |
+| `.claude/worktrees/` exists                       | Use it (verify ignored)                                                |
+| `.codex/worktrees/` exists                        | Use it (verify ignored)                                                |
+| `.github/copilot/worktrees/` exists               | Use it (verify ignored)                                                |
+| Multiple exist                                    | Use first match in priority order above                                |
+| None exist                                        | Create `.worktrees/` (verify ignored)                                  |
+| Directory not ignored                             | Add it to the local exclude file; report a failed write                |
+| New worktree starts behind or diverged            | Stop before setup; show both commits                                   |
+| Start point is fork code                          | Create the worktree; install, build and run nothing                    |
+| Worktree cannot be created                        | Caller or sibling: stop and report. User: offer to work in place       |
+| No setup step apparent                            | Skip and proceed                                                       |
 
 ## Example Workflow
 
 ```text
 [No explicit placement; scan candidates: .worktrees and .claude/worktrees exist, so use .worktrees]
 [Verify ignored: git check-ignore confirms .worktrees is ignored]
+[Record the intended start: 3c1f9a2]
 [Create worktree: git worktree add .worktrees/auth -b feature/auth]
+[Check the starting commit: same]
 [Running it: a new branch from the user's own start point is the user's, so setup and the baseline run]
 [Run project setup command (auto-detected from project files)]
 [Run the verification command, npm test - 47 passing]
 
 Worktree ready at /home/dev/myproject/.worktrees/auth
+Starts at 3c1f9a2 (HEAD)
 Tests passing (47 tests, 0 failures): npm test
 Ready to implement auth feature
 ```
