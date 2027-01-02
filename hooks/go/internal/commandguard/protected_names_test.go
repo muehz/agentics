@@ -54,6 +54,8 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"device as a redirect target", "", `rm alpha.tmp; ls .env > /dev/stdout`, envReason},
 		{"container option that replaces the program", "", `rm alpha.tmp; npm test; docker run --entrypoint=remover alpine ls .env`, envReason},
 		{"text outside every command", "", `rm alpha.tmp; npm test; ls .env | -x`, envReason},
+		{"command left out after the last part", "", `rm alpha.tmp; npm test; ls .env; command -v remover > list.txt`, envReason},
+		{"name copied by tee", "", `rm alpha.tmp; npm test; tee list.txt < .env`, envReason},
 		{"command the parser leaves out", "", `rm alpha.tmp; npm test; command -v remover > list.txt; ls .env`, envReason},
 		{"PowerShell tool call", "PowerShell", `rm alpha.tmp; ls .env`, envReason},
 	} {
