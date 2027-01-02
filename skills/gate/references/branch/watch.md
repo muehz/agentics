@@ -59,18 +59,26 @@ callout. Never probe the environment to find out.
    "Check-back on PR #<N> was cancelled."
 4. Otherwise, run the deterministic detection queries from triage's PR mode (see
    [pr-mode.md](../../../triage/references/pr-mode.md)) **before any reasoning**. The queries cover failed check runs,
-   unresolved bot threads, and mergeable state.
+   unresolved bot threads, and mergeable state. Read [pr-state.md](../../../gh/references/pull-requests/pr-state.md) in
+   full and apply it to the checks, also to results you were given. It decides which failures are current. A failure
+   replaced by a newer attempt, or by a newer run of the same workflow and event, is not signal. When the newest run of
+   that workflow and event finished without listing a check, that check's current result is unknown, whatever its older
+   result was.
 5. When the hand-off recorded the PR as a stack layer, do these steps:
     - Read the GraphQL `stack` field again now, the field that gh's definition-of-done check reads. Membership may have
       changed during the wait.
     - Run the same queries on every lower layer that the `stack` field lists, because a change below cascades upward.
     - When that read fails or returns a null or unexpected `stack`, the watch is unverified for the lower layers. Report
       that in place of the clean line. Never call the stack clean.
-6. Report the outcome:
+6. Report the outcome. Signal and Unknown can both apply: report both.
     - Signal → report what was found and on which PR. Ask: "Want me to work through this posted signal (via
-      `/agentics:triage pr <N>`)?" `<N>` is the PR that carries the signal.
-    - Clean → report one line, "No signal on PR #<N> yet — not re-arming; run `/agentics:triage pr <N>` if signal lands
-      later." Then stop.
+      `/agentics:triage pr <N>`)?" `<N>` is the PR that carries the signal. A check, run or commit status that needs the
+      user is also signal. Report it, but ask only when triage can work on something.
+    - Unknown (the read is incomplete, or a check is `uncertain`) → say so in place of the clean line, with the PR and
+      the reason or the check's name. Do not re-arm, and do not rerun anything to find out.
+    - Clean (no signal, nothing unknown or unverified) → report one line, "No signal on PR #<N> yet — not re-arming; run
+      `/agentics:triage pr <N>` if signal lands later." Name in that line each check, run or commit status that is still
+      `pending` or ended without a clean conclusion, such as `cancelled`. Then stop.
 
 ## Callout (not capable)
 

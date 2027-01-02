@@ -181,6 +181,8 @@ Say in plain sentences only what a reviewer must weigh. Use the reviewer's vocab
 - A check that failed or did not run, with the reason and who accepted the risk. For example: "The test suite did not
   run here because there is no Go toolchain. CI runs it on push, and merge waits for that check."
 - A finding the user accepted or deferred, in one sentence with the reason or the issue link.
+- A spec gap the user waived, in one sentence with the requirement, what the code does instead, and the reason or
+  `none given`.
 
 When gate supplies none of these, add nothing after the before and after.
 

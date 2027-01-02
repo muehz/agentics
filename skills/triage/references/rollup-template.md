@@ -211,8 +211,9 @@ Below `---`, every non-blocked rollup closes with a quiet metadata drawer wrappe
       see [rollup-details-and-examples.md](rollup-details-and-examples.md#base-sync-block)).
     - `- **Validation:** ...` — commands run and observed pass/fail summaries (or `not run (fork PR)`).
     - `- **Unavailable sources:** ...` or `- **Detection notes:** ...` — optional; records `skipped`, `unhandled`,
-      `forwarded`, `forward_failed` (`no draft produced`), or `unverified` detection results, plus any `Skipped` or
-      `No new findings` prior-run summaries. Context only; creates no row, count, post, or needs-you item.
+      `forwarded`, `forward_failed` (`no draft produced`), or `unverified` detection results, checks the Checks source
+      named, plus any `Skipped` or `No new findings` prior-run summaries. Context only; creates no row, count, post, or
+      needs-you item.
     - `- **Earlier triage pass:** [rollup of {DATE}]({URL})` — optional; at most one per rollup.
     - `- **Supersedes:** Earlier triage runs posted per-source comments on this PR; this rollup supersedes them.` —
       optional; only when a retired per-source comment exists under `{LOGIN}`.

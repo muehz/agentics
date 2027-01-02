@@ -50,7 +50,7 @@ automatically once its detection entry exists.
 | GitHub Code Security | `github-advanced-security[bot]` review thread comments — see `source-detection.md`                                     |
 | GitHub Code Quality  | `github-code-quality[bot]` review thread comments — see `source-detection.md`                                          |
 | Bot Review           | Unresolved line-anchored threads from bots with no specialised routing row — see `source-detection.md`                 |
-| Checks               | Failed check runs on `{PR_REMOTE_SHA}` via Checks API — see `source-detection.md`                                      |
+| Checks               | Current failed checks on `{PR_REMOTE_SHA}`, read by `pr-state.md` — see `source-detection.md`                          |
 | Human Feedback       | Unresolved review threads from authors that pass the bot gate — see `source-detection.md`                              |
 
 Merge conflicts are not a Phase 1 source. Phase 0.4 resolves them once, before detection runs.
@@ -186,16 +186,18 @@ reduce the total before launching the others.
   `the lone unresolved human review thread was forwarded to /agentics:review feedback (drafts only, nothing posts)` when
   the `forwarded` state was recorded, or
   `the lone unresolved human review thread's /agentics:review feedback handoff failed (no draft produced)` when
-  `forward_failed` was recorded:
+  `forward_failed` was recorded. Set `{CHECKS_STATUS}` to `no failed checks` after a complete check read. Otherwise use
+  `the check read is incomplete: {reason}`:
 
-    > No actionable signal detected on PR #{PR_NUM} — no findings from a registered review-bot adapter, no failed
-    > checks, and {HUMAN_STATUS}.{DETECTION_NOTES} If you want a proactive code review of this PR, run
-    > `/agentics:review` instead.
+    > No actionable signal detected on PR #{PR_NUM} — no findings from a registered review-bot adapter, {CHECKS_STATUS},
+    > and {HUMAN_STATUS}.{DETECTION_NOTES} If you want a proactive code review of this PR, run `/agentics:review`
+    > instead.
 
     `{DETECTION_NOTES}` carries forward, one sentence each, every note that the Phase 1.3 detection pass produced and
     that qualifies "no signal": an unhandled bot signal, an unverified marker comment, a single human thread routed out,
-    or a failed handoff. It renders empty when there are none. The report must never contradict what the run observed.
-    If detection saw signal it could not act on, the message says so. It does not claim the PR is clean.
+    a failed handoff, or a check, run or commit status that is pending, uncertain, not clean or needs the user. It
+    renders empty when there are none. The report must never contradict what the run observed. If detection saw signal
+    it could not act on, the message says so. It does not claim the PR is clean.
 
     Create no source worktrees and post no PR comments. Remove the run's fetched refs and nothing else; Phase 0.4 made
     no sync worktree on these outcomes.

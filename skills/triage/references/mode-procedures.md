@@ -61,4 +61,4 @@ bound to `{PR_BRANCH}` ([Phase 5.4](lifecycle-publish.md#54--verify-the-combined
     - Under `local` storage (`<git-common-dir>/agentics/work/<folder>`), the work folder is shared across worktrees and
       is never staged or committed — leave `{MERGE_WT}`'s commit set untouched.
     - Local-only runs and pushes already blocked before invalidation do not push; report the local state in the session
-      report.
+      report. When a push is blocked after a task was reopened, keep the local reopening and report it.

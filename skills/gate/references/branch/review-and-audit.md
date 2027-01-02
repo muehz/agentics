@@ -42,7 +42,7 @@ writing. Keep unrun checks visible. Steps 8 to 10 report their own results.
 actual substitute commands and results in the session and PR, even if confirmed. Never label the absent suite as
 passing. A substitute alone cannot replace the bug-fix evidence below.
 
-**Re-runs.** The command re-runs automatically once after a change set gate did not author, under the re-run budget in
+**Re-runs.** The command re-runs automatically once in total for changes gate did not author, under the re-run budget in
 [Rules for every step](branch-workflow.md#rules-for-every-step).
 
 ## Step 8: Review and audit
@@ -182,7 +182,9 @@ Reporting the gaps or stating the cost beside options does **not** count as a pr
 decline (`"skip it"`, `"no"`, `"ship it"`) gets only the one-sentence cost and a wait. Unattended, hold delivery for
 `G > 0`. Only on a second explicit decline report the reason or `none given`, print `Converge: <G> gaps (waived)` and
 lift only this process hold. Step 11 still enforces independent holds, including blocking spec or plan review findings.
-A gap closes when a converge pass that saw its fix reports it satisfied.
+A gap closes when a converge pass that saw its fix reports it satisfied. This hold is the one decision for a gap and for
+the Spec finding behind it, so a waived gap leaves no finding question open. A Step 5 preview for the same gap is this
+hold's repair option, not a second question.
 
 **5. Re-runs.** Converge re-runs under the same rule as the review: once automatically after a fix that touches a gap,
 and whenever the user says "review it again". While a gap is withheld, gate may offer a converge re-run.

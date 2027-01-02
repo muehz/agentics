@@ -70,6 +70,8 @@ For PR settlement, use the [shared signal read](references/source-detection.md#p
 | 1 unresolved human thread alone, someone present                    | `/agentics:review feedback` for one local draft   |
 | None, including excluded bots alone                                 | Nothing to settle. Review only if requested.      |
 
+**Checks:** before you count, tier or report any check, read [pr-state](../gh/references/pull-requests/pr-state.md) in full and apply it, also to results you were given. If the head changed during the read, read once more. A second change makes it incomplete. A newer attempt, or a newer run of the same workflow and event, replaces every older result of that check, even while it is unfinished or does not list the job. Only a current failure is a failed check. With nothing to settle, still name each check that is pending, uncertain, not clean or needs the user.
+
 When triage receives a settlement request, use [Phase 1.3](references/orchestration-lifecycle.md#13--combine-detection-results) once for a lone attended human thread, even alongside bot, check or base sync work. In a mixed run, triage keeps the other sources. Human feedback stays draft-only. In [unattended](../routing/references/contracts/unattended.md) runs, never forward, draft or post human feedback. Record `Pending Review` with one fixed needs-you bullet.
 
 ## Step 0 — Preflight (run before any mode)
@@ -154,7 +156,7 @@ In `/agentics:triage pr` mode only, when an authorized PR fix invalidates a prev
 
 - Check binding from a local checkout on `{PR_BRANCH}` via `agx flow` ([flow.md](../execute/references/flow.md), with launcher fallback) — never treat the unbound `{MERGE_WT}` (`triage/pr-...`) worktree as a flow, and never bind a branch from triage.
 - For each invalidated completed task, run `agx flow done <task-id> --undo --for <tool>` using the runtime-detected tracker ([native-plan-tracking.md](../routing/references/native-plan-tracking.md)) and immediately apply the printed native tracker update to reopen `<task-id>` to `pending` (inspect any warned dependents and reopen only those also invalidated).
-- Under `committed` storage, carry the updated `plan.md`/`brief.md` checkbox into `{MERGE_WT}` and commit it there before Phase 5.5 so it travels with the push (or note the separate local update on `{PR_BRANCH}` if no push happens); under `local` storage, never stage or commit the work folder. Unbound `{PR_BRANCH}`, no `{PR_BRANCH}` checkout, local-only runs, and blocked pushes make no flow change.
+- Under `committed` storage, carry the updated `plan.md`/`brief.md` checkbox into `{MERGE_WT}` and commit it there before Phase 5.5 so it travels with the push (or note the separate local update on `{PR_BRANCH}` if no push happens); under `local` storage, never stage or commit the work folder. Unbound `{PR_BRANCH}`, no `{PR_BRANCH}` checkout, local-only runs, and pushes already blocked before invalidation make no flow change. When a push is blocked after a task was reopened, keep the local reopening and report it.
 
 ## Related Skills
 
