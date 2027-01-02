@@ -19,18 +19,18 @@ also set `checks_only` to `yes`. The block then skips reads 6 to 8.
 
 The block reads in this order:
 
-| Order | Read                                                       | Output file     | How a missing page shows                                   |
-| ----- | ---------------------------------------------------------- | --------------- | ---------------------------------------------------------- |
-| 1     | PR title, state, base and head commit                      | `pull`          | The command fails                                          |
-| 2     | Check runs of the head, always with `filter=all`           | `check-runs`    | The command fails, or `total_count` is wrong               |
-| 3     | Workflow runs of the head                                  | `runs`          | The command fails, or `total_count` is wrong               |
-| 4     | Jobs of each run's latest attempt                          | `jobs-<run ID>` | The command fails, or `total_count` is wrong               |
-| 5     | Commit statuses of the head                                | `statuses`      | The command fails                                          |
-| 6     | Reviews                                                    | `reviews`       | The command fails                                          |
-| 7     | Review requests and removed requests, from the PR timeline | `requests`      | The command fails                                          |
-| 8     | Review threads                                             | `threads`       | The command fails, or `totalCount` is wrong                |
-| 9     | Workflow run IDs and attempts again                        | `runs-after`    | The command fails, `total_count` is wrong, or runs changed |
-| 10    | Head commit again, always last                             | none            | The command fails                                          |
+| Order | Read                                                         | Output file     | How a missing page shows                                     |
+| ----- | ------------------------------------------------------------ | --------------- | ------------------------------------------------------------ |
+| 1     | PR title, state, base and head commit                        | `pull`          | The command fails                                            |
+| 2     | Check runs of the head, always with `filter=all`             | `check-runs`    | The command fails, or `total_count` is wrong                 |
+| 3     | Workflow runs of the head                                    | `runs`          | The command fails, or `total_count` is wrong                 |
+| 4     | Jobs of each newest run's latest attempt (capped at 50 runs) | `jobs-<run ID>` | The command fails, `total_count` is wrong, or the cap is hit |
+| 5     | Commit statuses of the head                                  | `statuses`      | The command fails                                            |
+| 6     | Reviews                                                      | `reviews`       | The command fails                                            |
+| 7     | Review requests and removed requests, from the PR timeline   | `requests`      | The command fails                                            |
+| 8     | Review threads                                               | `threads`       | The command fails, or `totalCount` is wrong                  |
+| 9     | Workflow run IDs and attempts again                          | `runs-after`    | The command fails, `total_count` is wrong, or runs changed   |
+| 10    | Head commit again, always last                               | none            | The command fails                                            |
 
 Reads 2 to 9 must be paged. `--paginate` does that. The block compares each total with the number of unique entry IDs
 received. In the files, each line that starts with `{` and has an `id` is one entry.
@@ -53,18 +53,21 @@ read_pages() {
   gh api --hostname "$forge_host" --paginate "$@" > "$out/$file" || incomplete "$file: a page could not be read"
 }
 
-# json_keys: extract object keys ("id" or "run_attempt") without assuming field order
+# json_keys: extract object keys ("id", "run_attempt", or "newest_runs") without assuming field order
 json_keys() {
   local mode=$1 file=$2
   if command -v jq >/dev/null 2>&1; then
     if [ "$mode" = id ]; then
       jq -r 'select(type == "object" and .id != null) | .id | tojson' "$file"
+    elif [ "$mode" = newest_runs ]; then
+      jq -rs '[.[] | select(type == "object" and .id != null)] | group_by([.workflow_id, .event]) | map(max_by([(.run_started_at // ""), (.id | tonumber)])) | sort_by([(.run_started_at // ""), (.id | tonumber)]) | reverse | .[].id' "$file"
     else
       jq -r 'select(type == "object" and .id != null) | if .run_attempt == null then error("missing run_attempt") else "\(.id):\(.run_attempt)" end' "$file"
     fi
   elif command -v python3 >/dev/null 2>&1; then
     python3 -c 'import json, sys
 mode, path = sys.argv[1], sys.argv[2]
+rows = {}
 for line in open(path, encoding="utf-8"):
     if not line.strip():
         continue
@@ -73,21 +76,39 @@ for line in open(path, encoding="utf-8"):
         continue
     if mode == "id":
         print(json.dumps(obj["id"]))
+    elif mode == "newest_runs":
+        k = (obj.get("workflow_id"), obj.get("event"))
+        v = (obj.get("run_started_at") or "", int(obj["id"]))
+        if k not in rows or v > rows[k]:
+            rows[k] = v
     else:
         if obj.get("run_attempt") is None:
             sys.exit(1)
-        print(obj["id"], obj["run_attempt"], sep=":")' "$mode" "$file"
+        print(obj["id"], obj["run_attempt"], sep=":")
+if mode == "newest_runs":
+    for _, rid in sorted(rows.values(), reverse=True):
+        print(rid)' "$mode" "$file"
   elif command -v node >/dev/null 2>&1; then
     node -e 'const fs = require("fs"), [mode, path] = process.argv.slice(1);
+const rows = new Map();
 for (const line of fs.readFileSync(path, "utf8").split(/\r?\n/)) {
   if (!line.trim()) continue;
   const obj = JSON.parse(line);
   if (!obj || typeof obj !== "object" || Array.isArray(obj) || obj.id == null) continue;
   if (mode === "id") {
     console.log(JSON.stringify(obj.id));
+  } else if (mode === "newest_runs") {
+    const k = JSON.stringify([obj.workflow_id ?? null, obj.event ?? null]);
+    const ts = obj.run_started_at ?? "", id = BigInt(obj.id), prev = rows.get(k);
+    if (!prev || ts > prev.ts || (ts === prev.ts && id > prev.id)) rows.set(k, { ts, id });
   } else {
     if (obj.run_attempt == null) process.exit(1);
     console.log(`${obj.id}:${obj.run_attempt}`);
+  }
+}
+if (mode === "newest_runs") {
+  for (const r of [...rows.values()].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0))) {
+    console.log(r.id.toString());
   }
 }' "$mode" "$file"
   else
@@ -118,14 +139,24 @@ read_pages check-runs "repos/$repo/commits/$head_sha/check-runs?filter=all&per_p
 check_total check-runs
 
 read_pages runs "repos/$repo/actions/runs?head_sha=$head_sha&per_page=100" \
-  --jq '.total_count, (.workflow_runs[] | ([.id] | tojson), ({id, workflow_id, name, event, status, conclusion, run_attempt, run_started_at, suite: .check_suite_id, url: .html_url} | tojson))'
+  --jq '.total_count, (.workflow_runs[] | {id, workflow_id, name, event, status, conclusion, run_attempt, run_started_at, suite: .check_suite_id, url: .html_url} | tojson)'
 check_total runs
 
-for run_id in $(sed -n 's/^\[\([0-9]*\)\]$/\1/p' "$out/runs" | sort -u); do
-  read_pages "jobs-$run_id" "repos/$repo/actions/runs/$run_id/jobs?filter=latest&per_page=100" \
-    --jq '.total_count, (.jobs[] | {id, run_id, run_attempt, name, status, conclusion, url: .html_url} | tojson)'
-  check_total "jobs-$run_id"
-done
+max_job_runs=50
+if newest_runs=$(json_keys newest_runs "$out/runs"); then
+  job_runs_count=$(printf '%s\n' "$newest_runs" | grep -c '^[0-9]' || true)
+  if [ "$job_runs_count" -gt "$max_job_runs" ]; then
+    incomplete "jobs: $job_runs_count newest runs exceed cap of $max_job_runs"
+    newest_runs=$(printf '%s\n' "$newest_runs" | head -n "$max_job_runs")
+  fi
+  for run_id in $newest_runs; do
+    read_pages "jobs-$run_id" "repos/$repo/actions/runs/$run_id/jobs?filter=latest&per_page=100" \
+      --jq '.total_count, (.jobs[] | {id, run_id, run_attempt, name, status, conclusion, url: .html_url} | tojson)'
+    check_total "jobs-$run_id"
+  done
+else
+  incomplete "runs: could not select newest workflow runs"
+fi
 
 read_pages statuses "repos/$repo/commits/$head_sha/statuses?per_page=100" \
   --jq '.[] | {id, context, state, description, target_url, created_at, account: .creator.login} | tojson'
@@ -209,15 +240,35 @@ Read-Pages 'check-runs' @("repos/$repo/commits/$head_sha/check-runs?filter=all&p
 Test-Total 'check-runs'
 
 Read-Pages 'runs' @("repos/$repo/actions/runs?head_sha=$head_sha&per_page=100", '--jq',
-    '.total_count, (.workflow_runs[] | ([.id] | tojson), ({id, workflow_id, name, event, status, conclusion, run_attempt, run_started_at, suite: .check_suite_id, url: .html_url} | tojson))')
+    '.total_count, (.workflow_runs[] | {id, workflow_id, name, event, status, conclusion, run_attempt, run_started_at, suite: .check_suite_id, url: .html_url} | tojson)')
 Test-Total 'runs'
 
-$run_ids = Get-Content -LiteralPath (Join-Path $out 'runs') |
-    ForEach-Object { if ($_ -match '^\[([0-9]+)\]$') { $Matches[1] } } | Sort-Object -Unique
-foreach ($run_id in $run_ids) {
-    Read-Pages "jobs-$run_id" @("repos/$repo/actions/runs/$run_id/jobs?filter=latest&per_page=100", '--jq',
-        '.total_count, (.jobs[] | {id, run_id, run_attempt, name, status, conclusion, url: .html_url} | tojson)')
-    Test-Total "jobs-$run_id"
+$max_job_runs = 50
+try {
+    $newest_runs = @(
+        @(Get-Content -LiteralPath (Join-Path $out 'runs')) -cmatch '^\{' |
+            ForEach-Object { $_ | ConvertFrom-Json -ErrorAction Stop } |
+            Where-Object { $null -ne $_.id } |
+            Group-Object -CaseSensitive { (@($_.workflow_id, $_.event) | ConvertTo-Json -Compress) } |
+            ForEach-Object {
+                $_.Group |
+                    Sort-Object -Property @{ Expression = { "$($_.run_started_at)" }; Descending = $true }, @{ Expression = { [long]$_.id }; Descending = $true } |
+                    Select-Object -First 1
+            } |
+            Sort-Object -Property @{ Expression = { "$($_.run_started_at)" }; Descending = $true }, @{ Expression = { [long]$_.id }; Descending = $true }
+    )
+    if ($newest_runs.Count -gt $max_job_runs) {
+        $problems.Add("jobs: $($newest_runs.Count) newest runs exceed cap of $max_job_runs")
+        $newest_runs = @($newest_runs | Select-Object -First $max_job_runs)
+    }
+    foreach ($run in $newest_runs) {
+        $run_id = $run.id
+        Read-Pages "jobs-$run_id" @("repos/$repo/actions/runs/$run_id/jobs?filter=latest&per_page=100", '--jq',
+            '.total_count, (.jobs[] | {id, run_id, run_attempt, name, status, conclusion, url: .html_url} | tojson)')
+        Test-Total "jobs-$run_id"
+    }
+} catch {
+    $problems.Add('runs: could not select newest workflow runs')
 }
 
 Read-Pages 'statuses' @("repos/$repo/commits/$head_sha/statuses?per_page=100", '--jq',
@@ -284,8 +335,8 @@ Then read every output file to its end.
 - **The head or workflow runs changed.** Discard everything and run the block once more from the start. If either
   changes again, stop: the read is incomplete.
 - **Any other `INCOMPLETE` line.** Run the block once more, because the failure can be temporary. If a line remains, the
-  whole read is incomplete. Do not run it again after a rate limit, or when the only line is about a thread with more
-  than 100 comments.
+  whole read is incomplete. Do not run it again after a rate limit, or when the only lines are about a thread with more
+  than 100 comments or the 50-run cap on workflow-job reads.
 
 Never run the block more than twice.
 
@@ -306,9 +357,9 @@ Decide which entries are the same check before you look at any result.
 - Never join a check run to a workflow run from `details_url` or `suite` alone. Validate its check `id` against actual
   job membership first:
     1. Match `id` against the collected `jobs-` files (`jobs-<run ID>`). A matching job proves membership in that run.
-    2. If a `github-actions` check run's `id` is not in any `jobs-` file, it may be a job from an earlier attempt of a
-       run (`run_attempt > 1`), a job of a run missing from `runs`, or a check run created by a workflow step. Verify
-       job membership against GitHub's Actions jobs API
+    2. If a `github-actions` check run's `id` is not in any `jobs-` file, it may be a job from an earlier run or attempt
+       (`run_attempt > 1`), a job of a run missing from `runs`, or a check run created by a workflow step. Verify job
+       membership against GitHub's Actions jobs API
        (`gh api --hostname "$forge_host" "repos/$repo/actions/jobs/<check ID>" --jq '{id, run_id, run_attempt}'`, or
        earlier attempts via `repos/$repo/actions/runs/<run ID>/attempts/<attempt>/jobs`) and join it only to the
        `run_id` confirmed for that `id`.
