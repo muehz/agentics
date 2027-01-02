@@ -1643,8 +1643,14 @@ section 1 does not cover. These additions fill the gaps and reverse no decision.
   name. The event comes from the run. Matrix values exist only inside the job name.
 - **Joining, as built.** `check_suite.id` is used only when `details_url` is empty. GitHub attached check runs created by
   a workflow step to an unrelated workflow's suite, so those entries count as another app's check run.
-- **Ties and gaps, as built.** Commit statuses that tie on the newest time, and a job whose run is not listed, are
-  `uncertain`. A thread with more than 100 comments makes the read incomplete.
+- **Ties and gaps, as built.** Commit statuses that tie on the newest time are ordered by the higher ID. A job whose run
+  is not listed is `uncertain`. A thread with more than 100 comments makes the read incomplete.
+- **Checks only, as built.** A caller that needs only checks skips the review reads. `gh`'s check summary and triage do
+  this, so a missing review page no longer affects them. The watch runs the whole read.
+- **Retry, as built.** The read runs at most twice, after a changed head or after any other failure.
+- **No checks.** A PR with no checks, runs or statuses is reported as having none. It is not clean.
+- **Needs the user.** An `uncertain` check is a needs-you item in the rollup. A `pending` entry keeps its raw `status`, so
+  a run that waits for approval is not called running.
 - **Newest run.** Order the runs of one workflow and event by `run_started_at`, then by the higher run ID. A rerun moves
   `run_started_at` but not `created_at`, and run numbers can be out of order. The latest attempt is the highest
   `run_attempt`. A job's start time never decides it.
