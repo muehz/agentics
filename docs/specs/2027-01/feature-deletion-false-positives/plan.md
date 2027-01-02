@@ -142,6 +142,9 @@ A failed task blocks every task after it.
   command writes a file. `spec.md` `Understood commands` lists it without that condition. The change only keeps today's
   checks in more cases: an inherited `rg` configuration can name a preprocessor, which would run on a file the same
   command wrote.
+- task-9, 2027-01-01, from the full Linux test run: `hooks/go/domain-inventory.md` also changes. The contract test
+  requires a row for every new struct field. `npm run plugin:validate` ran with the pinned Go first on `PATH`, because the
+  machine-wide Go is newer than the pin and one staging test forbids switching toolchains.
 
 ## Documentation impact
 
@@ -729,7 +732,7 @@ Run: `npm run format:check` Expected: exit 0
 
 ### Task 9: Rebuild the manifest and run the full checks
 
-- [ ] Complete task-9
+- [x] Complete task-9
 
 **ID:** task-9 **Dependencies:** task-8 **Parallel group:** I **Tier:** Light **Role:** support **Packet review:**
 no **Covers:** `spec.md Success Criteria 6`
