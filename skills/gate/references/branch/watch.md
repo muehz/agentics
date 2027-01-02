@@ -59,8 +59,10 @@ callout. Never probe the environment to find out.
    "Check-back on PR #<N> was cancelled."
 4. Otherwise, run the deterministic detection queries from triage's PR mode (see
    [pr-mode.md](../../../triage/references/pr-mode.md)) **before any reasoning**. The queries cover failed check runs,
-   unresolved bot threads, and mergeable state. The check read there decides which failures are current. A failure that
-   a newer run or attempt replaced is not signal.
+   unresolved bot threads, and mergeable state. Read [pr-state.md](../../../gh/references/pull-requests/pr-state.md) in
+   full and apply it to the checks, also to results you were given. It decides which failures are current. A failure
+   that a newer run or attempt replaced is not signal. When the newest run finished without listing a check, that
+   check's current result is unknown, whatever its older result was.
 5. When the hand-off recorded the PR as a stack layer, do these steps:
     - Read the GraphQL `stack` field again now, the field that gh's definition-of-done check reads. Membership may have
       changed during the wait.
