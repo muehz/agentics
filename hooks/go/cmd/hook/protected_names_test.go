@@ -42,6 +42,8 @@ func TestProtectedNameProviderRegression(t *testing.T) {
 			{"container child writes beside head", `rm alpha.tmp; docker run --rm -v /workspace/.env:/meta:ro image tee /meta/copy; head -n 1 .git/HEAD`, "deny"},
 			{"redirect over a protected path", `rm alpha.tmp; echo x > .env`, "deny"},
 			{"unknown command holds the name", `rm alpha.tmp; remover .env`, "deny"},
+			{"name stored in the shell", `printf -v F %s .env; rm alpha.tmp; ls .env; remover "$F"`, "deny"},
+			{"protected search beside a written file", `rm alpha.tmp; echo x > notes.txt; rg -n 'process\.env' catalog`, "deny"},
 
 			{"deletion alone", `rm catalog/.env`, "deny"},
 			{"deletion after a listing", `ls; rm catalog/.env`, "deny"},

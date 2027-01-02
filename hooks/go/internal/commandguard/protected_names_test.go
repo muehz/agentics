@@ -43,6 +43,7 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{name: "container word count on a read-only volume", command: `rm alpha.tmp; docker run --rm -v /srv/.git:/meta:ro image wc -l /meta/HEAD`, want: "pass"},
 		{name: "container stat on a read-only volume", command: `rm alpha.tmp; docker run --rm -v /srv/.git:/meta:ro image stat /meta/HEAD`, want: "pass"},
 		{name: "container git log beside a written file", command: `rm alpha.tmp; echo x > notes.txt; docker run --rm -v /srv/.git:/meta:ro image git log -1`, want: "pass"},
+		{name: "printed name beside an unknown command", command: `rm alpha.tmp; printf '%s\n' .env; npm test`, want: "pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { assertCaseSemantics(t, tc, recordCase(t, tc)) })
 	}

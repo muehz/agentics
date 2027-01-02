@@ -1295,7 +1295,9 @@ check.
     - `docker run` counts with `--rm`, `--mount`, and `-v`/`--volume` values ending `:ro`, when the command after the
       image is `ls`, `git status`, `git log`, `head`, `tail`, `wc`, `stat`, `cat`, `grep`, or `rg --no-config`.
     - Writing to a protected path (by redirection or `tee`) or `cd` into one is never disregarded.
-    - If a part holding a name pipes it onward or writes a file, every part must be understood.
+    - If a part holding a name pipes into another part, writes a file, has an assignment, runs `set`, `compgen`,
+      `printf -v`, or a builtin that sets variables by name (such as `export`, `declare`, or `read`), or enters a
+      protected path with `cd` or `pushd`, every part must be understood.
 - **The established GitHub-only data path remains narrower.** When the full Bash proof does not apply, literal
   echo/printf output, PowerShell output, commit messages, GitHub prose options, and search patterns retain their earlier
   exemption. Output-carrying commands on that path need no output redirection and only known text-reading pipeline

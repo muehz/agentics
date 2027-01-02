@@ -114,11 +114,13 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 			return 0
 		}
 		start := len(command) - len(rest) + at
+		// The parser leaves wrappers and their assignments out of a part's text,
+		// so the words before a part that is not understood count as its own.
+		holdsName := hasFoldedEnvOrGit(inv.Raw) || !understood && hasFoldedEnvOrGit(rest[:at])
 		rest = rest[at+len(inv.Raw):]
 
 		allUnderstood = allUnderstood && understood
 		harmless := understood && !writesOrEntersProtectedPath(inv)
-		holdsName := hasFoldedEnvOrGit(inv.Raw)
 		for i := range bodies {
 			body := &bodies[i]
 			if start < body.lineEnd && start+len(inv.Raw) > body.lineStart {
@@ -149,8 +151,8 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 			maskSpan(masked, body.start, body.end)
 		}
 	}
-	// An unknown part may run what it reads, so a name that reaches a pipe or a
-	// file is only harmless when every part is understood.
+	// An unknown part may run what it reads, so a name that is passed onward is
+	// only harmless when every part is understood.
 	if !partSeparators.MatchString(rest) || nameGoesOnward && !allUnderstood {
 		return 0
 	}
@@ -479,9 +481,23 @@ func containerCommand(words []shellwords.Word) []shellwords.Word {
 	return nil
 }
 
-// passesOnward reports whether another command can read what inv prints.
+// passesOnward reports whether another command can read what inv prints or
+// what it leaves in the shell.
 func passesOnward(inv shellwords.Invocation) bool {
-	return inv.PipelineOutputEdge != 0 || writesFile(inv)
+	if inv.PipelineOutputEdge != 0 || writesFile(inv) || len(inv.Assignments) != 0 {
+		return true
+	}
+	switch head, args := inv.Words[0].Text, inv.Words[1:]; head {
+	case "set", "compgen":
+		return true
+	case "printf":
+		return len(args) > 0 && strings.HasPrefix(args[0].Text, "-v")
+	case "cd", "pushd":
+		// The working directory carries a path as a variable does.
+		return slices.ContainsFunc(args, protectedPathWord)
+	default:
+		return slices.Contains(assigningCommands, head)
+	}
 }
 
 // writesFile reports whether inv writes a file. Descriptor duplications are not
