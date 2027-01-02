@@ -86,6 +86,7 @@ Companion tool catalog for [github-mcp-server.md](github-mcp-server.md).
 | `update_pull_request`                          | Update PR title, body, or state        | `owner`, `repo`, `pull_number`, `title`, `body`      |
 | `update_pull_request_branch`                   | Update PR branch with latest base      | `owner`, `repo`, `pull_number`                       |
 
+`get_check_runs` cannot list every attempt, so read a PR's current checks by [pr-state.md](pull-requests/pr-state.md).
 Neither `get_status` nor `get_check_runs` returns check-run annotations. Fetch them through the Checks API fallback:
 `gh api /repos/{owner}/{repo}/check-runs/{id}/annotations --paginate`.
 

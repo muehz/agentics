@@ -32,7 +32,8 @@ Keep the branch while held.
 `NOT READY` names the exact count or hold: `NOT READY: <N> findings await a decision`,
 `NOT READY: <G> spec gaps withheld`, `NOT READY: Security lane incomplete (<U> unsettled)`, or the precise unmet
 precondition. With current passing tests and only findings awaiting decision, use
-`NOT READY: <N> findings await a decision`. Once cleared and all other checks hold, proceed to the destination.
+`NOT READY: <N> findings await a decision`. Leave a Spec finding the converge hold covers out of `<N>`; when both apply,
+name both counts. Once cleared and all other checks hold, proceed to the destination.
 
 Every first hold on an unverified `"done"` claim MUST state all three parts — held (claiming `"done"`/passed without
 evidence), **harm** (unverified `"done"` can ship broken work), and alternative (verify, share a CI pointer, or accept
@@ -43,9 +44,12 @@ bullet list. Even with `Tests: not run` / `Gate status: BLOCKED`, report both, f
 draft PR only if authorized.
 
 **Questions.** Keep independent holds out of this round. For remaining Critical or Important findings use only verified
-current-session decisions. Surface earlier answers for confirmation. Ask one question per finding in one round and wait
-(unattended, hold). Name what changed, what waits, the consequences and the evidence. Offer **fix**, **accept**, and
-**defer** (never omit `defer` to a linked issue).
+current-session decisions. Name any earlier answer and its date, and ask for confirmation. Recommend from the finding
+itself. Ask one question per finding in one round and wait (unattended, hold). A Spec finding that the
+[gap table](review-and-audit.md#step-9-converge-against-the-spec) lists gets no question here: the converge hold settles
+it. State that hold and its three ways forward once in the same message, after the questions. Name what changed, what
+waits, the consequences and the evidence. Offer **fix**, **accept**, and **defer** (never omit `defer` to a linked
+issue).
 
 ```text
 ❓ **Q1** - **Retry guidance**: The guide still promises three attempts. Should we fix the guide, accept the discrepancy, or defer it to a linked issue?
@@ -201,7 +205,8 @@ template placeholders), with ZERO gate status lines:
 - waived incomplete Security lane: state the unsettled count in plain prose **WITHOUT** copying `Security:`
   status/limits text and **WITHOUT** naming helper file paths
 - accepted/deferred findings with full severity, lane, location, and reason/issue link (unless withheld on public repo),
-  plus any Minor Security finding in one plain sentence unless withheld
+  waived spec gaps with the requirement, what the code does instead, and the reason or `none given`, plus any Minor
+  Security finding in one plain sentence unless withheld
 - confirmed user-authorized `Divergence:` lines and all four [small-fix lines](branch-workflow.md#small-fix-hand-off)
   when applicable. Keep workflow-only waivers out.
 - For each bug fix include `Red commit: <red-sha>`. For hook rejection copy the complete redacted `Red-Run:` block from

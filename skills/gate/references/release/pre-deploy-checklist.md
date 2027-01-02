@@ -25,8 +25,9 @@ Surface: <changed areas>
 Change record: <path or URL, status as the record states it | none found>
 ```
 
-This is the one item confirmed before the rest of the pass: "Is `<ref>` the artifact you are deploying?" Any clear
-affirmative confirms. A no ends the run with status `cancelled`, as the workflow says.
+Ask nothing here. The user named the artifact in the request or in answer to the workflow's artifact question, and the
+confirmation at the end of the pass covers the ref and commit the summary shows. When the user says it is the wrong
+artifact, end the run with status `cancelled`, as the workflow says.
 
 **Surface.** Run `git diff --name-only <previous-tag>..<artifact-ref>` and group the paths by top-level directory or by
 the repository's service layout. The monitor window uses the surface to suggest what to watch.

@@ -109,8 +109,8 @@ gh issue view <N> --repo "$repo" --json number,title,state,stateReason
 Branch-name digits are the weakest signal, often noise such as a date or another tracker's id. Drop a number that fails
 validation. Never propose it.
 
-When neither `gh` nor the GitHub MCP tools are available, say so. Then fall through to the Step 3 question without
-validation. Asking is always available. Never propose unvalidated candidates as if they were confirmed.
+When neither `gh` nor the GitHub MCP tools are available, say so. Then go to Step 3 without validation. Never propose
+unvalidated candidates as if they were confirmed.
 
 ## Step 3: Resolve three ways
 
@@ -124,7 +124,9 @@ Detected issue linkage:
   #456: Improve audit reporting (open, parent)        → Part of
 ```
 
-**No candidates.** Ask once, as one decision question in the format of
+**No candidates.** An issue the user asked to link is a candidate: validate it as in Step 2 and apply it. With no such
+issue, when the user named the pull request, create it unlinked without a question and record `unlinked` in the one-line
+statement. Otherwise ask once, as one decision question in the format of
 [Cross-cutting write safety](../../SKILL.md#cross-cutting-write-safety), with "proceed unlinked" as the ➡️
 recommendation:
 

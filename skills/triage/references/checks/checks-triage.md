@@ -4,7 +4,7 @@ This workflow triages failed PR check runs from GitHub Actions and other Checks-
 
 ## When to use
 
-- One or more PR check runs have completed with `conclusion == "failure"` (or `"timed_out"`).
+- The current result of one or more PR check runs is `completed` with the conclusion `failure` or `timed_out`.
 - You want triage that distinguishes mechanical, behavior-preserving fixes from work that needs human judgment.
 - You need every failed check accounted for in the rollup, with a typed disposition.
 
@@ -22,8 +22,9 @@ This workflow triages failed PR check runs from GitHub Actions and other Checks-
   branches in the main repository directory.
 - **The orchestrator passes the failed-check-run list** in the dispatch payload, per the Checks block of
   [`../source-detection.md`](../source-detection.md). Each entry carries `check_run_id`, `name`, `app.slug`, `head_sha`,
-  `details_url`, `conclusion`, `started_at` and `completed_at`. You fetch annotations, the output summary and logs
-  yourself (Phase 2).
+  `details_url`, `state`, `conclusion`, `run_id` and `run_attempt`. Every `state` is `completed`: detection already
+  chose the current result, so take no failure from another run or attempt. You fetch annotations, the output summary
+  and logs yourself (Phase 2).
 - **Read the dispatch's `Fork code:` and `Baseline:` lines first.** With `Fork code: yes`, nothing from the worktree
   runs: no formatter, no generator, no test and no build. The tier policy then has no Auto-fix tier (see
   [`checks-tier-policy.md`](checks-tier-policy.md#fork-code)).
@@ -34,7 +35,7 @@ This workflow triages failed PR check runs from GitHub Actions and other Checks-
 
 For each entry the orchestrator passed:
 
-1. Record `check_run_id`, `name`, `app.slug`, `conclusion`, `details_url`.
+1. Record `check_run_id`, `name`, `app.slug`, `state`, `conclusion`, `run_id`, `run_attempt` and `details_url`.
 2. Categorize by failure family with [`checks-categories.md`](checks-categories.md). The families are **Lint/Format**,
    **Test**, **Build/Compile**, **Deploy**, and **Other**.
 3. If `app.slug` is not `github-actions`, fall back to annotations-only retrieval. For these runs, pre-tier as
@@ -235,7 +236,7 @@ The `gh` skill holds the full GitHub MCP tool catalog. Triage-specific notes:
 
 | Action                | Tool                                                                       | Triage-specific Note                                                                                                |
 | --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Get failed check runs | Dispatch payload (orchestrator)                                            | Detection already filtered to `status == "completed"` AND `conclusion in {failure, timed_out}`                      |
+| Get failed check runs | Dispatch payload (orchestrator)                                            | Detection already chose current checks that are `completed` with `failure` or `timed_out`                           |
 | Get annotations       | `gh api /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations`       | See [`checks-log-parsing.md`](checks-log-parsing.md) for pagination and provider notes                              |
 | Get failing job log   | `gh run view {run_id} --log-failed --job {job_id}` (GitHub Actions only)   | Tail the failing block. Do not stream the entire log                                                                |
 | Read file at line     | `view` with `view_range` (local) or `get_file_contents` (remote)           | Verify against the worktree's HEAD                                                                                  |

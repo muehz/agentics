@@ -44,7 +44,7 @@ exposes.
 | Get PR files                  | `pull_request_read` (method: get_files)                                                    |
 | Review comments               | `pull_request_read` (method: get_review_comments)                                          |
 | Get combined PR commit status | `pull_request_read` (method: get_status)                                                   |
-| Get PR check runs             | `pull_request_read` (method: get_check_runs)                                               |
+| Get PR check runs             | None: use `gh api` by [pr-state.md](pull-requests/pr-state.md), which lists all attempts   |
 | Get check-run annotations     | Checks API fallback: `gh api /repos/{owner}/{repo}/check-runs/{id}/annotations --paginate` |
 | Submit review                 | `pull_request_review_write`                                                                |
 | Request a Copilot review      | `request_copilot_review`                                                                   |
