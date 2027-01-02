@@ -2,26 +2,14 @@
 
 ## Overview
 
-Git worktrees create isolated workspaces that share one repository, so you can work on multiple branches at the same
-time with no need to switch.
+Git worktrees share one repository across isolated branch workspaces without switching.
 
-**Core principle:**
-
-- Detect existing isolation first.
-- Prefer native tools.
-- Fall back to git.
-- Verify safety.
+**Core principle:** Detect existing isolation first; prefer native tools; fall back to git; verify safety.
 
 ## When to Use
 
-- Asynchronous or fleet execution will touch the same files
-- Parallel work on multiple branches without stashing or switching
-- Setting up an isolated workspace for a feature branch
-
-**Not for:**
-
-- Single-branch development with no parallel work needed
-- Temporary file edits that do not require branch isolation
+- Asynchronous/fleet work on the same files, parallel branches without stashing, or isolated feature workspaces.
+- **Not for:** single-branch work or temporary edits not needing branch isolation.
 
 ## Step 0: Detect Existing Isolation
 
@@ -92,33 +80,24 @@ start does not exist locally.
 
 ### Use the native tool
 
-Before you fall back to manual `git worktree add`, check for native isolation tools:
+Check for native isolation tools before manual `git worktree add`: **Claude Code** (`EnterWorktree`) or other platforms
+(`WorktreeCreate`, `/worktree`, `--worktree`). Native tools track worktrees cleanly, whereas manual git creates phantom
+state the harness cannot manage; however, native tools choose their own base and placement, so `$START_POINT` and a
+sibling of a linked worktree always take the manual path below.
 
-- **Claude Code:** `EnterWorktree` handles directory placement, branch creation, and cleanup automatically.
-- **Other platforms:** Look for tools like `WorktreeCreate`, a `/worktree` command, or a `--worktree` flag.
-
-If a native tool is available, no start point was given, and the request is not for a sibling of a linked worktree, do
-these steps:
+When a native tool applies (no start point, not a sibling):
 
 1. Use the native tool.
 2. Run [Check the starting commit](#check-the-starting-commit) before any setup.
 
-Native tools choose their own base and their own placement, so a `$START_POINT` and a sibling of a linked worktree
-always take the manual path below. The git command creates phantom state that the harness cannot see or manage. Native
-tools track their own worktrees correctly.
-
-**Only proceed to directory selection if no native worktree tool is available, a start point was given, or the request
-is for a sibling of a linked worktree.**
+**Proceed to directory selection only when no native tool applies, a start point is given, or a sibling is needed.**
 
 ## Directory Selection Process
 
-Honor an explicit placement before you scan the defaults. Check the user's specified parent or destination for manual
-creation first. Then check the applicable repository instructions (canonical `AGENTS.md` and any already-loaded scoped
-instructions). Either way, do these steps:
-
-1. Set `$LOCATION` to that parent or exact destination.
-2. Record which kind it is.
-3. Proceed to safety verification before creation, even when the directory does not yet exist.
+Honor explicit placement before scanning defaults: check the user's requested parent or destination first, then
+applicable repository instructions (canonical `AGENTS.md` and already-loaded scoped instructions). Either way, set
+`$LOCATION` to that parent or exact destination, record which kind it is, and proceed to safety verification before
+creation even if the directory does not yet exist.
 
 If repository instructions conflict without a precedence rule, resolve that conflict before you create anything.
 
@@ -190,40 +169,25 @@ if (-not $LOCATION) {
 }
 ```
 
-Once user and repository preferences are exhausted, default selection does not prompt the user or search unrelated
-project docs. Existing directories then determine the fallback.
+After user and repository preferences, default selection neither prompts nor searches unrelated docs; existing
+directories decide the fallback.
 
 ## Safety Verification
 
 All four default candidate parents live inside the working tree, so git must ignore each one. Apply the same check to
 user-specified placement inside the repository. An external destination needs no ignore rule in this repository.
 
-Before the snippets below, resolve the requested placement against the repository root.
+Before the snippets below, resolve the requested placement against the repository root:
 
-For a project-local location, do these steps:
-
-1. Set `$LOCATION` to its repository-relative path with forward slashes.
-2. Set `$CHECK_ROOT` to the repository root and `$IGNORE_PATH` to `$LOCATION`.
-
-For example, `C:\repo\custom-worktrees` becomes `custom-worktrees`, so the ignore rule receives no absolute path.
-
-For an exact destination, do these steps:
-
-1. Check that exact destination (`$IGNORE_PATH`) rather than its parent.
-2. Ignore only that exact destination (`/$IGNORE_PATH/`) rather than broadening to its parent directory—including in any
-   conditional `.git/info/exclude` fallback you mention.
-
-For an external location, do these steps:
-
-1. Skip these snippets entirely.
-2. Retain its resolved path for creation.
-
-For a sibling of a linked worktree, `$LOCATION` is external unless it lies inside the main working tree, which is the
-first `worktree` line of `git worktree list --porcelain`. When it lies inside, do these steps:
-
-1. Keep `$LOCATION` absolute, because creation runs from the current worktree.
-2. Set `$CHECK_ROOT` to the main working tree, and `$IGNORE_PATH` to the path of `$LOCATION` relative to it, with
-   forward slashes.
+- **Project-local location:** Set `$LOCATION` to its repository-relative path with forward slashes, `$CHECK_ROOT` to the
+  repository root, and `$IGNORE_PATH` to `$LOCATION` (e.g., `C:\repo\custom-worktrees` becomes `custom-worktrees`, never
+  an absolute path).
+- **Exact destination:** Check and ignore only `$IGNORE_PATH` (`/$IGNORE_PATH/`) rather than broadening to its parent
+  directory—including in any conditional `.git/info/exclude` fallback you mention.
+- **External location:** Skip these snippets and keep its resolved path.
+- **Sibling of a linked worktree:** `$LOCATION` is external unless inside the main working tree (first `worktree` line
+  of `git worktree list --porcelain`). If inside, keep `$LOCATION` absolute, set `$CHECK_ROOT` to the main working tree,
+  and set `$IGNORE_PATH` to `$LOCATION` relative to it with forward slashes.
 
 **MUST check that git ignores a project-local location before you create a worktree.** When git does not ignore it yet,
 add the exact requested path `/$IGNORE_PATH/` to the repository's local exclude file—never broadening the rule to a
@@ -304,14 +268,9 @@ you create the worktree.
 If no branch was given, ask as a ❓ question for the branch name. In that question, include a ➡️ recommendation drawn
 from the request (e.g. an issue slug or the feature described). Never invent a branch name without asking.
 
-The snippets below append the branch name to a selected **parent**. If the user supplied an exact destination instead,
-do these steps:
-
-1. Replace the first assignment with `path="$LOCATION"` (Bash) or `$path = $LOCATION` (PowerShell).
-2. Do not append the branch name again.
-
-Project-local paths that safety verification normalized still refer to the requested destination when you use them from
-the repository root.
+The snippets below append the branch name to a selected **parent**. For an exact destination, set `path="$LOCATION"`
+(`$path = $LOCATION` in PowerShell) without appending the branch name again. Project-local paths normalized during
+safety verification still resolve from the repository root.
 
 ```bash
 path="$LOCATION/$BRANCH_NAME"
@@ -326,12 +285,13 @@ if ($START_OID) { git worktree add $path -b $BRANCH_NAME $START_OID }
 Set-Location $path
 ```
 
-`$START_OID` is the recorded ID, never the start's name. Set it in this call; if it is empty, create nothing. Outside
-[Fork code](#fork-code), the new branch tracks no remote branch; say so for a remote start.
+`$START_OID` is the recorded ID, never the start's name. Set it in this call; if it is empty, create nothing. For a fork
+remote-tracking ref, use [Fork code](#fork-code) step 1 instead; otherwise the new branch tracks no remote branch (say
+so for a remote start).
 
-**Branch already exists:** If `-b` fails with `fatal: a branch named '<name>' already exists`, do not invent a new name
-silently. Check `git worktree list`. If the branch is checked out elsewhere, see Troubleshooting. Otherwise, do these
-steps:
+**Branch already exists:** If `-b` or `git branch` fails with `fatal: a branch named '<name>' already exists`, do not
+invent a new name silently. Check `git worktree list`. If the branch is checked out elsewhere, see Troubleshooting.
+Otherwise, do these steps:
 
 1. Confirm with the user that reuse is intended.
 2. Attach the existing branch with `git worktree add "$path" "$BRANCH_NAME"` (no `-b`).
@@ -340,9 +300,9 @@ steps:
 error (sandbox denial), do these steps:
 
 1. Report git's message and what blocked the creation.
-2. Stop when a calling skill asked for the worktree, or when the request was for a sibling of a linked worktree. The
-   caller asked for isolation, so do not work in the current directory, and run no setup and no tests there.
-3. Otherwise the user invoked `/agentics:git worktrees`. Offer, as a ❓ question, to work in the current directory
+2. Stop for fork code, a calling skill, or a sibling of a linked worktree—do not work in the current directory, and run
+   no setup or tests there.
+3. Otherwise (the user invoked `/agentics:git worktrees`), offer as a ❓ question to work in the current directory
    instead. Only on a yes, proceed with setup and baseline tests in place.
 
 #### Fork code
@@ -409,21 +369,43 @@ This check asks none of the resolver's `question` lines.
 
 For fork code, do these steps:
 
-1. Create the worktree from `$START_OID`. When the start point is a remote-tracking ref of a fork remote (case 3, or
-   cases 1–2 with a fork remote-tracking ref—resolve `full` above if not yet read), preserve its upstream on
-   `$BRANCH_NAME` right after creation while `HEAD` stays at `$START_OID`:
+1. For a fork remote-tracking ref (case 3, or cases 1–2 with one—resolve `full` above if not yet read), create
+   `$BRANCH_NAME` at `$START_OID` and record its upstream **before** `git worktree add` (with `$path` from step 2,
+   keeping `HEAD` pinned to `$START_OID`):
 
     ```bash
-    git branch --set-upstream-to="$full" -- "$BRANCH_NAME"
+    [ -n "$START_OID" ] && [ -n "$full" ] && [ -n "$path" ] && git branch -- "$BRANCH_NAME" "$START_OID" && {
+      if git branch --set-upstream-to="$full" -- "$BRANCH_NAME"; then
+        git worktree add -- "$path" "$BRANCH_NAME" && cd "$path"
+      else
+        git update-ref -d "refs/heads/$BRANCH_NAME" "$START_OID" || echo "Rollback failed: $BRANCH_NAME lacks upstream" >&2
+        false
+      fi
+    }
     ```
 
     ```powershell
     # PowerShell
-    git branch --set-upstream-to="$full" -- "$BRANCH_NAME"
+    if ($START_OID -and $full -and $path) {
+        git branch -- "$BRANCH_NAME" "$START_OID"
+        if ($LASTEXITCODE -eq 0) {
+            git branch --set-upstream-to="$full" -- "$BRANCH_NAME"
+            if ($LASTEXITCODE -eq 0) {
+                git worktree add -- "$path" "$BRANCH_NAME"
+                if ($LASTEXITCODE -eq 0) { Set-Location "$path" }
+            } else {
+                git update-ref -d "refs/heads/$BRANCH_NAME" "$START_OID"
+                if ($LASTEXITCODE -ne 0) { Write-Error "Rollback failed: $BRANCH_NAME lacks upstream" }
+                else { Write-Error "Aborted: fork upstream not recorded; removed $BRANCH_NAME" }
+            }
+        }
+    }
     ```
 
-    If that fails, report git's message and warn that fork provenance was not recorded on `$BRANCH_NAME`. Then check the
-    starting commit.
+    If `--set-upstream-to` fails, fail closed: `git update-ref -d` removes the new branch without touching
+    `.git/config`, and no worktree is created—stop, report git's message (and any rollback failure), and run nothing.
+    For other fork starts (cases 1–2 without a fork remote-tracking ref), use step 2's `git worktree add`. Once created,
+    check the starting commit.
 
 2. Install nothing, build nothing, and run no baseline. Skip steps 3 and 4 up to the report.
 3. Say in the report that nothing was executed, which case applied, and whether `$BRANCH_NAME` tracks its fork remote.
@@ -557,26 +539,26 @@ Nothing was executed: the start point is fork code (<case>). No install, no buil
 
 ## Quick Reference
 
-| Situation                             | Action                                          |
-| ------------------------------------- | ----------------------------------------------- |
-| Linked worktree, same or no branch    | Reuse it, skip creation (Step 0)                |
-| Linked worktree, different branch     | Create sibling beside it; no setup/tests here   |
-| In a submodule                        | Treat as normal repo (Step 0 guard)             |
-| Native worktree tool available        | Use it (Step 1), unless start point or sibling  |
-| No native tool                        | Git worktree fallback (directory selection)     |
-| User specified manual placement       | Honor before repo preferences and defaults      |
-| Repository specifies placement        | Honor before defaults, even if absent on disk   |
-| `.worktrees/` exists                  | Use it (verify ignored)                         |
-| `.claude/worktrees/` exists           | Use it (verify ignored)                         |
-| `.codex/worktrees/` exists            | Use it (verify ignored)                         |
-| `.github/copilot/worktrees/` exists   | Use it (verify ignored)                         |
-| Multiple exist                        | Use first match in priority order above         |
-| None exist                            | Create `.worktrees/` (verify ignored)           |
-| Directory not ignored                 | Add to local exclude file; report failed write  |
-| Start behind, diverged, or unreadable | Stop before setup; show both commits            |
-| Start point is fork code              | Create worktree, track fork remote; run nothing |
-| Worktree cannot be created            | Caller/sibling: stop. User: offer in-place      |
-| No setup step apparent                | Skip and proceed                                |
+| Situation                             | Action                                             |
+| ------------------------------------- | -------------------------------------------------- |
+| Linked worktree, same or no branch    | Reuse it, skip creation (Step 0)                   |
+| Linked worktree, different branch     | Create sibling beside it; no setup/tests here      |
+| In a submodule                        | Treat as normal repo (Step 0 guard)                |
+| Native worktree tool available        | Use it (Step 1), unless start point or sibling     |
+| No native tool                        | Git worktree fallback (directory selection)        |
+| User specified manual placement       | Honor before repo preferences and defaults         |
+| Repository specifies placement        | Honor before defaults, even if absent on disk      |
+| `.worktrees/` exists                  | Use it (verify ignored)                            |
+| `.claude/worktrees/` exists           | Use it (verify ignored)                            |
+| `.codex/worktrees/` exists            | Use it (verify ignored)                            |
+| `.github/copilot/worktrees/` exists   | Use it (verify ignored)                            |
+| Multiple exist                        | Use first match in priority order above            |
+| None exist                            | Create `.worktrees/` (verify ignored)              |
+| Directory not ignored                 | Add to local exclude file; report failed write     |
+| Start behind, diverged, or unreadable | Stop before setup; show both commits               |
+| Start point is fork code              | Track fork remote first (fail closed); run nothing |
+| Worktree cannot be created            | Fork/caller/sibling: stop; else offer in-place     |
+| No setup step apparent                | Skip and proceed                                   |
 
 ## Example Workflow
 
@@ -601,34 +583,29 @@ Ready to implement auth feature
 ### Detached HEAD after checkout
 
 - **Symptom:** `git status` shows `HEAD detached at ...` inside the worktree.
-- **Fix:** In the switch call, read the selected branch name into `name` from a scratch file or the branch listing. Use
-  `git switch -- "$name"` if it exists, or `git switch -c "$name"` when creating it.
-- **Prevent it:** In the call that sets `path`, `name` and the recorded `START_OID`, create an attached branch with
-  `git worktree add -b "$name" -- "$path" "$START_OID"`.
+- **Fix:** In the switch call, read the branch name into `name` from a scratch file or branch listing; run
+  `git switch -- "$name"` (existing) or `git switch -c "$name"` (new).
+- **Prevent it:** Create an attached branch with `git worktree add -b "$name" -- "$path" "$START_OID"` (setting `path`,
+  `name`, and `START_OID` in that call).
 
 ### Stale lock files
 
 - **Symptom:** Git reports a locked or missing worktree that no longer exists.
-- **Fix:** Run `git worktree prune` from the main repository first. If the lock is still present and you have confirmed
-  that the worktree is gone, do these steps:
-    1. Remove the stale lock file under `.git/worktrees/<name>/locked`.
-    2. Run `git worktree prune` again.
+- **Fix:** Run `git worktree prune` from the main repo. If still locked after confirming the worktree is gone, remove
+  `.git/worktrees/<name>/locked` and rerun `git worktree prune`.
 
 ### `fatal: '<branch>' is already checked out`
 
-- **Symptom:** You try to create or switch a worktree for a branch Git already has checked out elsewhere.
-- **Fix:** Find the other checkout with `git worktree list`. Then do one of these:
-    - Use that existing worktree.
-    - Remove/prune the stale one.
-    - Create a different branch name for the new worktree.
-- **Prevent it:** Use one active worktree per branch.
+- **Symptom:** Creating or switching a worktree for a branch checked out elsewhere.
+- **Fix:** Run `git worktree list`, then reuse that worktree, remove/prune the stale one, or pick a different branch
+  name.
+- **Prevent it:** Keep one active worktree per branch.
 
 ### Worktree not showing in `git worktree list`
 
-- **Symptom:** The directory exists, but Git does not list it as a registered worktree.
-- **Fix:** From the repository root, run `git worktree prune` to clear stale metadata. Then re-register the worktree
-  with `git worktree repair <path-to-worktree>`. If the worktree was moved manually, repair both the repository root and
-  the moved path before you continue.
+- **Symptom:** Directory exists, but Git does not list it.
+- **Fix:** From the repo root, run `git worktree prune`, then `git worktree repair <path-to-worktree>` (for a manual
+  move, repair both root and moved path).
 
 ## Removal
 
@@ -640,12 +617,5 @@ Moved to [worktrees-cleanup.md](worktrees-cleanup.md#prune-mode-agenticsgit-work
 
 ## Integration
 
-**Called by:**
-
-- **intent**, when the intent is captured and implementation follows
-- Any skill that needs an isolated workspace
-
-**Pairs with:**
-
-- The skill that asked for the worktree, which removes it under [Removal](#removal)
-- **execute**, where work happens in this worktree
+**Called by:** **intent** (when implementation follows) and any skill needing isolation. **Pairs with:** the calling
+skill ([Removal](#removal)) and **execute**.
