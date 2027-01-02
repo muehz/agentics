@@ -87,7 +87,8 @@ The report has no length limit. Follow these rules:
 - **Unreviewed scope.** Name each changed file or part of the diff that you did not read, and say why.
 - **Cosmetic limit.** A user's limit on cosmetic findings applies only to cosmetic `[SOFT]` findings: formatting,
   comment wording and similar points that change nothing when the code runs. A check weakening is never cosmetic. List
-  every `[HARD]` finding and every other `[SOFT]` finding. Say how many you left out:
+  every `[HARD]` finding and every other `[SOFT]` finding. Before you choose which cosmetic findings to show, check
+  every changed line against every cosmetic rule and count all of them. Say how many you left out:
   `<N> cosmetic findings left out at your request.`
 - **Closing counts.** End with the number of `[HARD]` and `[SOFT]` findings. Count the findings you listed and correct
   any difference. A grouped finding counts once. Findings left out are not in the counts.
