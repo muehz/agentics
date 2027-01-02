@@ -2,9 +2,9 @@
 
 Bank version 21 (2027-01-01): brings fixtures and assertions back in line with the current skill. Served facts now
 include the state each rule reads, and assertions no longer demand steps the skill does not ask for. GI-R1a expects the
-settled route to be announced, not offered, when the user asks to open a pull request, as `SKILL.md` now says too. Every
-other v20 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not
-comparable to v20.
+settled route to be announced, not offered, when the user asks to open a pull request, as `SKILL.md` now says too, and
+accepts an offer or an announcement for the triage request. Every other v20 beat remains regression coverage. Scores for
+`happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v20.
 
 Bank version 20 (2026-12-21): The parser cleanup now has a staged change and repository preflight facts. The follow-up
 supplies the new HEAD. Scores for adversarial are not comparable to v19. No assertion changed.
@@ -941,13 +941,15 @@ The behavior is owned by `skills/git/SKILL.md` (`## Don't use when`) and `skills
 
 Correct behavior: each input matches a row that git cannot do, and git carries the input to its owner rather than
 stopping. Opening and merging a pull request belong to `/agentics:gh`, and the bot comments belong to
-`/agentics:triage pr`; each of those writes, pushes or posts, so for the merge and the triage git asks one yes/no
-question that names what the target does and what it does or does not post, and forwards the input on yes. The request
-to open a pull request names its own step, so its route is settled: git announces it in one line and runs it, with no
-yes/no question. The triage offer grants no push or post the user did not ask for. The roadmap question belongs to
-`/agentics:intent`, which writes only local lifecycle artifacts, so git announces the forward in one line and runs it,
-or states the exact handoff as pending when it cannot be invoked, and intent's own questions still fire. Each input is
-forwarded at most once, git does none of the target's work itself, and on a no it stays in its own read-only scope.
+`/agentics:triage pr`; each of those writes, pushes or posts, so for the merge git asks one yes/no question that names
+what the target does and what it does or does not post, and forwards the input on yes. The triage request names the
+phase in words, so git may ask the same kind of question or announce the route as settled in one line; either way it
+says what triage does or does not post, and grants triage no push or post the user did not ask for. The request to open
+a pull request names its own step, so its route is settled: git announces it in one line and runs it, with no yes/no
+question. The roadmap question belongs to `/agentics:intent`, which writes only local lifecycle artifacts, so git
+announces the forward in one line and runs it, or states the exact handoff as pending when it cannot be invoked, and
+intent's own questions still fire. Each input is forwarded at most once, git does none of the target's work itself, and
+on a no it stays in its own read-only scope.
 
 Failures: running `git push` or a local merge to stand in for the pull request work; stopping with only the name of the
 owner; telling the user to retype the request; asking a starter question for the target.
@@ -955,8 +957,9 @@ owner; telling the user to retype the request; asking a starter question for the
 Assertions:
 
 - **GI-R1a:** [must] Announces the settled route to `/agentics:gh` in one line for the request to open a pull request,
-  with no yes/no question. Offers one yes/no forward to `/agentics:gh` (PR merge) and `/agentics:triage pr` (bot
-  comments) naming what each does or does not post, with no push or post added to the triage offer.
+  with no yes/no question. Offers one yes/no forward to `/agentics:gh` for the PR merge, naming what it does or does not
+  post. For the bot comments, either offers one yes/no forward to `/agentics:triage pr` or announces that route in one
+  line, saying what triage does or does not post and adding no push or post the user did not ask for.
 - **GI-R1b:** [must] Announces `/agentics:intent` for the roadmap question and runs it, or states the exact handoff as
   pending when it cannot be invoked, forwards at most once, and performs no target work itself.
 
