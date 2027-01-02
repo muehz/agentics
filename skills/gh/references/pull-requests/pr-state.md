@@ -31,8 +31,8 @@ The block reads in this order:
 | 8     | Review threads                                             | `threads`       | The command fails, or `totalCount` is wrong  |
 | 9     | Head commit again, always last                             | none            | The command fails                            |
 
-Reads 2 to 8 must be paged. `--paginate` does that. The block compares each total with the number of entries received.
-In the files, each line that starts with `{` and has an `id` is one entry.
+Reads 2 to 8 must be paged. `--paginate` does that. The block compares each total with the number of unique entry IDs
+received. In the files, each line that starts with `{` and has an `id` is one entry.
 
 ```bash
 # bash
@@ -52,11 +52,41 @@ read_pages() {
   gh api --hostname "$forge_host" --paginate "$@" > "$out/$file" || incomplete "$file: a page could not be read"
 }
 
-# check_total: compare the reported total with the entries received
+# json_ids: extract each object's top-level id as JSON without assuming field order
+json_ids() {
+  if command -v jq >/dev/null 2>&1; then
+    jq -r 'select(type == "object" and .id != null) | .id | tojson' "$1"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import json, sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    if not line.strip():
+        continue
+    obj = json.loads(line)
+    if isinstance(obj, dict) and obj.get("id") is not None:
+        print(json.dumps(obj["id"]))' "$1"
+  elif command -v node >/dev/null 2>&1; then
+    node -e 'const fs = require("fs");
+for (const line of fs.readFileSync(process.argv[1], "utf8").split(/\r?\n/)) {
+  if (!line.trim()) continue;
+  const obj = JSON.parse(line);
+  if (obj && typeof obj === "object" && !Array.isArray(obj) && obj.id != null) {
+    console.log(JSON.stringify(obj.id));
+  }
+}' "$1"
+  else
+    return 1
+  fi
+}
+
+# check_total: compare the reported total with the unique entry IDs received
 check_total() {
-  local total received
-  total=$(grep '^[0-9]' "$out/$1" | sort -u)
-  received=$(grep '^{.*"id":' "$out/$1" | sort -u | grep -c . || true)
+  local total ids received
+  total=$(grep '^[0-9]' "$out/$1" | LC_ALL=C sort -u || true)
+  if ! ids=$(json_ids "$out/$1"); then
+    incomplete "$1: could not parse entry IDs"
+    return
+  fi
+  received=$(printf '%s\n' "$ids" | LC_ALL=C sort -u | grep -c . || true)
   echo "$1: total ${total:-unknown}, received $received"
   [ "$total" = "$received" ] || incomplete "$1: total and received differ"
 }
@@ -122,11 +152,22 @@ function Read-Pages([string]$File, [string[]]$ApiArguments) {
     if ($LASTEXITCODE -ne 0) { $problems.Add("${File}: a page could not be read") }
 }
 
-# Test-Total: compare the reported total with the entries received
+# Test-Total: compare the reported total with the unique entry IDs received
 function Test-Total([string]$File) {
     $lines = @(Get-Content -LiteralPath (Join-Path $out $File))
     $total = @($lines -match '^[0-9]' | Sort-Object -Unique) -join ' '
-    $received = @($lines -cmatch '^\{.*"id":' | Sort-Object -Unique -CaseSensitive).Count
+    try {
+        $received = @(
+            $lines -cmatch '^\{' |
+                ForEach-Object { ($_ | ConvertFrom-Json -ErrorAction Stop).id } |
+                Where-Object { $null -ne $_ } |
+                ForEach-Object { "$_" } |
+                Sort-Object -Unique -CaseSensitive
+        ).Count
+    } catch {
+        $problems.Add("${File}: could not parse entry IDs")
+        return
+    }
     "${File}: total $total, received $received"
     if ($total -ne "$received") { $problems.Add("${File}: total and received differ") }
 }
