@@ -541,8 +541,8 @@ func (f *eventProcessFixture) breakPart(t *testing.T, fault, part string) {
 
 // requireFaultResult sends provider's guarded call a safe payload while part is
 // broken. Claude Code and Copilot CLI block on a start failure or the script's
-// own refusal. The Codex and Antigravity texts go on to the dispatcher, which
-// answers from a good runtime and blocks without one.
+// own refusal. Codex starts the dispatcher and the Antigravity text goes on to
+// it. The dispatcher answers from a good runtime and blocks without one.
 func (f *eventProcessFixture) requireFaultResult(t *testing.T, provider surface.ID, part string) {
 	t.Helper()
 	before, err := eventProcessCount(f.count)

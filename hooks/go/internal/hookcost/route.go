@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -144,10 +143,6 @@ func Dispatcher(target Target, fixture string, env []string, reference RunFunc) 
 	}}
 }
 
-// startsGuard matches a shell text that names the plugin's own bin/agx. The
-// registration reader accepts only texts that start it first.
-var startsGuard = regexp.MustCompile(`bin(/agx|\\agx\.exe)"`)
-
 // Configured returns the route that replays r's shipped command as Launch
 // resolves it, under the host shell or as a direct program. The plugin root is
 // the parent of target.HooksDir, and Antigravity runs its commands from there.
@@ -163,7 +158,8 @@ func Configured(r hosttest.Registration, target Target, fixture string, env []st
 	}
 	direct := r.ProgramArgs != nil
 	var guard *LaunchRoute
-	if !direct && startsGuard.MatchString(r.Command) {
+	// The registration reader accepts only texts that start bin/agx first.
+	if !direct && strings.Contains(r.Command, `bin/agx"`) {
 		program := r
 		program.ProgramArgs = append([]string{string(r.Surface), r.Hook}, r.Args...)
 		if guard, err = Configured(program, target, fixture, env, reference); err != nil {

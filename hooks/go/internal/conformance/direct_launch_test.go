@@ -77,7 +77,8 @@ type directCase struct {
 }
 
 // TestDirectLaunch installs the plugin, starts a session, and then makes the
-// guarded calls of the shipped configs as each tool's host makes them.
+// guarded calls of the shipped configs as each tool's host makes them. Codex has
+// no case, because its configs start only the dispatcher.
 func TestDirectLaunch(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "main.go")
 	if err := os.WriteFile(source, []byte(standInSource), 0600); err != nil {
@@ -92,7 +93,7 @@ func TestDirectLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, id := range []surface.ID{surface.ClaudeCode, surface.Copilot, surface.Codex, surface.Antigravity} {
+	for _, id := range []surface.ID{surface.ClaudeCode, surface.Copilot, surface.Antigravity} {
 		cases := directCases(id, standIn)
 		var finished atomic.Int64
 		t.Run(string(id), func(t *testing.T) {
@@ -126,10 +127,7 @@ func directCases(id surface.ID, standIn []byte) []directCase {
 				t.Errorf("%d requests, want the 2 of the session start", n)
 			}
 		}},
-	}
-	// Codex starts only the dispatcher outside Windows.
-	if windows || id != surface.Codex {
-		cases = append(cases, directCase{name: "failing guard", run: func(t *testing.T, d *directInstall) {
+		{name: "failing guard", run: func(t *testing.T, d *directInstall) {
 			// The manifest lists the program, so every launcher accepts it as the guard.
 			installed := filepath.Join(d.hooksDir, "bin", d.name)
 			writeExecutable(t, installed, standIn)
@@ -145,9 +143,9 @@ func directCases(id surface.ID, standIn []byte) []directCase {
 			if !direct && !strings.Contains(got.stderr, resolvedGuard) {
 				t.Errorf("the dispatcher did not run the program: %+v", got)
 			}
-		}})
+		}},
 	}
-	if id == surface.ClaudeCode || id == surface.Codex {
+	if id == surface.ClaudeCode {
 		for _, source := range []string{"resume", "fork"} {
 			// startSession holds the assertions.
 			cases = append(cases, directCase{name: source, source: source, run: func(*testing.T, *directInstall) {}})
@@ -160,17 +158,8 @@ func directCases(id surface.ID, standIn []byte) []directCase {
 		return cases
 	}
 	cases = append(cases, directCase{name: "outdated guard", run: func(t *testing.T, d *directInstall) { d.assertOutdatedRefused(t, direct) }})
-	switch id {
-	case surface.ClaudeCode:
+	if id == surface.ClaudeCode {
 		cases = append(cases, directCase{name: "session start shells", run: func(t *testing.T, d *directInstall) { d.assertStartShells(t) }})
-	case surface.Codex:
-		cases = append(cases, directCase{name: "nothing to start", run: func(t *testing.T, d *directInstall) {
-			d.removeGuard(t)
-			removeFile(t, filepath.Join(d.hooksDir, "run-hook.cmd"))
-			if got := d.safeCall(t); got.exit != 2 {
-				t.Errorf("exit %d, want 2: %+v", got.exit, got)
-			}
-		}})
 	}
 	return cases
 }
@@ -215,8 +204,6 @@ func shippedCommand(t *testing.T, all []registration.Registration, id surface.ID
 		field = "powershell"
 	case id == surface.Copilot:
 		field = "bash"
-	case id == surface.Codex && runtime.GOOS == "windows":
-		field = "commandWindows"
 	}
 	var found []registration.Registration
 	for _, r := range all {
@@ -264,8 +251,6 @@ func (d *directInstall) launch(t *testing.T, program string, args []string, inpu
 		cmd.Env = append(cmd.Env, "CLAUDE_PLUGIN_ROOT="+d.root)
 	case surface.Copilot:
 		cmd.Env = append(cmd.Env, "COPILOT_PLUGIN_ROOT="+d.root)
-	case surface.Codex:
-		cmd.Env = append(cmd.Env, "PLUGIN_ROOT="+d.root)
 	case surface.Antigravity:
 		cmd.Dir = d.root
 	}
@@ -361,8 +346,6 @@ func (d *directInstall) assertBlocked(t *testing.T, got directResult) {
 		blocked = (got.notFound || got.exit != 0) && d.guard.OnFailure == "block"
 	case surface.Copilot:
 		blocked = got.notFound || got.exit != 0
-	case surface.Codex:
-		blocked = !got.notFound && (got.exit == 2 || got.exit == 0 && got.decision(d.id).Decision == hosttest.Deny)
 	case surface.Antigravity:
 		blocked = !got.notFound && got.exit == 0 && got.decision(d.id).Decision == hosttest.Deny
 	}

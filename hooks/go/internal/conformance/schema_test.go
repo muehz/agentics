@@ -103,7 +103,7 @@ func TestSchemaBites(t *testing.T) {
 	}{
 		{"claude pre flags", "claude-code", `"pre-tool"`, `"pre-tool", "--mode", "baseline"`, "config-schema-claude-pre"},
 		{"claude startup filter", "claude-code", `"matcher": "startup|resume|fork"`, `"matcher": "resume"`, "config-schema-claude-startup"},
-		{"codex startup Windows command", "codex", `$env:PLUGIN_ROOT\\hooks\\run-hook.cmd\" codex startup`, `$env:PLUGIN_ROOT\\hooks\\run-hook.cmd\" codex pre-tool`, "config-schema-codex-startup"},
+		{"codex startup Windows command", "codex", `%PLUGIN_ROOT%\\hooks\\run-hook.cmd\" codex startup`, `%PLUGIN_ROOT%\\hooks\\run-hook.cmd\" codex pre-tool`, "config-schema-codex-startup"},
 		{"copilot startup PowerShell command", "copilot", `$env:COPILOT_PLUGIN_ROOT\\hooks\\run-hook.cmd\" copilot startup`, `$env:COPILOT_PLUGIN_ROOT\\hooks\\run-hook.cmd\" copilot pre-tool`, "config-schema-copilot-startup"},
 		{"antigravity direct startup handler", "antigravity", `"SessionStart": [`, `"SessionStart": [{"hooks": []},`, "config-schema-antigravity-startup"},
 		{"copilot pre flags", "copilot", `"pre-tool"`, `"pre-tool", "--mode", "baseline"`, "config-schema-copilot-pre"},
@@ -128,8 +128,8 @@ func TestSchemaBites(t *testing.T) {
 		{"copilot missing matcher", "copilot", `"matcher": ".*",`, ``, "config-schema-copilot-pre"},
 		{"copilot altered matcher", "copilot", `"matcher": ".*"`, `"matcher": "Bash"`, "config-schema-copilot-pre"},
 		{"copilot misplaced matcher", "copilot", `"matcher": ".*"`, `"hooks": [{"matcher": ".*"}]`, "config-schema-copilot-fields"},
-		{"codex windows provider", "codex", `& \"$env:PLUGIN_ROOT\\bin\\agx.exe\" codex`, `& \"$env:PLUGIN_ROOT\\bin\\agx.exe\" copilot`, "config-schema-codex-pre"},
-		{"codex windows root", "codex", `$env:PLUGIN_ROOT`, `$env:CLAUDE_PLUGIN_ROOT`, "config-schema-codex-pre"},
+		{"codex windows provider", "codex", `%PLUGIN_ROOT%\\hooks\\run-hook.cmd\" codex`, `%PLUGIN_ROOT%\\hooks\\run-hook.cmd\" copilot`, "config-schema-codex-pre"},
+		{"codex windows root", "codex", `%PLUGIN_ROOT%`, `%CLAUDE_PLUGIN_ROOT%`, "config-schema-codex-pre"},
 		{"copilot program root", "copilot", `"exec": "${COPILOT_PLUGIN_ROOT}`, `"exec": "${PLUGIN_ROOT}`, "config-schema-copilot-pre"},
 		{"copilot powershell root", "copilot", `$env:COPILOT_PLUGIN_ROOT`, `$env:PLUGIN_ROOT`, "config-schema-copilot-startup"},
 		{"routing wrong provider", "claude-code", `["claude-code", "pre-tool"]`, `["copilot", "pre-tool"]`, "config-schema-dispatch-routing"},
@@ -487,8 +487,10 @@ func checkWalkedCommands(t *testing.T, checkout string, want map[string]int) {
 	}
 }
 
-// The direct launch texts are written out rather than taken from the checks,
-// so an edit to a text the checks accept fails here.
+// The launch texts are written out rather than taken from the checks, so an
+// edit to a text the checks accept fails here. Codex ties hook trust to the
+// plugin folder's contents, so it has no saved guard to start directly and its
+// direct texts are refused.
 const (
 	formClaudeStart = `echo --% >/dev/null;: ' | out-null
 <#'
@@ -496,13 +498,16 @@ const (
 exit
 #>
 & "$env:CLAUDE_PLUGIN_ROOT\hooks\run-hook.cmd" claude-code startup`
-	formCodexGuard       = `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`
-	formCodexStart       = `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`
+	formCodexGuard       = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex pre-tool`
+	formCodexStart       = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`
+	refusedCodexGuard    = `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`
+	refusedCodexStart    = `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`
 	formAntigravityGuard = `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool || command printf '{"decision":"deny","reason":"agx: guard unavailable - failing closed"}' || echo {"decision":"deny","reason":"agx: guard unavailable - failing closed"}`
 	formStartMatcher     = "startup|resume|fork"
 )
 
-// directConfig returns the complete direct-form config document for provider.
+// directConfig returns the complete accepted config document for provider. All
+// but Codex's start the guard directly.
 func directConfig(provider string) map[string]any {
 	group := func(matcher string, handler map[string]any) []any {
 		return []any{map[string]any{"matcher": matcher, "hooks": []any{handler}}}
@@ -530,7 +535,7 @@ func directConfig(provider string) map[string]any {
 			"PreToolUse": group("*", map[string]any{
 				"type": "command", "command": `"${PLUGIN_ROOT}/hooks/run-hook.cmd" codex pre-tool`, "commandWindows": formCodexGuard, "timeout": 25,
 			}),
-			"SessionStart": group(formStartMatcher, map[string]any{
+			"SessionStart": group("startup", map[string]any{
 				"type": "command", "command": `"${PLUGIN_ROOT}/hooks/run-hook.cmd" codex startup`, "commandWindows": formCodexStart, "timeout": 25,
 			}),
 		}}
@@ -565,7 +570,7 @@ func configEntries(doc map[string]any) (guardGroup, guard, startGroup, start map
 	return guardGroup, guard, startGroup, start
 }
 
-// writeDirectRepo writes the four direct-form configs and applies edit to
+// writeDirectRepo writes the four accepted configs and applies edit to
 // provider's document when edit is set.
 func writeDirectRepo(t *testing.T, provider string, edit func(doc map[string]any)) string {
 	t.Helper()
@@ -587,9 +592,9 @@ func TestSchemaPassesOnDirectConfigs(t *testing.T) {
 	assertGreen(t, failures, err)
 }
 
-// useDispatcher rewrites a provider's direct-form document to the complete
-// form that starts every guarded call through the dispatcher.
-func useDispatcher(provider string, doc map[string]any) {
+// useRefusedForm rewrites a provider's accepted document to its other complete
+// form: the direct launch for Codex, and the dispatcher for the other three.
+func useRefusedForm(provider string, doc map[string]any) {
 	_, guard, startGroup, start := configEntries(doc)
 	switch provider {
 	case "claude-code":
@@ -604,25 +609,25 @@ func useDispatcher(provider string, doc map[string]any) {
 		delete(guard, "exec")
 		delete(guard, "args")
 	case "codex":
-		guard["commandWindows"] = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex pre-tool`
-		start["commandWindows"] = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`
-		startGroup["matcher"] = "startup"
+		guard["commandWindows"] = refusedCodexGuard
+		start["commandWindows"] = refusedCodexStart
+		startGroup["matcher"] = formStartMatcher
 	case "antigravity":
 		guard["command"] = `"./hooks/run-hook.cmd" antigravity pre-tool`
 	}
 }
 
-// A complete dispatcher form is well formed, and only the comparison with the
-// direct form rejects it.
-func TestSchemaRejectsDispatcherForms(t *testing.T) {
+// Each refused form is complete, so the comparison with the accepted form has to
+// reject it. The Codex text also fails the routing check.
+func TestSchemaRejectsRefusedForms(t *testing.T) {
 	for provider, want := range map[string][]string{
 		"claude-code": {"config-schema-claude-startup", "config-schema-claude-pre"},
 		"copilot":     {"config-schema-copilot-pre", "config-schema-copilot-fields"},
-		"codex":       {"config-schema-codex-startup", "config-schema-codex-pre"},
+		"codex":       {"config-schema-codex-startup", "config-schema-codex-pre", "config-schema-dispatch-routing"},
 		"antigravity": {"config-schema-antigravity-pre"},
 	} {
 		t.Run(provider, func(t *testing.T) {
-			failures, err := RunSchema(writeDirectRepo(t, provider, func(doc map[string]any) { useDispatcher(provider, doc) }))
+			failures, err := RunSchema(writeDirectRepo(t, provider, func(doc map[string]any) { useRefusedForm(provider, doc) }))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -640,7 +645,7 @@ func TestSchemaRejectsDispatcherForms(t *testing.T) {
 	}
 }
 
-// Each case changes part of the direct form. want is text from the accepted
+// Each case changes part of the accepted form. want is text from the accepted
 // form or the offending value.
 func TestSchemaRejectsPartialDirectConfigs(t *testing.T) {
 	const routing = "config-schema-dispatch-routing"
@@ -673,17 +678,17 @@ func TestSchemaRejectsPartialDirectConfigs(t *testing.T) {
 		rules          []string
 	}{
 		{"claude old start matcher", "claude-code", startMatcher("startup"), formStartMatcher, []string{"config-schema-claude-startup"}},
-		{"codex old start matcher", "codex", startMatcher("startup"), formStartMatcher, []string{"config-schema-codex-startup"}},
+		{"codex direct start matcher", "codex", startMatcher(formStartMatcher), "matcher:startup]", []string{"config-schema-codex-startup"}},
 		{"copilot start matcher", "copilot", startMatcher(formStartMatcher), formStartMatcher, []string{"config-schema-copilot-startup"}},
 		{"antigravity start matcher", "antigravity", startMatcher(formStartMatcher), formStartMatcher, []string{"config-schema-antigravity-startup"}},
 		{"claude old start command", "claude-code", startField("command", claudeToday+"startup"), "want [map[hooks:[map[command:echo --%", []string{"config-schema-claude-startup"}},
-		{"codex old start command", "codex", startField("commandWindows", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`), formCodexStart, []string{"config-schema-codex-startup"}},
+		{"codex direct start command", "codex", startField("commandWindows", refusedCodexStart), formCodexStart, []string{"config-schema-codex-startup"}},
 		{"claude old guard", "claude-code", guardFields(func(guard map[string]any) {
 			guard["command"] = claudeToday + "pre-tool"
 			delete(guard, "args")
 			delete(guard, "onFailure")
 		}), "onFailure:block", []string{"config-schema-claude-pre"}},
-		{"codex old guard", "codex", set("commandWindows", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex pre-tool`), formCodexGuard, []string{"config-schema-codex-pre"}},
+		{"codex direct guard", "codex", set("commandWindows", refusedCodexGuard), formCodexGuard, []string{"config-schema-codex-pre", routing}},
 		{"claude old guard that blocks on failure", "claude-code", func(doc map[string]any) {
 			_, guard, group, start := configEntries(doc)
 			guard["command"], start["command"], group["matcher"] = claudeToday+"pre-tool", claudeToday+"startup", "startup"
@@ -702,7 +707,7 @@ func TestSchemaRejectsPartialDirectConfigs(t *testing.T) {
 		{"copilot bash beside exec", "copilot", set("bash", `"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd" copilot pre-tool`), "undocumented fields: [bash]", []string{"config-schema-copilot-pre", "config-schema-copilot-fields", routing}},
 		{"copilot onFailure", "copilot", set("onFailure", "block"), "undocumented fields: [onFailure]", []string{"config-schema-copilot-pre", "config-schema-copilot-fields"}},
 		{"copilot without args", "copilot", guardFields(func(guard map[string]any) { delete(guard, "args") }), "args:[copilot pre-tool]", []string{"config-schema-copilot-pre", routing}},
-		{"codex without fallback", "codex", set("commandWindows", `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; exit 0`), formCodexGuard, []string{"config-schema-codex-pre", routing}},
+		{"codex direct guard without fallback", "codex", set("commandWindows", `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; exit 0`), formCodexGuard, []string{"config-schema-codex-pre", routing}},
 		{"antigravity without fallback", "antigravity", set("command", strings.Replace(formAntigravityGuard, ` || "./hooks/run-hook.cmd" antigravity pre-tool`, "", 1)), "command:" + formAntigravityGuard, []string{"config-schema-antigravity-pre", routing}},
 		{"antigravity without deny commands", "antigravity", set("command", `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool`), formAntigravityGuard, []string{"config-schema-antigravity-pre"}},
 		{"antigravity without cmd's deny command", "antigravity", set("command", formAntigravityGuard[:strings.LastIndex(formAntigravityGuard, " || ")]), formAntigravityGuard, []string{"config-schema-antigravity-pre"}},

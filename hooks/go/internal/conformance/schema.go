@@ -223,10 +223,6 @@ const (
 		"#>\n" +
 		`& "$env:CLAUDE_PLUGIN_ROOT\hooks\run-hook.cmd" claude-code startup`
 
-	codexDirectGuard = `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; ` +
-		`if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`
-	codexDirectStart = `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`
-
 	// Antigravity allows a call whose hook fails without an answer, so the
 	// text ends in a deny for POSIX shells and one for cmd.
 	antigravityDirectGuard = `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool` +
@@ -262,15 +258,16 @@ func assertClaudeConfig(path string, cfg map[string]any) []Failure {
 func assertCodexConfig(path string, cfg map[string]any) []Failure {
 	const rulePrefix = "config-schema-codex"
 	prefix := `"${PLUGIN_ROOT}/hooks/run-hook.cmd"`
+	winPrefix := `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd"`
 	expectedPre := []map[string]any{{
 		"type": "command", "command": eventCommand(prefix, "codex", "pre-tool"),
-		"commandWindows": codexDirectGuard, "timeout": float64(25),
+		"commandWindows": eventCommand(winPrefix, "codex", "pre-tool"), "timeout": float64(25),
 	}}
 	return append(rootKeyFailures(rulePrefix, path, cfg, "hooks"), assertNestedConfig(path, rulePrefix, cfg, expectedPre,
 		[]string{`*`},
-		freshSessionGroup(directStartMatcher, map[string]any{
+		freshSessionGroup("startup", map[string]any{
 			"type": "command", "command": eventCommand(prefix, "codex", "startup"),
-			"commandWindows": codexDirectStart, "timeout": float64(25),
+			"commandWindows": eventCommand(winPrefix, "codex", "startup"), "timeout": float64(25),
 		}),
 		[]string{"type", "command", "commandWindows", "timeout"}, []string{"windows", "env", "timeoutSec", "bash", "powershell"})...)
 }
@@ -352,13 +349,6 @@ var directPrograms = map[string]string{
 	"copilot":     copilotDirectProgram,
 }
 
-// guardTexts are the shell texts that may start the guard without the
-// dispatcher. Both hold several launches, so they are compared whole.
-var guardTexts = map[string]string{
-	codexDirectGuard:       "codex",
-	antigravityDirectGuard: "antigravity",
-}
-
 // providerHooks is the supported event and legacy hook roster per provider token.
 var providerHooks = map[string]map[string]bool{
 	"claude-code": {"startup": true, "pre-tool": true, "command-guardian": true, "secrets-guardian": true, "release-guardian": true},
@@ -377,8 +367,8 @@ type walkedCommand struct {
 }
 
 // route returns the provider token and hook name a command passes on, and
-// false when it is neither a direct program, a known guard text, nor a launch
-// of the quoted dispatcher path.
+// false when it is neither a direct program, the Antigravity guard text, nor a
+// launch of the quoted dispatcher path.
 func (c walkedCommand) route() (provider, hook string, ok bool) {
 	if c.hasArgs {
 		words, _ := c.args.([]any)
@@ -390,8 +380,9 @@ func (c walkedCommand) route() (provider, hook string, ok bool) {
 		program, known := directPrograms[provider]
 		return provider, hook, known && c.text == program
 	}
-	if provider, ok := guardTexts[c.text]; ok {
-		return provider, "pre-tool", true
+	// This text holds several launches, so it is compared whole.
+	if c.text == antigravityDirectGuard {
+		return "antigravity", "pre-tool", true
 	}
 	match := routePattern.FindStringSubmatch(c.text)
 	if match == nil {

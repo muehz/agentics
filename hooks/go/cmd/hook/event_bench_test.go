@@ -483,7 +483,7 @@ func TestHookCostCapture(t *testing.T) {
 	sources = append(sources, filepath.Join(root, "hooks", "go", "cmd", "hook", "event_bench_test.go"))
 	capture.Metadata, capture.Hashes = hookcost.Metadata(root, hooksDir, binary, sources)
 	capture.Metadata["capture_test_argv"] = strings.Join(os.Args, " ")
-	capture.Metadata["replay_shell_convention"] = "Claude and Copilot start bin/agx without a shell; Codex Unix sh, Windows PowerShell -NoProfile for commandWindows; Antigravity Unix sh, Windows CMD. These conventions are not live-host launch observations."
+	capture.Metadata["replay_shell_convention"] = "Claude and Copilot start bin/agx without a shell; Codex Unix sh, Windows CMD around commandWindows; Antigravity Unix sh, Windows CMD. These conventions are not live-host launch observations."
 	capture.Environment = map[string]string{}
 	keys := append(append([]string(nil), hosttest.GuardEnv...), "PATH", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "LC_ALL", "LANG", "AGX_NO_FETCH", "NoDefaultCurrentDirectoryInExePath", "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "PROCESSOR_IDENTIFIER")
 	for _, key := range keys {

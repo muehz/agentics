@@ -102,7 +102,7 @@ func TestCompatibilityRejectsDriftBeforeOSSelection(t *testing.T) {
 		{"argument", "copilot", "sessionStart", "copilot startup", "copilot startup --fresh", "unsupported arguments"},
 		{"unsupported call", "codex", "PreToolUse", "codex pre-tool", "codex pre-tool-v2", "unsupported hook"},
 		{"unsupported program call", "copilot", "preToolUse", `"pre-tool"`, `"pre-tool-v2"`, "unsupported hook"},
-		{"unsupported call in a guard text", "codex", "PreToolUse", win, strings.Replace(win, "pre-tool", "pre-tool-v2", 1), "is not a known launch text"},
+		{"unsupported call in a guard text", "antigravity", "PreToolUse", `agx\" antigravity pre-tool`, `agx\" antigravity pre-tool-v2`, "is not a known launch text"},
 		{"duplicate key", "codex", "PreToolUse", win, win + "," + win, "duplicate object member name"},
 		{"extra group field", "claude-code", "PreToolUse", `"PreToolUse":[{`, `"PreToolUse":[{"shell":"extra",`, "config-schema-claude-group-fields"},
 		{"unknown field", "copilot", "preToolUse", `"exec":`, `"shell":"extra","exec":`, "config-schema-copilot-pre"},
@@ -144,12 +144,9 @@ func TestCompatibilityRejectsPartialDirectConfigs(t *testing.T) {
 		edit                   func(guard, startGroup, start map[string]any)
 	}{
 		{"old start matcher", "claude-code", "matcher mismatch", func(_, group, _ map[string]any) { group["matcher"] = "startup" }},
-		{"old start command", "codex", "wrapper mismatch", func(_, _, start map[string]any) {
-			start["commandWindows"] = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`
-		}},
-		{"old guard", "codex", "wrapper mismatch", func(guard, _, _ map[string]any) {
-			guard["commandWindows"] = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex pre-tool`
-		}},
+		{"direct start matcher", "codex", "matcher mismatch", func(_, group, _ map[string]any) { group["matcher"] = formStartMatcher }},
+		{"direct start command", "codex", "wrapper mismatch", func(_, _, start map[string]any) { start["commandWindows"] = refusedCodexStart }},
+		{"direct guard", "codex", "is not a known launch text", func(guard, _, _ map[string]any) { guard["commandWindows"] = refusedCodexGuard }},
 		{"no onFailure", "claude-code", `onFailure must be "block"`, func(guard, _, _ map[string]any) { delete(guard, "onFailure") }},
 		{"continue on failure", "claude-code", `onFailure must be "block"`, func(guard, _, _ map[string]any) { guard["onFailure"] = "continue" }},
 		{"extra onFailure", "copilot", `onFailure must be ""`, func(guard, _, _ map[string]any) { guard["onFailure"] = "block" }},
@@ -173,17 +170,17 @@ func TestCompatibilityRejectsPartialDirectConfigs(t *testing.T) {
 	}
 }
 
-func TestCompatibilityRejectsDispatcherForms(t *testing.T) {
+func TestCompatibilityRejectsRefusedForms(t *testing.T) {
 	for provider, want := range map[string]string{
 		"claude-code": "claude-code PreToolUse command: wrapper mismatch",
 		"copilot":     "copilot preToolUse: unexpected bash",
-		"codex":       "codex PreToolUse commandWindows: wrapper mismatch",
+		"codex":       "is not a known launch text",
 		"antigravity": "antigravity PreToolUse command: wrapper mismatch",
 	} {
 		t.Run(provider, func(t *testing.T) {
-			root := writeDirectRepo(t, provider, func(doc map[string]any) { useDispatcher(provider, doc) })
+			root := writeDirectRepo(t, provider, func(doc map[string]any) { useRefusedForm(provider, doc) })
 			for _, goos := range []string{"linux", "windows"} {
-				if got, err := CompatibilityInventory(root, goos); err == nil || len(got) != 0 || err.Error() != want {
+				if got, err := CompatibilityInventory(root, goos); err == nil || len(got) != 0 || !strings.HasSuffix(err.Error(), want) {
 					t.Errorf("%s returned %d invocations and error %v, want %q", goos, len(got), err, want)
 				}
 			}
@@ -394,19 +391,18 @@ exit /b %ERRORLEVEL%
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Without bin/agx.exe a guarded call that runs before its session start
-		// fails for Copilot CLI, and for Codex it calls the dispatcher. Each
-		// tool starts without the file, because one tool's start saves it for all.
+		// Without bin/agx.exe a guarded call of Copilot CLI fails before its
+		// session start. Codex calls the dispatcher both times.
+		if err := os.Remove(filepath.Join(run.root, "bin", "agx.exe")); err != nil {
+			t.Fatal(err)
+		}
 		for _, id := range []surface.ID{surface.Copilot, surface.Codex} {
-			if err := os.Remove(filepath.Join(run.root, "bin", "agx.exe")); err != nil {
-				t.Fatalf("%s: %v", id, err)
-			}
 			fields := slices.DeleteFunc(slices.Clone(inventory), func(v CompatibilityInvocation) bool { return v.Surface != id })
 			if _, err := run.exercise(fields); err == nil || !strings.Contains(err.Error(), "unexercised field") {
 				t.Errorf("%s: got %v, want only the other tool's fields unexercised", id, err)
 			}
 		}
-		if got, want := calls(), []string{"copilot startup", "codex startup", ""}; !slices.Equal(got, want) {
+		if got, want := calls(), []string{"copilot startup", "codex startup", "codex pre-tool", "codex pre-tool", ""}; !slices.Equal(got, want) {
 			t.Errorf("dispatcher calls %q, want %q", got, want)
 		}
 		return

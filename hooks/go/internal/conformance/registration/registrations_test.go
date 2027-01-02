@@ -79,7 +79,7 @@ func writeValidConfigTree(t *testing.T) string {
         "hooks": [
           {
             "timeout": 30,
-            "commandWindows": "& \"$env:PLUGIN_ROOT\\hooks\\run-hook.cmd\" codex pre-tool",
+            "commandWindows": "cmd /c \"%PLUGIN_ROOT%\\hooks\\run-hook.cmd\" codex pre-tool",
             "command": "\"${PLUGIN_ROOT}/hooks/run-hook.cmd\" codex pre-tool"
           }
         ]
@@ -345,17 +345,12 @@ func TestHostCommand(t *testing.T) {
 		{
 			"windows commandWindows does not rewrite vars",
 			"commandWindows", cmdWithVars, "windows",
-			"powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", cmdWithVars + "; exit $LASTEXITCODE"},
+			"cmd.exe", []string{"/d", "/s", "/c", cmdWithVars},
 		},
 		{
-			"windows commandWindows call operator uses powershell",
-			"commandWindows", `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`, "windows",
-			"powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup; exit $LASTEXITCODE`},
-		},
-		{
-			"windows commandWindows cmd prefix uses powershell",
+			"windows commandWindows cmd prefix uses cmd",
 			"commandWindows", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`, "windows",
-			"powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup; exit $LASTEXITCODE`},
+			"cmd.exe", []string{"/d", "/s", "/c", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`},
 		},
 		{
 			"linux commandWindows uses sh",
@@ -406,8 +401,8 @@ const (
 exit
 #>
 & "$env:CLAUDE_PLUGIN_ROOT\hooks\run-hook.cmd" claude-code startup`
-	codexGuardText       = `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`
-	codexStartText       = `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`
+	codexGuardText       = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex pre-tool`
+	codexStartText       = `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`
 	antigravityGuardText = `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool || command printf '{"decision":"deny","reason":"agx: guard unavailable - failing closed"}' || echo {"decision":"deny","reason":"agx: guard unavailable - failing closed"}`
 	claudeProgram        = "${CLAUDE_PLUGIN_ROOT}/bin/agx"
 	copilotProgram       = "${COPILOT_PLUGIN_ROOT}/bin/agx"
@@ -532,7 +527,8 @@ func TestReadRejectsLaunchForms(t *testing.T) {
 		{"antigravity with a third deny command", surface.Antigravity, map[string]any{"command": antigravityGuardText + " || echo allowed"}, "is not a known launch text"},
 		{"antigravity guard alone", surface.Antigravity, map[string]any{"command": `"./bin/agx" antigravity pre-tool`}, "is not a known launch text"},
 		{"antigravity fallback to another hook", surface.Antigravity, map[string]any{"command": strings.Replace(antigravityGuardText, "pre-tool", "startup", 1)}, "is not a known launch text"},
-		{"codex guard alone", surface.Codex, map[string]any{"commandWindows": `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool`}, "is not a known launch text"},
+		{"codex direct guard", surface.Codex, map[string]any{"commandWindows": `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`}, "is not a known launch text"},
+		{"codex direct guard alone", surface.Codex, map[string]any{"commandWindows": `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool`}, "is not a known launch text"},
 		{"codex with another last command", surface.Codex, map[string]any{"commandWindows": codexGuardText + "; other"}, "is not a known launch text"},
 		{"another command on the next line", surface.ClaudeCode, map[string]any{"command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" claude-code startup\nother"}, "is not a known launch text"},
 		{"hook on the next line", surface.ClaudeCode, map[string]any{"command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" claude-code\nstartup"}, "names no surface and hook"},

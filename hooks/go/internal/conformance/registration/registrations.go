@@ -21,8 +21,8 @@ import (
 )
 
 // runHookMarker ends the dispatcher's path in a shell command string. The
-// surface, hook, and arguments follow it; PowerShell's `& ` falls in front of
-// it.
+// surface, hook, and arguments follow it; a Windows prefix such as Copilot's
+// `& ` or Codex's `cmd /c ` falls in front of it.
 const runHookMarker = `run-hook.cmd"`
 
 // guardMarkers end the guard's own path in a shell command string, in the
@@ -44,8 +44,6 @@ const claudeStartText = "echo --% >/dev/null;: ' | out-null\n" +
 // launch in a text.
 var launchTexts = map[surface.ID]map[string]string{
 	surface.ClaudeCode: {"startup": claudeStartText},
-	surface.Codex: {"pre-tool": `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; ` +
-		`if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`},
 	// POSIX shells stop at `command printf`. Windows has no command program,
 	// so cmd goes on to echo.
 	surface.Antigravity: {"pre-tool": `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool` +
@@ -485,13 +483,13 @@ func findGitBash() string {
 // except for Git Bash. On Windows a command field has its
 // ${CLAUDE_PLUGIN_ROOT}, ${PLUGIN_ROOT}, and ${COPILOT_PLUGIN_ROOT} rewritten
 // to cmd's %NAME% form, and every field runs under cmd.exe /d /s /c but for
-// three cases: powershell, Codex's commandWindows, which runs under PowerShell,
-// and Claude Code's known session-start text, which runs unchanged under the
-// full path of Git Bash, or under PowerShell when Git Bash is absent. Elsewhere
-// bash runs under bash -c and the rest under sh -c. A powershell field runs
-// under powershell.exe on every OS, and every PowerShell launch exits with the
-// hook's exit code. It fails on an unknown field, an empty command, a direct
-// program without root, and an exec field without ProgramArgs.
+// two cases: powershell, and Claude Code's known session-start text, which runs
+// unchanged under the full path of Git Bash, or under PowerShell when Git Bash
+// is absent. Elsewhere bash runs under bash -c and the rest under sh -c. A
+// powershell field runs under powershell.exe on every OS, and every PowerShell
+// launch exits with the hook's exit code. It fails on an unknown field, an
+// empty command, a direct program without root, and an exec field without
+// ProgramArgs.
 func (r Registration) HostCommand(goos, root string) (name string, args []string, err error) {
 	if !slices.Contains(commandFields, r.Field) {
 		return "", nil, fmt.Errorf("registration field %q is not a command field", r.Field)
@@ -514,7 +512,7 @@ func (r Registration) HostCommand(goos, root string) (name string, args []string
 	switch {
 	case r.Field == "exec":
 		return "", nil, errors.New("registration field exec has no program arguments")
-	case r.Field == "powershell", windows && r.Field == "commandWindows":
+	case r.Field == "powershell":
 		return "powershell.exe", powershell, nil
 	case windows && r.Field == "command" && r.Command == claudeStartText:
 		if bash := gitBash(); bash != "" {

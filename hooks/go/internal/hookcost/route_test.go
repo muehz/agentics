@@ -680,52 +680,44 @@ func TestCheckDirect(t *testing.T) {
 	}
 }
 
-// The Codex and Antigravity texts start bin/agx from a shell and go on to the
-// dispatcher when it fails, so Prepare must prove bin/agx and that the
-// dispatcher never ran.
+// The Antigravity text starts bin/agx from a shell and goes on to the dispatcher
+// when it fails, so Prepare must prove bin/agx and that the dispatcher never
+// ran.
 func TestConfiguredGuardText(t *testing.T) {
 	const antigravity = `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool`
-	const codex = `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`
-	registrations := []hosttest.Registration{{Surface: surface.Antigravity, Event: "PreToolUse", Field: "command", Command: antigravity, Hook: "pre-tool", Timeout: 10 * time.Second}}
-	if runtime.GOOS == "windows" {
-		registrations = append(registrations, hosttest.Registration{Surface: surface.Codex, Event: "PreToolUse", Field: "commandWindows", Command: codex, Hook: "pre-tool", Timeout: 10 * time.Second})
+	r := hosttest.Registration{Surface: surface.Antigravity, Event: "PreToolUse", Field: "command", Command: antigravity, Hook: "pre-tool", Timeout: 10 * time.Second}
+	target := directTarget(t)
+	root, fixture := filepath.Dir(target.HooksDir), t.TempDir()
+	prepare := func(target Target) error {
+		t.Helper()
+		route, err := Configured(r, target, fixture, stubEnv(), reference(0, "", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return route.Prepare(stubProbe())
 	}
-	for _, r := range registrations {
-		t.Run(string(r.Surface), func(t *testing.T) {
-			target := directTarget(t)
-			root, fixture := filepath.Dir(target.HooksDir), t.TempDir()
-			prepare := func(target Target) error {
-				t.Helper()
-				route, err := Configured(r, target, fixture, stubEnv("PLUGIN_ROOT="+root), reference(0, "", ""))
-				if err != nil {
-					t.Fatal(err)
-				}
-				return route.Prepare(stubProbe())
-			}
-			if err := prepare(target); err != nil {
-				t.Fatalf("the plugin's own guard: %v", err)
-			}
-			other := target
-			other.Binary = filepath.Join(target.HooksDir, "bin", "other.exe")
-			writeFile(t, other.Binary, []byte("other bytes"))
-			if err := prepare(other); err == nil || !strings.HasPrefix(err.Error(), "direct launch verification: ") {
-				t.Errorf("another binary was accepted as the measured guard: %v", err)
-			}
+	if err := prepare(target); err != nil {
+		t.Fatalf("the plugin's own guard: %v", err)
+	}
+	other := target
+	other.Binary = filepath.Join(target.HooksDir, "bin", "other.exe")
+	writeFile(t, other.Binary, []byte("other bytes"))
+	if err := prepare(other); err == nil || !strings.HasPrefix(err.Error(), "direct launch verification: ") {
+		t.Errorf("another binary was accepted as the measured guard: %v", err)
+	}
 
-			// bin/agx cannot run here. This dispatcher answers as the guard
-			// would, and names a binary as the real dispatcher does.
-			program, broken := filepath.Join(root, "bin", "agx"), "#!/bin/sh\nexit 126\n"
-			script := "#!/bin/sh\n[ -z \"$AGX_DEBUG\" ] || echo 'run-hook resolved binary: guard' >&2\nexec \"" + target.Binary + "\" \"$@\"\n"
-			if runtime.GOOS == "windows" {
-				program, broken = program+".exe", "not a program"
-				script = "@echo off\r\nif defined AGX_DEBUG echo run-hook resolved binary: guard>&2\r\n\"" + target.Binary + "\" %*\r\nexit /b %ERRORLEVEL%\r\n"
-			}
-			writeFile(t, program, []byte(broken))
-			writeFile(t, filepath.Join(target.HooksDir, "run-hook.cmd"), []byte(script))
-			if err := prepare(target); err == nil || !strings.HasPrefix(err.Error(), "resolution verification: the dispatcher answered") {
-				t.Errorf("an answer from the dispatcher was accepted as the guard's: %v", err)
-			}
-		})
+	// bin/agx cannot run here. This dispatcher answers as the guard
+	// would, and names a binary as the real dispatcher does.
+	program, broken := filepath.Join(root, "bin", "agx"), "#!/bin/sh\nexit 126\n"
+	script := "#!/bin/sh\n[ -z \"$AGX_DEBUG\" ] || echo 'run-hook resolved binary: guard' >&2\nexec \"" + target.Binary + "\" \"$@\"\n"
+	if runtime.GOOS == "windows" {
+		program, broken = program+".exe", "not a program"
+		script = "@echo off\r\nif defined AGX_DEBUG echo run-hook resolved binary: guard>&2\r\n\"" + target.Binary + "\" %*\r\nexit /b %ERRORLEVEL%\r\n"
+	}
+	writeFile(t, program, []byte(broken))
+	writeFile(t, filepath.Join(target.HooksDir, "run-hook.cmd"), []byte(script))
+	if err := prepare(target); err == nil || !strings.HasPrefix(err.Error(), "resolution verification: the dispatcher answered") {
+		t.Errorf("an answer from the dispatcher was accepted as the guard's: %v", err)
 	}
 }
 

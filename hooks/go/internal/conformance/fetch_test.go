@@ -558,6 +558,46 @@ func TestDispatcherStartupInstallsGuard(t *testing.T) {
 		}
 		assertBin(t, bin, nil)
 	})
+	// Codex runs no hook after the plugin folder's contents change, so its hooks
+	// must leave every file alone.
+	for provider, installs := range map[string]bool{
+		"claude-code": true, "copilot": true, "antigravity": true, "codex": false, "unknown": false,
+	} {
+		t.Run("plugin folder after "+provider, func(t *testing.T) {
+			f, bin, _ := fixture(t)
+			root := filepath.Dir(bin)
+			installLauncherEntry(t, root, "exe")
+			want := folderContents(t, root)
+			status, out, diag := f.dispatch(t, []string{"AGX_NO_FETCH=1"}, provider, "startup")
+			if status != 0 || diag != "" || strings.Contains(out, "For agx commands") != (provider != "unknown") {
+				t.Fatalf("startup: exit %d stdout %q stderr %q", status, out, diag)
+			}
+			if provider != "unknown" {
+				payload, err := os.ReadFile(filepath.Join(hosttest.Checkout(t), "hooks", "go", "surfaces", provider, "payloads", "pre-tool-use.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.stdin = string(payload)
+				status, out, diag = f.dispatch(t, []string{"AGX_NO_FETCH=1"}, provider, "pre-tool")
+				if status != 0 || !strings.Contains(diag, "run-hook resolved binary: ") {
+					t.Fatalf("guarded call: exit %d stdout %q stderr %q", status, out, diag)
+				}
+			}
+			if installs {
+				want[filepath.Join("bin", "agx.exe")] = string(f.binary)
+			}
+			got := folderContents(t, root)
+			for path, data := range got {
+				if before, ok := want[path]; !ok || before != data {
+					t.Errorf("%s was added or changed: %d bytes", path, len(data))
+				}
+				delete(want, path)
+			}
+			for path := range want {
+				t.Errorf("%s was removed", path)
+			}
+		})
+	}
 	t.Run("two at once", func(t *testing.T) {
 		f, bin, target := fixture(t)
 		writeExecutable(t, target, outdated)
@@ -599,6 +639,32 @@ func TestDispatcherStartupInstallsGuard(t *testing.T) {
 		start(t, f, true)
 		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
 	})
+}
+
+// folderContents returns the contents of every file below root by relative path. A folder's path ends in a separator.
+func folderContents(t *testing.T, root string) map[string]string {
+	t.Helper()
+	contents := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			contents[rel+string(filepath.Separator)] = ""
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		contents[rel] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return contents
 }
 
 // denyMovingNewFiles lets new files be written to bin but not moved or deleted. The existing file keeps its own

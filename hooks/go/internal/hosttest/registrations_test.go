@@ -29,8 +29,8 @@ func TestRegistrationsShipped(t *testing.T) {
 		{"copilot", "sessionStart", "powershell", ""},
 		{"codex", "PreToolUse", "command", "*"},
 		{"codex", "PreToolUse", "commandWindows", "*"},
-		{"codex", "SessionStart", "command", "startup|resume|fork"},
-		{"codex", "SessionStart", "commandWindows", "startup|resume|fork"},
+		{"codex", "SessionStart", "command", "startup"},
+		{"codex", "SessionStart", "commandWindows", "startup"},
 		{"antigravity", "PreToolUse", "command", "*"},
 		{"antigravity", "SessionStart", "command", ""},
 	}
@@ -328,7 +328,7 @@ func TestHostCommand(t *testing.T) {
 	}{
 		{"command", "windows", "cmd.exe", []string{"/d", "/s", "/c", rewritten}},
 		{"command", "linux", "sh", []string{"-c", command}},
-		{"commandWindows", "windows", "powershell.exe", powershell},
+		{"commandWindows", "windows", "cmd.exe", []string{"/d", "/s", "/c", command}},
 		{"commandWindows", "linux", "sh", []string{"-c", command}},
 		{"bash", "windows", "cmd.exe", []string{"/d", "/s", "/c", command}},
 		{"bash", "linux", "bash", []string{"-c", command}},

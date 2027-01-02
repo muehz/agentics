@@ -70,7 +70,11 @@ goto pre_tool_status
 
 :startup
 if not "%~3"=="" exit /b 0
-call :resolve_key -Install 2>nul
+REM Codex ties hook trust to the plugin folder's contents and skips the hooks
+REM after a change, so its session start must not install the guard there.
+set "HOOK_INSTALL="
+for %%p in (claude-code copilot antigravity) do if /i "%~1"=="%%p" set "HOOK_INSTALL=-Install"
+call :resolve_key %HOOK_INSTALL% 2>nul
 if not defined HOOK_KEY exit /b 0
 set "AGX_SOURCE_DIGEST="
 "%HOOK_EXE%" --startup-hint "%~1" "%HOOK_ROOT%.." 2>nul

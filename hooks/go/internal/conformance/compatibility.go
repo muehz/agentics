@@ -119,10 +119,10 @@ func compatibilityRoutes(id surface.ID) []compatibilityRoute {
 		guard = []launch{{"", "exec", copilotDirectProgram}}
 		programArgs = []string{"copilot", "pre-tool"}
 	case surface.Codex:
-		const wrapper = `"${PLUGIN_ROOT}/hooks/run-hook.cmd"`
-		startMatcher = directStartMatcher
-		start = []launch{{"linux", "command", wrapper + " codex startup"}, {"windows", "commandWindows", codexDirectStart}}
-		guard = []launch{{"linux", "command", wrapper + " codex pre-tool"}, {"windows", "commandWindows", codexDirectGuard}}
+		const wrapper, winWrapper = `"${PLUGIN_ROOT}/hooks/run-hook.cmd"`, `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd"`
+		startMatcher = "startup"
+		start = []launch{{"linux", "command", wrapper + " codex startup"}, {"windows", "commandWindows", winWrapper + " codex startup"}}
+		guard = []launch{{"linux", "command", wrapper + " codex pre-tool"}, {"windows", "commandWindows", winWrapper + " codex pre-tool"}}
 	case surface.Antigravity:
 		start = []launch{{"linux", "command", `"./hooks/run-hook.cmd" antigravity startup`}}
 		guard = []launch{{"linux", "command", antigravityDirectGuard}}

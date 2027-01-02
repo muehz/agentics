@@ -228,19 +228,20 @@ runtimes in order (`<64-hex>  bin/<runtime-asset>`, excluding `bin/agx.exe`). Al
 unpublished local binaries in `hooks/bin/` unless their digest matches `hooks/SHA256SUMS`; there is no source-checkout
 exception or alternate trust file.
 
-On Windows session start also saves the verified guard as `bin/agx.exe` in the installed plugin. It replaces an outdated
-guard or the separate launcher, even while that file is running, and leaves a matching file alone. The new file is
-checked against `hooks/SHA256SUMS` before it is moved into place. Earlier copies, named `.agx.exe.old.*` and
-`.agx.exe.part.*`, are deleted once `bin/agx.exe` matches. Starts of the same plugin folder take turns, and one that
-waits longer than 2 seconds skips the save. Session start does not create `bin`, and it changes nothing if `bin` or
-`bin/agx.exe` is a symlink or a junction, or if `bin/agx.exe` is a folder. A failed save does not fail session start.
-Guarded calls never save the guard.
+On Windows session start for Claude Code, Copilot CLI and Antigravity also saves the verified guard as `bin/agx.exe` in
+the installed plugin. It replaces an outdated guard or the separate launcher, even while that file is running, and
+leaves a matching file alone. The new file is checked against `hooks/SHA256SUMS` before it is moved into place. Earlier
+copies, named `.agx.exe.old.*` and `.agx.exe.part.*`, are deleted once `bin/agx.exe` matches. Starts of the same plugin
+folder take turns, and one that waits longer than 2 seconds skips the save. Session start does not create `bin`, and it
+changes nothing if `bin` or `bin/agx.exe` is a symlink or a junction, or if `bin/agx.exe` is a folder. A failed save
+does not fail session start. Guarded calls never save the guard. Session start for Codex doesn't save it either, because
+Codex ties hook trust to the contents of the plugin folder and runs no hook after they change.
 
 On Windows a guard runtime also checks its own file when it is started as `<plugin-root>\bin\agx.exe`, because no
 dispatcher has verified it at that path. The release archive ships the separate launcher under that name, so the check
-applies once session start has saved the guard there. On Windows the hook configs start the guard at that path, except
-that the Antigravity command runs the `bin/agx` script when its shell is Git Bash. Before it reads a hook call, the
-guard requires all of the following:
+applies once session start has saved the guard there. On Windows the hook configs start the guard at that path, with two
+exceptions: Codex starts the dispatcher, and the Antigravity command runs the `bin/agx` script when its shell is Git
+Bash. Before it reads a hook call, the guard requires all of the following:
 
 - `bin` and `hooks` are real folders, and `bin\agx.exe` and `hooks\SHA256SUMS` are regular files. A symlink or a
   junction in place of one of them fails the check, while a junction above the plugin folder is allowed.
@@ -299,10 +300,10 @@ sections in this reference, and each remains available alone as a single-check c
 
 Validate's read-only `Check / Published hooks (Linux x64)` (8 fields: Claude Code, Copilot `exec` and Bash, Codex,
 Antigravity) and `Check / Published hooks (Windows x64)` (4 fields: Copilot `exec` and PowerShell, Codex
-`commandWindows` via PowerShell) exercise all 11 registered command fields against the exact published release `v<V>`,
-with Copilot's `exec` field in both, running cold fetch followed by offline cache replay (extracting only `bin/agx.exe`
-from the verified plugin archive on Windows for startup hints while keeping the runtime absent for cold fetch). Because
-there is no exception list, ship runtime support in a release before enabling a new hook registration in config.
+`commandWindows` via `cmd`) exercise all 11 registered command fields against the exact published release `v<V>`, with
+Copilot's `exec` field in both, running cold fetch followed by offline cache replay (extracting only `bin/agx.exe` from
+the verified plugin archive on Windows for startup hints while keeping the runtime absent for cold fetch). Because there
+is no exception list, ship runtime support in a release before enabling a new hook registration in config.
 
 ## Command-guardian overview
 
