@@ -16,6 +16,9 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{name: "readable deletion of an unprotected name", command: `rm alpha.env; npm test`, want: "pass"},
 		{name: "container listing", command: `rm alpha.tmp; npm test; docker run --rm --mount type=bind,source=/srv/.git,target=/x alpine ls /x`, want: "pass"},
 		{name: "name beside a comment and a here-document", command: "# clean up\nls; rm alpha.tmp; cat <<END # text\nplain\nEND\nnpm test; ls .env", want: "pass"},
+		{name: "quoted here-document into a source file", command: "rm alpha.tmp && cat >> catalog/alpha.go <<'END'\nconst label = process.env.NAME;\nEND", want: "pass"},
+		{name: "tab-stripping here-document into a source file", command: "rm alpha.tmp && cat >> catalog/alpha.go <<-'END'\n\tconst label = process.env.NAME;\n\tEND", want: "pass"},
+		{name: "unquoted here-document into a source file", command: "rm alpha.tmp && cat >> catalog/alpha.go <<END\nconst label = process.env.NAME;\nEND", want: "pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { assertCaseSemantics(t, tc, recordCase(t, tc)) })
 	}
@@ -58,6 +61,11 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"name copied by tee", "", `rm alpha.tmp; npm test; tee list.txt < .env`, envReason},
 		{"command the parser leaves out", "", `rm alpha.tmp; npm test; command -v remover > list.txt; ls .env`, envReason},
 		{"PowerShell tool call", "PowerShell", `rm alpha.tmp; ls .env`, envReason},
+		{"here-document written over a protected path", "", "rm alpha.tmp && cat >> catalog/.env <<'END'\nconst label = process.env.NAME;\nEND", envReason},
+		{"here-document fed to an unknown command", "", "rm alpha.tmp; remover <<'END'\n.env\nEND", envReason},
+		{"here-document piped to an unknown command", "", "rm alpha.tmp; cat <<'END' | remover\n.env\nEND", envReason},
+		{"here-document written to a file an unknown command reads", "", "rm alpha.tmp; cat > run.sh <<'END'\n.env\nEND\nremover run.sh", envReason},
+		{"here-document piped to an unknown command after the body", "", "rm alpha.tmp; cat <<'END' |\n.env\nEND\nremover", envReason},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, tool: tc.tool, command: tc.command, want: "deny"}
