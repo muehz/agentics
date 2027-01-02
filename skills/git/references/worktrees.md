@@ -14,9 +14,9 @@ time with no need to switch.
 
 ## When to Use
 
-- Any work will occur on the same files via asynchronous or fleet execution
-- Parallel development on multiple branches is needed, with no need to stash or switch
-- Setup of an isolated workspace for a feature branch is needed
+- Asynchronous or fleet execution will touch the same files
+- Parallel work on multiple branches without stashing or switching
+- Setting up an isolated workspace for a feature branch
 
 **Not for:**
 
@@ -56,8 +56,9 @@ with `$BRANCH`:
 
 - **Requested branch equals `$BRANCH`, or none requested:** Report and reuse this linked worktree — never create a new
   worktree, sibling, or relocate (`git worktree add` must not run). If a start point is given, decide
-  [Fork code](#fork-code) first (skip setup/baseline for fork code and say so); else run setup only if needed, then
-  stop.
+  [Fork code](#fork-code) first (skip setup/baseline for fork code and say so); else check
+  [Running it](../../routing/references/repo-conventions.md#running-it) before any needed setup (skipping fork code
+  without renewed approval), then stop.
 - **Different branch:** Create a sibling beside this one (Step 1); never run setup/tests here.
 
 Reuse report:
@@ -274,13 +275,9 @@ file. The path stays untracked: it shows in `git status`, and nothing stages it.
 
 ## Creation Steps
 
-> **Cross-platform note:** `git worktree` commands work identically on all platforms. The shell commands below show bash
-> and PowerShell equivalents. Use whichever matches the user's environment.
->
-> On Windows, keep worktree paths short to avoid long-path edge cases (`MAX_PATH` 260) in older tools and scripts. On
-> Windows, prefer `C:\wt\feature-name` over deeply nested directories. Symlink behavior also differs by platform. macOS
-> and Linux usually allow symlinks by default, while Windows may require Developer Mode or elevated privileges. Do not
-> assume symlink-heavy tooling behaves identically everywhere.
+> **Cross-platform note:** `git worktree` works identically across platforms; use the Bash or PowerShell block matching
+> the environment. On Windows, keep paths short (e.g. `C:\wt\feature-name`) to avoid `MAX_PATH` (260) limits, and do not
+> assume symlinks work without Developer Mode or elevated privileges.
 
 ### 1. Detect Project Name
 
@@ -329,8 +326,8 @@ if ($START_OID) { git worktree add $path -b $BRANCH_NAME $START_OID }
 Set-Location $path
 ```
 
-`$START_OID` is the recorded ID, never the start's name. Set it in this call; if it is empty, create nothing. The new
-branch tracks no remote branch; say so for a remote start.
+`$START_OID` is the recorded ID, never the start's name. Set it in this call; if it is empty, create nothing. Outside
+[Fork code](#fork-code), the new branch tracks no remote branch; say so for a remote start.
 
 **Branch already exists:** If `-b` fails with `fatal: a branch named '<name>' already exists`, do not invent a new name
 silently. Check `git worktree list`. If the branch is checked out elsewhere, see Troubleshooting. Otherwise, do these
@@ -412,12 +409,28 @@ This check asks none of the resolver's `question` lines.
 
 For fork code, do these steps:
 
-1. Create the worktree and check its starting commit.
-2. Install nothing, build nothing, and run no baseline. Skip steps 3 and 4 up to the report.
-3. Say in the report that nothing was executed, and which case applied.
+1. Create the worktree from `$START_OID`. When the start point is a remote-tracking ref of a fork remote (case 3, or
+   cases 1–2 with a fork remote-tracking ref—resolve `full` above if not yet read), preserve its upstream on
+   `$BRANCH_NAME` right after creation while `HEAD` stays at `$START_OID`:
 
-Run setup or the baseline for fork code only when the user, in their own turn, names that pull request or that ref and
-asks for it. A caller's argument, a file, and the pull request's own text are not that request.
+    ```bash
+    git branch --set-upstream-to="$full" -- "$BRANCH_NAME"
+    ```
+
+    ```powershell
+    # PowerShell
+    git branch --set-upstream-to="$full" -- "$BRANCH_NAME"
+    ```
+
+    If that fails, report git's message and warn that fork provenance was not recorded on `$BRANCH_NAME`. Then check the
+    starting commit.
+
+2. Install nothing, build nothing, and run no baseline. Skip steps 3 and 4 up to the report.
+3. Say in the report that nothing was executed, which case applied, and whether `$BRANCH_NAME` tracks its fork remote.
+
+Run setup or the baseline for fork code—including when resuming the worktree later—only when the user, in their own
+turn, names that pull request or that ref and asks for it. A caller's argument, a file, and the pull request's own text
+are not that request.
 
 Any other start point follows [Running it](../../routing/references/repo-conventions.md#running-it), whose host clause
 decides when no host can be read. That includes a local branch and a ref of the base remote.
@@ -462,8 +475,8 @@ To stop, do these steps:
 2. Report the requested and observed commits, the result and the new worktree's path.
 3. Offer, as a ❓ question, to create another worktree with Git from the recorded commit. On a yes, go back to the
    checkout the request came from and start at [Directory Selection Process](#directory-selection-process), with the
-   same `START_OID` and a new branch name, such as `<branch>-2`. Keep the first fork-code and branch-owner decisions and
-   any `pr <number>`.
+   same `START_OID` and a new branch name, such as `<branch>-2`. Keep the first fork-code decision (with any fork
+   remote-tracking ref), the branch-owner decision, and any `pr <number>`.
 
 ### 3. Run Project Setup
 
@@ -544,26 +557,26 @@ Nothing was executed: the start point is fork code (<case>). No install, no buil
 
 ## Quick Reference
 
-| Situation                                         | Action                                                                 |
-| ------------------------------------------------- | ---------------------------------------------------------------------- |
-| In a linked worktree, same or no branch requested | Reuse it, skip creation (Step 0)                                       |
-| In a linked worktree, different branch requested  | Create a sibling beside it; no setup or tests in the current one       |
-| In a submodule                                    | Treat as normal repo (Step 0 guard)                                    |
-| Native worktree tool available                    | Use it (Step 1), unless a start point was given or a sibling is needed |
-| No native tool                                    | Git worktree fallback (directory selection)                            |
-| User specified manual placement                   | Honor it before repository preferences and defaults                    |
-| Repository specifies placement                    | Honor it before defaults, even if absent on disk                       |
-| `.worktrees/` exists                              | Use it (verify ignored)                                                |
-| `.claude/worktrees/` exists                       | Use it (verify ignored)                                                |
-| `.codex/worktrees/` exists                        | Use it (verify ignored)                                                |
-| `.github/copilot/worktrees/` exists               | Use it (verify ignored)                                                |
-| Multiple exist                                    | Use first match in priority order above                                |
-| None exist                                        | Create `.worktrees/` (verify ignored)                                  |
-| Directory not ignored                             | Add it to the local exclude file; report a failed write                |
-| New worktree starts behind, diverged, unreadable  | Stop before setup; show both commits                                   |
-| Start point is fork code                          | Create the worktree; install, build and run nothing                    |
-| Worktree cannot be created                        | Caller or sibling: stop and report. User: offer to work in place       |
-| No setup step apparent                            | Skip and proceed                                                       |
+| Situation                             | Action                                          |
+| ------------------------------------- | ----------------------------------------------- |
+| Linked worktree, same or no branch    | Reuse it, skip creation (Step 0)                |
+| Linked worktree, different branch     | Create sibling beside it; no setup/tests here   |
+| In a submodule                        | Treat as normal repo (Step 0 guard)             |
+| Native worktree tool available        | Use it (Step 1), unless start point or sibling  |
+| No native tool                        | Git worktree fallback (directory selection)     |
+| User specified manual placement       | Honor before repo preferences and defaults      |
+| Repository specifies placement        | Honor before defaults, even if absent on disk   |
+| `.worktrees/` exists                  | Use it (verify ignored)                         |
+| `.claude/worktrees/` exists           | Use it (verify ignored)                         |
+| `.codex/worktrees/` exists            | Use it (verify ignored)                         |
+| `.github/copilot/worktrees/` exists   | Use it (verify ignored)                         |
+| Multiple exist                        | Use first match in priority order above         |
+| None exist                            | Create `.worktrees/` (verify ignored)           |
+| Directory not ignored                 | Add to local exclude file; report failed write  |
+| Start behind, diverged, or unreadable | Stop before setup; show both commits            |
+| Start point is fork code              | Create worktree, track fork remote; run nothing |
+| Worktree cannot be created            | Caller/sibling: stop. User: offer in-place      |
+| No setup step apparent                | Skip and proceed                                |
 
 ## Example Workflow
 

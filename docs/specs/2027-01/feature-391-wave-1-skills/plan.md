@@ -1744,4 +1744,6 @@ the results and declined another run. Each pull request lists the failed cases a
 ### D5: a worktree from a named remote start tracks no remote
 
 2027-01-02. Affects task-28. Git now receives the recorded commit instead of a name such as `origin/main`, so the new
-branch does not track that remote branch. The skill tells the user.
+branch does not track that remote branch, except for a fork remote-tracking start, where the skill restores upstream
+tracking (`git branch --set-upstream-to`) while keeping `HEAD` pinned so later runs still recognize fork code. The
+skill tells the user.
