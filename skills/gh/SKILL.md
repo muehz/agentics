@@ -43,7 +43,7 @@ A read-only session, missing tool, or unread diff, template, or repo never ends 
 
 ## Tool priority
 
-Prefer **GitHub MCP server tools** first; fall back to **`gh` CLI** for scripting, `gh run watch`, check-run annotations, auth, `gh api`, branch deletion, and uncovered operations ([flag-tables.md](references/flag-tables.md#tool-coverage)). **"Review" here is administrative** (submit, approve, request changes, dismiss, list threads); `/agentics:review` owns diff analysis.
+Prefer **GitHub MCP server tools** first; fall back to **`gh` CLI** for scripting, `gh run watch`, PR check state, check-run annotations, auth, `gh api`, branch deletion, and uncovered operations ([flag-tables.md](references/flag-tables.md#tool-coverage)). **"Review" here is administrative** (submit, approve, request changes, dismiss, list threads); `/agentics:review` owns diff analysis.
 
 Track multistage [workflow steps](../routing/references/contracts/workflow-steps.md) (skip for a single lookup).
 
@@ -111,7 +111,7 @@ Determine action -> list labels (exact-match, never guess) -> duplicate search a
 
 ### PR check-failure workflow
 
-Read PR (`pull_request_read` `get`) -> `get_check_runs` -> fetch annotations via CLI (`gh api /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations --paginate`, `--hostname {host}` off `github.com`) -> fall back to `get_job_logs` if empty -> summarize exact names, ids, links, and verbatim `file:line` text (or note missing annotations and quote logs). Draft/post via [posting-envelope.md](references/posting-envelope.md) only on request ([mode-procedures.md](references/mode-procedures.md#pr-check-failure-workflow)).
+Read current checks by [pr-state.md](references/pull-requests/pr-state.md) (`gh api`, not MCP; an incomplete read is never green) -> choose failing checks, `cancelled` apart -> fetch annotations via CLI -> `get_job_logs` if empty -> summarize exact names, ids, links, and verbatim `file:line` text (or note missing annotations and quote logs). Draft/post via [posting-envelope.md](references/posting-envelope.md) only on request. Steps: [mode-procedures.md](references/mode-procedures.md#pr-check-failure-workflow).
 
 ## Part 2: GitHub CLI (fallback)
 
@@ -146,4 +146,4 @@ Recover the next pushed layer by merging trunk into it and handing push to `git 
 
 - **Core:** [mode-procedures](references/mode-procedures.md), [flag-tables](references/flag-tables.md), [github-mcp-server](references/github-mcp-server.md), [github-mcp-tools](references/github-mcp-tools.md), [github-mcp-toolsets](references/github-mcp-toolsets.md), [posting-envelope](references/posting-envelope.md), [search](references/search.md), [projects](references/projects.md), [images](references/images.md)
 - **Issues:** [index](references/issues/README.md), [issue-fields](references/issues/issue-fields.md), [issue-types](references/issues/issue-types.md), [templates](references/issues/templates.md), [sub-issues](references/issues/sub-issues.md), [dependencies](references/issues/dependencies.md)
-- **Pull requests & stacks:** [linkage](references/pull-requests/linkage.md), [body](references/pull-requests/body.md), [stack](references/stack.md)
+- **Pull requests & stacks:** [linkage](references/pull-requests/linkage.md), [body](references/pull-requests/body.md), [pr-state](references/pull-requests/pr-state.md), [stack](references/stack.md)
