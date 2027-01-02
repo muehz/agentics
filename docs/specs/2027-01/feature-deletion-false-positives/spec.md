@@ -48,10 +48,10 @@ records how the user applies that last one to programs the guard does not know.
 
 1. The existing whole-command proof runs first and is unchanged. When it succeeds, both rules are skipped, as today.
 2. Otherwise, when every command-level condition below holds, the two rules disregard each protected name that sits in an
-   understood part and meets the part-level conditions.
-3. Every other protected name is judged as today. This includes a name in a part that is not understood, in an
-   assignment, in a function body, in a comment, in the text of an expanded script, or anywhere the guard cannot assign
-   to a part.
+   understood part.
+3. Every other protected name is judged as today. A name in a part that is not understood, or written over or changed
+   into by a part, keeps today's checks for the whole command, because a removal elsewhere may have been refused for it.
+   Names are read both as typed and after the shell joins their quoted pieces.
 
 ### Command-level conditions
 
@@ -62,7 +62,9 @@ records how the user applies that last one to programs the guard does not know.
 | No part changes what a later command name runs | A function, `alias`, `source`, `.`, `eval`, `trap`, `hash`, `enable`, an assignment to `PATH` |
 | No part uses `$_` or `${_}` | Any such use |
 | No variable assignment stands on its own | `x=1` before, between or after the parts |
-| No part is a shell builtin that can list or re-evaluate shell state, and the command text, quoted or not, holds no `$BASH`, `${BASH`, `PS4=` or `PS4+=` | `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `getopts`, `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `shopt`, `printf -v`, `test` or `[` with `-v`, `-R` or a `[` in a word; `set` beyond error-handling and tracing options; `export` and `unset` beyond plain names (an `export` value may not hold `[`); a bare `set`, `export` or `unset` |
+| No part is a shell builtin that can list or re-evaluate shell state, and neither the command text, quoted or not, nor any word after quote removal holds `$BASH`, `${BASH`, `PS4=` or `PS4+=` | `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `getopts`, `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `shopt`, `printf -v`, `test` or `[` with `-v`, `-R` or a `[` in a word; `set` beyond error-handling and tracing options; `export` and `unset` beyond plain names (an `export` value may not hold `[`); a bare `set`, `export` or `unset` |
+| Every protected name sits in an understood part, and no part writes over or changes into a protected path | A name in an unknown part, `echo x > .env`, `cd .git` |
+| No `cd` or `pushd` operand is a pattern, a variable or other text the guard cannot read | `cd "$dir"`, `cd .g*` |
 | When a part that holds a protected name passes something onward, every part is understood | An unknown part anywhere in that case |
 | No `del` or `erase` has a switch or a word the existing check cannot read as a plain path | `del` or `erase` with a leading `/` or `-`, or a non-literal word |
 
@@ -73,8 +75,8 @@ count as a substitution, a group or a keyword. The `BASH` and `PS4` condition re
 
 - The part is understood.
 - The part does not write over a protected path. An output redirect target or a `tee` operand whose path has a `.git`
-  component, or whose basename is `.env` or begins `.env.`, is never disregarded.
-- A `cd` operand that names a protected path is never disregarded.
+  component, or whose basename is `.env` or begins `.env.`, keeps today's checks for the whole command.
+- So does a `cd` operand that names a protected path.
 - A part with an unknown option, a wrapper or an assignment is not understood.
 
 Protected paths are compared as the existing deletion check compares them, in any letter case.
@@ -143,6 +145,10 @@ anything else, including a commit message, is judged by the text rules.
     - unknown part holding the name: `rm alpha.tmp; remover .env`
     - shell state: `rm alpha.tmp; ls .env; declare -p _ | remover`
     - command text in a variable: `rm alpha.tmp; ls .env; remover "$BASH_EXECUTION_STRING"`
+    - trace prompt spelled in pieces: `rm alpha.tmp; export P''S4='$(remover "$_")'; set -x; ls .env; true`
+    - entered protected directory: `cd .git; rm config; grep -n x --exclude-dir=.git objects`
+    - unreadable directory: `cd .g*; rm config; grep -n x --exclude-dir=.git objects`
+    - unknown part given the name: `remover .git; rm alpha.tmp; grep -n x --exclude-dir=.git objects`
     - `rg` beside a written file: `rm alpha.tmp; echo x > notes.txt; rg -n 'process\.env' catalog`
 5. `rm catalog/.env`, alone and after another command, is refused.
 6. Every existing command guard and adapter test keeps its expected result, so no command allowed today is refused and
