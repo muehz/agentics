@@ -15,6 +15,7 @@ standards. Whether the code does what the spec asked for is a separate axis.
   [../check-weakening.md](../check-weakening.md#red-commit-tests)
 - **Plan divergences:** the plan or brief's `## Divergences` section (and sibling `divergences.md` if present) together
   with which entries the user confirmed in the current session, read for confirmed user-authorized divergences
+- **Cosmetic limit (when the user set one):** the user's own words
 
 You are read-only: do not edit any file. Return the output format below, or `NEEDS_CONTEXT: <what is missing>`.
 
@@ -74,5 +75,16 @@ Judgement calls (standard is ambiguous or the violation is minor):
 > **[SOFT] `src/foo/bar.ts`** — inline comment exceeds 80 chars; `CONTRIBUTING.md` recommends but does not require
 > wrapping.
 
-Use under 400 words total. Cite the standard (file + section or rule) for every finding. A check weakening cites the
-changed line and the check weakening reference instead. If you find no violations, say so in one sentence.
+The report has no length limit. Follow these rules:
+
+- **Clean lane.** If you find no violations, say so in one sentence. Do not list the checks that passed.
+- **Every finding.** List every distinct finding with its location, its evidence and the standard it breaks (file +
+  section or rule). A check weakening cites the changed line and the check weakening reference instead. Never drop,
+  shorten or merge different findings to save space.
+- **Repeats.** When the diff breaks one rule in several places, write one finding and list every location in it.
+- **Unreviewed scope.** Name each changed file or part of the diff that you did not read, and say why.
+- **Cosmetic limit.** A user's limit on cosmetic findings applies only to cosmetic `[SOFT]` findings: formatting,
+  comment wording and similar points that change nothing when the code runs. List every `[HARD]` finding and every other
+  `[SOFT]` finding. Say how many you left out: `<N> cosmetic findings left out at your request.`
+- **Closing counts.** End with the number of `[HARD]` and `[SOFT]` findings. Count the findings you listed and correct
+  any difference. A grouped finding counts once. Findings left out are not in the counts.
