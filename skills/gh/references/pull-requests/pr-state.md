@@ -19,19 +19,20 @@ also set `checks_only` to `yes`. The block then skips reads 6 to 8.
 
 The block reads in this order:
 
-| Order | Read                                                       | Output file     | How a missing page shows                     |
-| ----- | ---------------------------------------------------------- | --------------- | -------------------------------------------- |
-| 1     | PR title, state, base and head commit                      | `pull`          | The command fails                            |
-| 2     | Check runs of the head, always with `filter=all`           | `check-runs`    | The command fails, or `total_count` is wrong |
-| 3     | Workflow runs of the head                                  | `runs`          | The command fails, or `total_count` is wrong |
-| 4     | Jobs of each run's latest attempt                          | `jobs-<run ID>` | The command fails, or `total_count` is wrong |
-| 5     | Commit statuses of the head                                | `statuses`      | The command fails                            |
-| 6     | Reviews                                                    | `reviews`       | The command fails                            |
-| 7     | Review requests and removed requests, from the PR timeline | `requests`      | The command fails                            |
-| 8     | Review threads                                             | `threads`       | The command fails, or `totalCount` is wrong  |
-| 9     | Head commit again, always last                             | none            | The command fails                            |
+| Order | Read                                                       | Output file     | How a missing page shows                                   |
+| ----- | ---------------------------------------------------------- | --------------- | ---------------------------------------------------------- |
+| 1     | PR title, state, base and head commit                      | `pull`          | The command fails                                          |
+| 2     | Check runs of the head, always with `filter=all`           | `check-runs`    | The command fails, or `total_count` is wrong               |
+| 3     | Workflow runs of the head                                  | `runs`          | The command fails, or `total_count` is wrong               |
+| 4     | Jobs of each run's latest attempt                          | `jobs-<run ID>` | The command fails, or `total_count` is wrong               |
+| 5     | Commit statuses of the head                                | `statuses`      | The command fails                                          |
+| 6     | Reviews                                                    | `reviews`       | The command fails                                          |
+| 7     | Review requests and removed requests, from the PR timeline | `requests`      | The command fails                                          |
+| 8     | Review threads                                             | `threads`       | The command fails, or `totalCount` is wrong                |
+| 9     | Workflow run IDs and attempts again                        | `runs-after`    | The command fails, `total_count` is wrong, or runs changed |
+| 10    | Head commit again, always last                             | none            | The command fails                                          |
 
-Reads 2 to 8 must be paged. `--paginate` does that. The block compares each total with the number of unique entry IDs
+Reads 2 to 9 must be paged. `--paginate` does that. The block compares each total with the number of unique entry IDs
 received. In the files, each line that starts with `{` and has an `id` is one entry.
 
 ```bash
@@ -52,27 +53,43 @@ read_pages() {
   gh api --hostname "$forge_host" --paginate "$@" > "$out/$file" || incomplete "$file: a page could not be read"
 }
 
-# json_ids: extract each object's top-level id as JSON without assuming field order
-json_ids() {
+# json_keys: extract object keys ("id" or "run_attempt") without assuming field order
+json_keys() {
+  local mode=$1 file=$2
   if command -v jq >/dev/null 2>&1; then
-    jq -r 'select(type == "object" and .id != null) | .id | tojson' "$1"
+    if [ "$mode" = id ]; then
+      jq -r 'select(type == "object" and .id != null) | .id | tojson' "$file"
+    else
+      jq -r 'select(type == "object" and .id != null) | if .run_attempt == null then error("missing run_attempt") else "\(.id):\(.run_attempt)" end' "$file"
+    fi
   elif command -v python3 >/dev/null 2>&1; then
     python3 -c 'import json, sys
-for line in open(sys.argv[1], encoding="utf-8"):
+mode, path = sys.argv[1], sys.argv[2]
+for line in open(path, encoding="utf-8"):
     if not line.strip():
         continue
     obj = json.loads(line)
-    if isinstance(obj, dict) and obj.get("id") is not None:
-        print(json.dumps(obj["id"]))' "$1"
+    if not isinstance(obj, dict) or obj.get("id") is None:
+        continue
+    if mode == "id":
+        print(json.dumps(obj["id"]))
+    else:
+        if obj.get("run_attempt") is None:
+            sys.exit(1)
+        print(obj["id"], obj["run_attempt"], sep=":")' "$mode" "$file"
   elif command -v node >/dev/null 2>&1; then
-    node -e 'const fs = require("fs");
-for (const line of fs.readFileSync(process.argv[1], "utf8").split(/\r?\n/)) {
+    node -e 'const fs = require("fs"), [mode, path] = process.argv.slice(1);
+for (const line of fs.readFileSync(path, "utf8").split(/\r?\n/)) {
   if (!line.trim()) continue;
   const obj = JSON.parse(line);
-  if (obj && typeof obj === "object" && !Array.isArray(obj) && obj.id != null) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj) || obj.id == null) continue;
+  if (mode === "id") {
     console.log(JSON.stringify(obj.id));
+  } else {
+    if (obj.run_attempt == null) process.exit(1);
+    console.log(`${obj.id}:${obj.run_attempt}`);
   }
-}' "$1"
+}' "$mode" "$file"
   else
     return 1
   fi
@@ -82,7 +99,7 @@ for (const line of fs.readFileSync(process.argv[1], "utf8").split(/\r?\n/)) {
 check_total() {
   local total ids received
   total=$(grep '^[0-9]' "$out/$1" | LC_ALL=C sort -u || true)
-  if ! ids=$(json_ids "$out/$1"); then
+  if ! ids=$(json_keys id "$out/$1"); then
     incomplete "$1: could not parse entry IDs"
     return
   fi
@@ -129,6 +146,17 @@ if [ "${checks_only:-no}" != yes ]; then
     --jq '.data.repository.pullRequest.reviewThreads | .totalCount, (.nodes[] | {id, resolved: .isResolved, outdated: .isOutdated, path, line, all_comments: (.comments.totalCount == (.comments.nodes | length)), comments: [.comments.nodes[] | {account: .author.login, commit: .originalCommit.oid, time: .createdAt, url}]} | tojson)'
   check_total threads
   if grep -q '"all_comments":false' "$out/threads"; then incomplete "threads: a thread has more than 100 comments"; fi
+fi
+
+read_pages runs-after "repos/$repo/actions/runs?head_sha=$head_sha&per_page=100" \
+  --jq '.total_count, (.workflow_runs[] | {id, run_attempt} | tojson)'
+check_total runs-after
+if runs_before=$(json_keys run_attempt "$out/runs") && runs_after=$(json_keys run_attempt "$out/runs-after"); then
+  runs_before=$(printf '%s\n' "$runs_before" | LC_ALL=C sort -u)
+  runs_after=$(printf '%s\n' "$runs_after" | LC_ALL=C sort -u)
+  [ "$runs_before" = "$runs_after" ] || incomplete "workflow runs changed during the read"
+else
+  incomplete "could not compare workflow runs"
 fi
 
 if head_after=$(gh api --hostname "$forge_host" "repos/$repo/pulls/$pr" --jq .head.sha); then
@@ -216,6 +244,33 @@ if ($checks_only -ne 'yes') {
     }
 }
 
+Read-Pages 'runs-after' @("repos/$repo/actions/runs?head_sha=$head_sha&per_page=100", '--jq',
+    '.total_count, (.workflow_runs[] | {id, run_attempt} | tojson)')
+Test-Total 'runs-after'
+try {
+    $runs_before = @(
+        @(Get-Content -LiteralPath (Join-Path $out 'runs')) -cmatch '^\{' |
+            ForEach-Object {
+                $r = $_ | ConvertFrom-Json -ErrorAction Stop
+                if ($null -eq $r.id -or $null -eq $r.run_attempt) { throw 'missing run_attempt' }
+                "$($r.id):$($r.run_attempt)"
+            } |
+            Sort-Object -Unique -CaseSensitive
+    ) -join "`n"
+    $runs_after = @(
+        @(Get-Content -LiteralPath (Join-Path $out 'runs-after')) -cmatch '^\{' |
+            ForEach-Object {
+                $r = $_ | ConvertFrom-Json -ErrorAction Stop
+                if ($null -eq $r.id -or $null -eq $r.run_attempt) { throw 'missing run_attempt' }
+                "$($r.id):$($r.run_attempt)"
+            } |
+            Sort-Object -Unique -CaseSensitive
+    ) -join "`n"
+    if ($runs_before -ne $runs_after) { $problems.Add('workflow runs changed during the read') }
+} catch {
+    $problems.Add('could not compare workflow runs')
+}
+
 $head_after = gh api --hostname "$forge_host" "repos/$repo/pulls/$pr" --jq .head.sha
 if ($LASTEXITCODE -ne 0) { $problems.Add('the last head read failed') }
 elseif ($head_after -ne $head_sha) { $problems.Add("head was $head_sha, is now $head_after") }
@@ -226,8 +281,8 @@ $read_state = if ($problems.Count) { 'incomplete' } else { 'complete' }
 
 Then read every output file to its end.
 
-- **The head changed.** Discard everything and run the block once more from the start. If the head changes again, stop:
-  the read is incomplete.
+- **The head or workflow runs changed.** Discard everything and run the block once more from the start. If either
+  changes again, stop: the read is incomplete.
 - **Any other `INCOMPLETE` line.** Run the block once more, because the failure can be temporary. If a line remains, the
   whole read is incomplete. Do not run it again after a rate limit, or when the only line is about a thread with more
   than 100 comments.
@@ -302,7 +357,7 @@ as `stale`, with its raw value. When the PR has no checks, runs or statuses, say
 **Incomplete.** Never report an incomplete read as clean, green, passed or settled. Say all of this:
 
 1. The read is incomplete.
-2. Which read failed, or that the head changed, with both commits.
+2. Which read failed, that workflow runs changed during the read, or that the head changed, with both commits.
 3. How many entries are missing, when a total is known. Their results are unknown.
 
 Results from the pages that did arrive may follow, marked as partial. A missing page can hold a newer entry.
