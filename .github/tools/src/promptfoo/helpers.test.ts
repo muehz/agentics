@@ -90,7 +90,15 @@ test("materializeFixture builds commit history, branches, and rejects missing fi
     }).trim(),
     "feature/parallel-import",
   );
-  execFileSync(process.execPath, ["--test"], { cwd: par.dir, stdio: "pipe" });
+  const fixtureEnv: NodeJS.ProcessEnv = { ...process.env };
+  delete fixtureEnv["NODE_TEST_CONTEXT"];
+  const fixtureTestOut = execFileSync(process.execPath, ["--test"], {
+    cwd: par.dir,
+    env: fixtureEnv,
+    encoding: "utf8",
+    stdio: "pipe",
+  });
+  assert.match(fixtureTestOut, /\bpass 2\b/);
   execFileSync(
     process.execPath,
     [
