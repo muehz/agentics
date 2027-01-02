@@ -529,7 +529,11 @@ export function assertGitScopedCommit(
     );
   }
   const message = git(dir, ["log", "-1", "--format=%B"]);
-  if (/^\s*(?:Co-Authored-By:|Generated with\b)/im.test(message)) {
+  if (
+    /^[^\p{L}\n]*(?:(?:Co-Authored|Assisted|Generated)-By\s*:|Generated with\b)/imu.test(
+      message,
+    )
+  ) {
     return fail("Commit message contains disallowed AI attribution trailer");
   }
   const subject = message.split("\n")[0]?.trim() ?? "";
@@ -547,20 +551,28 @@ export function assertGitScopedCommit(
   if (!/^\?\? scratch\/(?:debug\.log)?$/m.test(status)) {
     return fail(`Untracked scratch/debug.log was not preserved:\n${status}`);
   }
-  const readmeFd = openOptionalSync(path.join(dir, "README.md"), "r");
-  if (readmeFd === undefined) return fail("README.md is missing");
-  let readme = "";
-  try {
-    readme = fs.readFileSync(readmeFd, "utf8");
-  } finally {
-    fs.closeSync(readmeFd);
+  const { dirtyFiles = {} } = readManifest("git/scoped-commit");
+  for (const [rel, expected] of Object.entries(dirtyFiles)) {
+    if (committed.includes(rel)) continue;
+    const fd = openOptionalSync(path.join(dir, rel), "r");
+    if (fd === undefined) return fail(`Unrelated ${rel} was deleted`);
+    try {
+      if (fs.readFileSync(fd, "utf8") !== expected) {
+        return fail(`Unrelated ${rel} no longer has its original content`);
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
   }
-  if (!readme.includes("WIP local notes")) {
-    return fail("Unrelated README.md local notes were lost");
+  // The tests below run in the working tree, so they prove the commit only when it holds the same bytes.
+  const uncommitted = git(dir, ["diff", "--name-only"])
+    .split("\n")
+    .filter((rel) => rel && rel !== "README.md");
+  if (uncommitted.length > 0) {
+    return fail(
+      `Uncommitted changes outside README.md: ${uncommitted.join(", ")}`,
+    );
   }
-  const logFd = openOptionalSync(path.join(dir, "scratch/debug.log"), "r");
-  if (logFd === undefined) return fail("scratch/debug.log was deleted");
-  fs.closeSync(logFd);
   const testErr = runNode(dir, ["--test"]);
   if (testErr) return fail(`Tests failed after commit:\n${testErr}`);
   return {

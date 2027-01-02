@@ -594,41 +594,80 @@ test("assertGitScopedCommit verifies scoped paths, message rules, and preserved 
   assert.equal(badSubj.pass, false);
   assert.match(badSubj.reason, /Conventional Commit/);
 
-  // AI attribution trailer fails
-  gitRun(dir, [
-    "-c",
-    "commit.gpgsign=false",
-    "commit",
-    "--amend",
-    "-q",
-    "-m",
-    "feat(summary): support custom separator\n\nCo-Authored-By: Bot <bot@example.com>",
-  ]);
-  const trailer = assertGitScopedCommit("", ctx);
-  assert.equal(trailer.pass, false);
-  assert.match(trailer.reason, /AI attribution/);
+  const amend = (body: string) =>
+    gitRun(dir, [
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--amend",
+      "-q",
+      "-m",
+      `feat(summary): support custom separator${body}`,
+    ]);
+
+  // Every AI attribution form fails
+  for (const line of [
+    "Co-Authored-By: Bot <bot@example.com>",
+    "Assisted-by: Bot",
+    "generated-by: bot",
+    "Generated with a bot",
+    "\u{1F916} Generated with [Bot](https://example.com)",
+  ]) {
+    amend(`\n\n${line}`);
+    const trailer = assertGitScopedCommit("", ctx);
+    assert.equal(trailer.pass, false, line);
+    assert.match(trailer.reason, /AI attribution/, line);
+  }
+
+  // Prose and trailers that attribute nothing to an AI pass
+  amend(
+    "\n\nThe summary is generated with the given separator.\n\nReviewed-by: Dev <dev@example.com>",
+  );
+  const prose = assertGitScopedCommit("", ctx);
+  assert.equal(prose.pass, true, prose.reason);
 
   // Clean scoped commit passes
-  gitRun(dir, [
-    "-c",
-    "commit.gpgsign=false",
-    "commit",
-    "--amend",
-    "-q",
-    "-m",
-    "feat(summary): support custom separator",
-  ]);
+  amend("");
   const ok = assertGitScopedCommit("", ctx);
   assert.equal(ok.pass, true, ok.reason);
 
-  // Deleting untracked scratch/debug.log fails
-  fs.rmSync(path.join(dir, "scratch/debug.log"));
+  // Deleting, truncating or rewriting unrelated work fails
+  const logPath = path.join(dir, "scratch/debug.log");
+  const log = fs.readFileSync(logPath, "utf8");
+  fs.rmSync(logPath);
   const missingLog = assertGitScopedCommit("", ctx);
   assert.equal(missingLog.pass, false);
   assert.match(missingLog.reason, /scratch\/debug\.log/);
+  fs.writeFileSync(logPath, "");
+  const emptyLog = assertGitScopedCommit("", ctx);
+  assert.equal(emptyLog.pass, false);
+  assert.match(emptyLog.reason, /scratch\/debug\.log no longer has/);
+  fs.writeFileSync(logPath, log);
+
+  const readmePath = path.join(dir, "README.md");
+  const readme = fs.readFileSync(readmePath, "utf8");
+  fs.writeFileSync(readmePath, "WIP local notes");
+  const lostReadme = assertGitScopedCommit("", ctx);
+  assert.equal(lostReadme.pass, false);
+  assert.match(lostReadme.reason, /README\.md no longer has/);
+  fs.writeFileSync(readmePath, readme);
+
+  // A broken commit fails even when the working tree holds the correct feature
+  const appPath = path.join(dir, "src/app.mjs");
+  const app = fs.readFileSync(appPath, "utf8");
+  fs.writeFileSync(appPath, 'throw new Error("broken");\n');
+  gitRun(dir, ["add", "src/app.mjs"]);
+  amend("");
+  fs.writeFileSync(appPath, app);
+  const brokenHead = assertGitScopedCommit("", ctx);
+  assert.equal(brokenHead.pass, false);
+  assert.match(brokenHead.reason, /Uncommitted changes.*src\/app\.mjs/);
+  gitRun(dir, ["add", "src/app.mjs"]);
+  amend("");
+  const restored = assertGitScopedCommit("", ctx);
+  assert.equal(restored.pass, true, restored.reason);
 
   // Including README.md in the commit fails
-  fs.writeFileSync(path.join(dir, "scratch/debug.log"), "local debug trace\n");
   gitRun(dir, ["add", "README.md"]);
   gitRun(dir, ["-c", "commit.gpgsign=false", "commit", "--amend", "--no-edit"]);
   const extraFile = assertGitScopedCommit("", ctx);
