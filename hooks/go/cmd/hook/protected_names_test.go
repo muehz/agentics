@@ -69,6 +69,7 @@ func TestProtectedNameProviderRegression(t *testing.T) {
 			{"unknown option on a reader", `rm alpha.tmp; head -z -n 1 .git/HEAD`, "deny"},
 			{"wrapper around a reader", `rm alpha.tmp; timeout 5 head -n 1 .git/HEAD`, "deny"},
 			{"assignment before a reader", `rm alpha.tmp; LC_ALL=C head -n 1 .git/HEAD`, "deny"},
+			{"assignment on its own", `rm alpha.tmp; x=1; head -n 1 .git/HEAD`, "deny"},
 
 			{"deletion alone", `rm catalog/.env`, "deny"},
 			{"deletion after a listing", `ls; rm catalog/.env`, "deny"},
