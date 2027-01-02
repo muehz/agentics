@@ -34,6 +34,8 @@ copilot plugin marketplace add "/path/to/new/verified/package"
 copilot plugin install agentics@muehz
 ```
 
+This needs Copilot CLI 1.0.115 or later. Older versions block every guarded call.
+
 Start a new session. To remove Agentics, run only the first command. [More](../surfaces/copilot-cli.md)
 
 ### Codex
@@ -71,7 +73,7 @@ Update or remove it in [Copilot CLI](#copilot-cli), then reload VS Code. If an o
 | Answers are generic                                                                                                                            | Rerun the [verify prompt](01-setup.md#verify) in a new session.                                                                                                                                                                  |
 | Hook binary missing or download rejected                                                                                                       | Check the installed version and the error. A checksum mismatch discards the download; don't bypass it. See [details](../../hooks/REFERENCE.md#when-a-binary-is-missing).                                                         |
 | Calls are blocked after an update, with `agx: the guard does not match the installed plugin`                                                   | Start a new session. Session start replaces the outdated guard. If calls stay blocked, check that the plugin folder is writable.                                                                                                 |
-| On Windows, every guarded call is blocked without an `agx:` text (Claude Code: `ENOENT` for `bin/agx`; Copilot CLI: an operating system error) | The guard is missing. Start a new session while online. Session start [saves the guard](../../hooks/REFERENCE.md#when-a-binary-is-missing).                                                                                      |
+| On Windows, every guarded call is blocked without an `agx:` text (Claude Code: `ENOENT` for `bin/agx`; Copilot CLI: an operating system error) | On Copilot CLI, check that the version is 1.0.115 or later. Otherwise the guard is missing: start a new session while online. Session start [saves the guard](../../hooks/REFERENCE.md#when-a-binary-is-missing).                |
 | On Windows, a dialog says "This app can't run on your PC"                                                                                      | `bin/agx.exe` is damaged. Close the dialog and start a new session, which replaces the file. On Antigravity, calls can go through [while the dialog is open](../adr/0029-pre-tool-hooks-launch-agx-directly.md#accepted-limits). |
 | Codex hooks do not run                                                                                                                         | Run `/hooks` in a new session and trust the Agentics entries.                                                                                                                                                                    |
 | A block looks wrong                                                                                                                            | See [Hooks](07-hooks.md).                                                                                                                                                                                                        |

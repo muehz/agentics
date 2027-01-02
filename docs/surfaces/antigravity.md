@@ -51,7 +51,8 @@ that Agentics ships.
   release and checked against `hooks/SHA256SUMS` if absent. See [hooks](../../hooks/README.md) and
   [settings](../../hooks/REFERENCE.md#settings).
 - **Guard launch:** Antigravity starts `bin/agx` directly. If that fails, for example because the guard is missing or
-  outdated, the same command runs the dispatcher, and denies the call if that fails too. See
+  outdated, the same command runs the dispatcher, and denies the call if that fails too. A
+  [damaged file on Windows](../adr/0029-pre-tool-hooks-launch-agx-directly.md#accepted-limits) is an exception. See
   [how each tool starts the guard](../../hooks/REFERENCE.md#how-each-tool-starts-the-guard).
 - **`agx`:** the plugin's `bin/` is not on `PATH` by default. Skills call `"<plugin-root>/bin/agx" flow` (on Windows,
   `& "<plugin-root>/bin/agx.exe" flow`); see the [fallback](../../skills/execute/references/flow.md#launcher-fallback).
