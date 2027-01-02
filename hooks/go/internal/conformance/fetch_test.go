@@ -452,17 +452,15 @@ func TestDispatcherStartupInstallsGuard(t *testing.T) {
 		start(t, f, true)
 		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
 	})
-	// Windows refuses to replace a read-only file in one step but lets it be renamed.
+	// Windows refuses to replace or delete a read-only file but lets it be renamed.
 	t.Run("replacement refused", func(t *testing.T) {
-		f, _, target := fixture(t)
+		f, bin, target := fixture(t)
 		writeExecutable(t, target, outdated)
 		if err := os.Chmod(target, 0444); err != nil {
 			t.Fatal(err)
 		}
 		start(t, f, true)
-		if got, err := os.ReadFile(target); err != nil || !bytes.Equal(got, f.binary) {
-			t.Errorf("guard was not replaced: %d bytes, %v", len(got), err)
-		}
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
 	})
 	t.Run("held open", func(t *testing.T) {
 		f, bin, target := fixture(t)

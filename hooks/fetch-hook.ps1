@@ -129,9 +129,8 @@ function Save-Guard($source) {
         catch [Threading.AbandonedMutexException] { $held = $true }
         if (!$held) { return }
 
-        $attributes = Get-Attributes $dir
-        if ($null -eq $attributes -or ($attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
-        if ((Get-Attributes $target) -band ([IO.FileAttributes]::Directory -bor [IO.FileAttributes]::ReparsePoint)) { return }
+        # A missing folder, or a folder at the target, makes the file calls below fail.
+        if (((Get-Attributes $dir) -bor (Get-Attributes $target)) -band [IO.FileAttributes]::ReparsePoint) { return }
         $new = $null
         $current = Test-Digest $target
         if (!$current) {
@@ -161,10 +160,12 @@ function Save-Guard($source) {
         $stale = @($new)
         if ($current) { $stale = [IO.Directory]::GetFiles($dir, '.agx.exe.old.*') + [IO.Directory]::GetFiles($dir, '.agx.exe.part.*') }
         foreach ($path in $stale) {
-            # A running copy stays until a later start.
-            try { [IO.File]::Delete($path) }
-            catch [IO.IOException] { }
-            catch [UnauthorizedAccessException] { }
+            # Windows does not delete a read-only file. A running copy stays
+            # until a later start.
+            try {
+                [IO.File]::SetAttributes($path, [IO.FileAttributes]::Normal)
+                [IO.File]::Delete($path)
+            } catch { }
         }
     } catch { # A later start tries again.
     } finally {
