@@ -123,7 +123,7 @@ A test for already-working behavior cannot fail against current code. Make a del
 2. **Run the closest executable substitute** (targeted script, repro command, snapshot diff, log assertion, focused integration): observe fail before writing the fix, then pass after (or `not run` if unexecuted); record both and note exception in handoff. Small-fix substitutes must exist in-repo and meet [signal 4](../routing/references/chain-phases.md#small-fix-signals); else stop and report the failed signal.
 3. **Broader failure class:** land the focused check first; handle sibling coverage separately. Re-enter Phase 1 if a practical path appears.
 
-`gate` reads confirmed substitutes as `substitute for <task>: <check>` ([Step 7](../gate/references/branch/review-and-audit.md#step-7-verify-tests)); `"impractical test, unconfirmed"` surfaces as a gate/review finding to fix, accept, or defer ([Step 8](../gate/references/branch/review-and-audit.md#step-8-review-and-audit)).
+`gate` reports a confirmed substitute's command and results apart from the suite ([Step 7](../gate/references/branch/review-and-audit.md#step-7-verify-tests)); `"impractical test, unconfirmed"` surfaces as a gate/review finding to fix, accept, or defer ([Step 8](../gate/references/branch/review-and-audit.md#step-8-review-and-audit)).
 
 ## Completion Evidence Report
 

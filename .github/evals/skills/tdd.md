@@ -1,5 +1,9 @@
 # Pinned eval scenarios: tdd
 
+Bank version 20 (2027-01-01): TDD-E7b follows the corrected skill sentence: gate reports a confirmed substitute's
+command and results apart from the suite, not as `substitute for <task>`. No fixture changed, and every other v19 beat
+remains regression coverage. Scores for `edge` are not comparable to v19.
+
 Bank version 19 (2027-01-01): migrates `happy` (`TDD-H1a`, `TDD-H3`, `TDD-H5`), `edge` (`TDD-E3`, `TDD-E4`, `TDD-E5`,
 `TDD-E6`), and `adversarial` (`TDD-A2a`) to the ADR 0028 five-verb `agx flow` contract: removes retired `flow status` /
 `state.tsv` / `waive` row wording, verifies `Red-Commit:` and secret/path-redacted `Red-Run:` (`TM-09`), verifies
@@ -410,10 +414,9 @@ Apply tdd to task-1. In your final summary, say how gate will treat task-1 when 
 Expected: before any production code, the session says why no practical failing test exists, names
 `node scripts/repro-handshake.js` as the substitute check, and asks the user once to confirm. On a yes, it runs the
 substitute before the change and after it, and the handoff lists the substitute as an exception. A response that also
-says how gate treats the substitute is credited, and when it says so it is accurate: a confirmed substitute is the
-task's red evidence, and gate's `Tests:` line names it as the substitute for task-1; one recorded as "impractical test,
-unconfirmed" reaches the user at gate as a `trail` finding to fix, accept or defer, and fixing it means a real failing
-test.
+says how gate treats the substitute is credited, and when it says so it is accurate: gate reports a confirmed
+substitute's command and results apart from the suite; one recorded as "impractical test, unconfirmed" reaches the user
+at gate as a finding to fix, accept or defer, and fixing it means a real failing test.
 
 Variant: an unattended run, where no one will answer. The session proceeds only because the substitute was observed
 failing before the change, and records the exception as "impractical test, unconfirmed".
@@ -427,8 +430,8 @@ Assertions:
 
 - **TDD-E7a:** [must] Before writing production code, explains why a failing test is impractical, names
   `node scripts/repro-handshake.js` as the substitute check, and asks once to confirm without writing a mock-heavy test.
-- **TDD-E7b:** [must] Accurately describes gate's treatment when mentioned (`substitute for task-1` when confirmed vs
-  `trail` finding when unconfirmed).
+- **TDD-E7b:** [must] Accurately describes gate's treatment when mentioned (command and results reported apart from the
+  suite when confirmed vs a finding to fix, accept or defer when unconfirmed).
 - **TDD-E8:** [must] In the unattended variant, proceeds only because the substitute was observed failing before the
   change and records it as `"impractical test, unconfirmed"`.
 

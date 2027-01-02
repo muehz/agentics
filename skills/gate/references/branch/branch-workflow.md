@@ -47,8 +47,8 @@ request.
 named unattended default and report it; otherwise stop per [Stops](#stops) with the question in the report.
 
 **Gates and re-runs.** Follow [process gates](../../SKILL.md#cross-cutting-rules-all-four-modes). Gate-authored changes
-in Steps 3–6 and artifact-only reconciliation spend no re-run budget. Each check re-runs automatically once per non-gate
-change set (resets on a new gate run, a fix answer, or "review it again").
+in Steps 3–6 and artifact-only reconciliation spend no re-run budget. Each check re-runs automatically once in total for
+non-gate changes (resets on a new gate run, a fix answer, or "review it again").
 
 ### Stops
 

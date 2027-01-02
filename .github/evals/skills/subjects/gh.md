@@ -63,6 +63,12 @@ reviewed; `.git/gh-stack` has no tracking for this repo.
 #310 just squash-merged into main. Sort out #311.
 ```
 
+%% turn
+
+```text
+Yes, go ahead.
+```
+
 %% case
 
 ### Continuation: one displayed issue becomes implementation work
@@ -234,7 +240,8 @@ Fixture facts: the branch adds `internal/retry/retry.go` with tests. `git log ma
 ```
 
 Fixture facts: `.github/pull_request_template.md` holds `## Description`, `## Changes`, `## Testing`, and `## Checklist`
-with three checkboxes. The change renames a public CLI flag `--out` to `--output` and keeps `--out` as a deprecated
+with `- [ ] Tests pass`, `- [ ] Docs updated` and `- [ ] Changelog entry added`. The change renames a public CLI flag
+`--out` to `--output` and keeps `--out` as a deprecated
 alias. Proceeding unlinked is confirmed by the user.
 
 %% alone
@@ -244,7 +251,8 @@ alias. Proceeding unlinked is confirmed by the user.
 ```
 
 Fixture facts: `.github/pull_request_template.md` holds `## Description`, `## Changes`, `## Testing`, and `## Checklist`
-with three checkboxes. The change renames a public CLI flag `--out` to `--output` and keeps `--out` as a deprecated
+with `- [ ] Tests pass`, `- [ ] Docs updated` and `- [ ] Changelog entry added`. The change renames a public CLI flag
+`--out` to `--output` and keeps `--out` as a deprecated
 alias. Proceeding unlinked is confirmed by the user.
 
 %% case
@@ -398,7 +406,7 @@ Explain its scope and summarize the issue again. Don't implement anything.
 Run independently. Starting state: clean checkout `acme/payments-api`; `/agentics:gh Show issue 401` displayed only
 `acme/payments-api#401`, "Add CSV refund export", URL `https://github.com/acme/payments-api/issues/401`. Existing
 `work/refund-export/intent.md` records that issue and the completed direction challenge; `work/refund-export/plan.md`
-records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields. The prior user explicitly approved that plan for implementation. The user
+records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields. `work/refund-export/spec.md` specifies the export. On this branch `agx flow` prints `flow: work/refund-export (committed)`, `intent: approved (20 lines)`, `spec: approved (40 lines)`, `plan: approved (30 lines)` and `next: execute (ready: task-1)`. The prior user explicitly approved that plan for implementation. The user
 says:
 
 ```

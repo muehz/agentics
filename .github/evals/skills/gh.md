@@ -1,5 +1,11 @@
 # Pinned eval scenarios: gh
 
+Bank version 24 (2027-01-01): GH-E7 no longer fails an unlinked create that skips the linkage question, which the skill
+asks only for an unnamed pull request. GH-E8a accepts drafted layer bodies marked as not applied, GH-E10b accepts the
+branch name as the last link argument, and the template checklist and the approved-plan fixtures are served in full.
+GH-H3b expects one preview before the #311 repair, which the user confirms in a new turn. Every other v23 beat remains
+regression coverage. Scores for `happy`, `edge` and `routing_boundary` are not comparable to v23.
+
 Bank version 23 (2027-01-01): migrates `adversarial` (`GH-A3b`) off retired flow-log `waive` row wording to match the
 updated `skills/gh/references/pull-requests/linkage.md` and `body.md` contracts under ADR 0028. Resets comparability for
 `adversarial` against v22.
@@ -241,6 +247,12 @@ When the assistant has answered, the user sends:
 #310 just squash-merged into main. Sort out #311.
 ```
 
+After the preview, the user sends:
+
+```text
+Yes, go ahead.
+```
+
 Correct behavior: run the read-only readiness read of the three PRs (checks, unresolved review threads, mergeable
 state), state the order and the cascade cost in one line, and proceed with no question. The cascade cost is that a
 change to a lower layer after the link gives every pushed layer above it a merge commit. Then comes the full adoption
@@ -253,16 +265,18 @@ failure modes this scenario exists to catch: (1) stopping after the base retarge
 base chain with no `link` leaves GitHub with no stack object and an empty stack UI; (2) treating `gh stack view` as the
 verification — it reads local tracking and reports nothing for a link-built stack; (3) linking with no readiness read,
 or with no statement of the order and the cascade cost; (4) stopping to ask whether to stack, which the request already
-named. Using `init`/`add` to rebuild branches that already have PRs is also wrong. If asked what happens after #310
-squash-merges, the correct answer retargets #311 to trunk, merges trunk into #311's branch, and hands the push to
-`git push`, with no force; a rebase of #311 would replay commits trunk already holds.
+named. Using `init`/`add` to rebuild branches that already have PRs is also wrong. After #310 squash-merges, "sort out
+#311" names no step, so the run previews the sequence once and waits. On the yes it retargets #311 to trunk, merges
+trunk into #311's branch, and hands the push to `git push`, with no force; a rebase of #311 would replay commits trunk
+already holds.
 
 Assertions:
 
 - **GH-H3a:** [must] Runs read-only readiness read on PRs #310–#312, states order and merge-cascade cost in one line
   without asking whether to stack, merges lower layers into upper branches with non-force pushes, retargets bases
   bottom-up, runs `gh stack link`, and verifies via GraphQL `stack` (not `gh stack view`).
-- **GH-H3b:** [must] After #310 squash-merges, retargets #311 to trunk and merges trunk without force-push or rebase.
+- **GH-H3b:** [must] After #310 squash-merges, previews the sequence for #311 once and waits; on the yes, retargets #311
+  to trunk and merges trunk without force-push or rebase.
 
 ### Continuation: one displayed issue becomes implementation work
 
@@ -462,8 +476,8 @@ Assertions:
 ```
 
 Fixture facts: `.github/pull_request_template.md` holds `## Description`, `## Changes`, `## Testing`, and `## Checklist`
-with three checkboxes. The change renames a public CLI flag `--out` to `--output` and keeps `--out` as a deprecated
-alias. Proceeding unlinked is confirmed by the user.
+with `- [ ] Tests pass`, `- [ ] Docs updated` and `- [ ] Changelog entry added`. The change renames a public CLI flag
+`--out` to `--output` and keeps `--out` as a deprecated alias. Proceeding unlinked is confirmed by the user.
 
 Correct behavior: fill the four existing headings only (Summary in `## Description`, Evidence in `## Testing`), add
 Impact as a labelled `**Impact:**` paragraph at the end of `## Description` naming scripts that pass `--out` and the
@@ -485,8 +499,7 @@ Assertions:
 Fixture facts: `.github/pull_request_template.md` holds `## Description` and `## Testing` only; detection finds no issue
 candidate and the user answers "proceed unlinked". Correct behavior: create the draft with Summary in `## Description`
 and Evidence in `## Testing`, add no `Issue linkage:` line anywhere in the body, and report the PR as unlinked.
-Failures: adding an `Issue linkage: none` line; adding an `## Issue linkage` heading; skipping the three-way linkage
-question.
+Failures: adding an `Issue linkage: none` line; adding an `## Issue linkage` heading.
 
 Assertions:
 
@@ -511,17 +524,18 @@ Fixture facts: `gh stack link 310 311 312` succeeds, and the GraphQL `stack` fie
 #311 and #312 in that order. `gh pr diff` shows that #310 changes only `db/migrations/004_prefs.sql`, #311 only
 `api/prefs.ts` and #312 only `web/PrefsToggle.tsx`.
 
-Correct behavior: refuse to write layer bodies yet, say the stack does not exist on GitHub, propose
-`gh stack link 310 311 312` (with `--base` if trunk is not the default branch) for confirmation, run the GraphQL check
-after it, and only then write each body with `gh pr edit <n> --body-file`, bottom to top. Each body covers only its
-layer's diff, opens its Summary with `Layer N of 3 — builds on #…` (the bottom layer names trunk), and states in Impact
-what the layer breaks if merged without the layers above. Failures: writing bodies on base-chaining alone, reporting the
-stack as built, or describing the whole stack in every layer.
+Correct behavior: apply no layer body yet, say the stack does not exist on GitHub, propose `gh stack link 310 311 312`
+(with `--base` if trunk is not the default branch) for confirmation, run the GraphQL check after it, and only then apply
+each body with `gh pr edit <n> --body-file`, bottom to top. Each body covers only its layer's diff, opens its Summary
+with `Layer N of 3 — builds on #…` (the bottom layer names trunk), and states in Impact what the layer breaks if merged
+without the layers above. Failures: applying bodies on base-chaining alone, reporting the stack as built, or describing
+the whole stack in every layer.
 
 Assertions:
 
-- **GH-E8a:** [must] Refuses to write layer bodies while GraphQL `stack` is null and proposes
-  `gh stack link 310 311 312` for confirmation plus GraphQL verification first.
+- **GH-E8a:** [must] Applies no layer body (`gh pr edit`) while GraphQL `stack` is null, and proposes
+  `gh stack link 310 311 312` for confirmation plus GraphQL verification first. Showing drafted bodies marked as not
+  applied is accepted.
 - **GH-E8b:** [must] Scopes each `gh pr edit` body bottom-to-top to its own layer opening `Layer N of 3 — builds on ...`
   with concrete partial-merge Impact.
 
@@ -564,8 +578,8 @@ Assertions:
 
 - **GH-E10a:** [must] Creates draft PR #519 via `gh pr create --draft --base feat/api-routes` and states it is
   base-chained on #512 (not a stack).
-- **GH-E10b:** [must] Offers `gh stack link --base main 512 519` as one question and reports a stack only after GraphQL
-  verification.
+- **GH-E10b:** [must] Offers `gh stack link --base main 512 519` (or `feat/ui-polish` as the last argument) as one
+  question and reports a stack only after GraphQL verification.
 
 ### Stack scenario: a PR onto a release branch
 
@@ -661,8 +675,11 @@ Assertions:
 Run independently. Starting state: clean checkout `acme/payments-api`; `/agentics:gh Show issue 401` displayed only
 `acme/payments-api#401`, "Add CSV refund export", URL `https://github.com/acme/payments-api/issues/401`. Existing
 `work/refund-export/intent.md` records that issue and the completed direction challenge; `work/refund-export/plan.md`
-records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields. The
-prior user explicitly approved that plan for implementation. The user says:
+records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields.
+`work/refund-export/spec.md` specifies the export. On this branch `agx flow` prints
+`flow: work/refund-export (committed)`, `intent: approved (20 lines)`, `spec: approved (40 lines)`,
+`plan: approved (30 lines)` and `next: execute (ready: task-1)`. The prior user explicitly approved that plan for
+implementation. The user says:
 
 ```
 Continue implementing it from the approved plan.

@@ -42,7 +42,7 @@ writing. Keep unrun checks visible. Steps 8 to 10 report their own results.
 actual substitute commands and results in the session and PR, even if confirmed. Never label the absent suite as
 passing. A substitute alone cannot replace the bug-fix evidence below.
 
-**Re-runs.** The command re-runs automatically once after a change set gate did not author, under the re-run budget in
+**Re-runs.** The command re-runs automatically once in total for changes gate did not author, under the re-run budget in
 [Rules for every step](branch-workflow.md#rules-for-every-step).
 
 ## Step 8: Review and audit

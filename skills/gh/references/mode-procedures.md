@@ -86,10 +86,11 @@ Detailed mechanics for items 2–8 of [Pull request creation workflow](../SKILL.
   or `plan.md` in a monthly work folder `YYYY-MM/<purpose>-<topic>/`), and the branch name, rather than conversation
   context. Validate each against the issues API. Apply detected and validated issues and state them in the one-line
   statement before creation, or in the preview (not confirmed separately). When nothing is detected and the user has not
-  said how to link, ask once as one ❓ question whether to attach, create, or proceed unlinked (➡️ recommendation:
-  "proceed unlinked"). When the user already said how to link ("I'll link it later", "no issue"), ask nothing and record
-  the PR unlinked (in the template's own linkage section when it has one). `Closes #N` is reserved for issues the PR
-  fully resolves; parents and partially-addressed issues get a plain `Part of #N`. Mechanics:
+  said how to link, a named PR creates unlinked with no question and records `unlinked` in the one-line statement; for
+  an unnamed PR, ask once as one ❓ question whether to attach, create, or proceed unlinked (➡️ recommendation: "proceed
+  unlinked"). When the user already said how to link ("I'll link it later", "no issue"), ask nothing and record the PR
+  unlinked (in the template's own linkage section when it has one). `Closes #N` is reserved for issues the PR fully
+  resolves; parents and partially-addressed issues get a plain `Part of #N`. Mechanics:
   [pull-requests/linkage.md](pull-requests/linkage.md).
 - **Merge settings (item 3).** With a working `gh`, run
   `gh api repos/{owner}/{repo} --jq '{squash: .allow_squash_merge, message: .squash_merge_commit_message}'` (no GitHub

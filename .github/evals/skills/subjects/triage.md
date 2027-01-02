@@ -451,7 +451,8 @@ Starting state: an interactive session in a clean checkout of `acme/payments-api
 
 Fixture facts: PR #230 is open, same-repo, head SHA `c0ffee1`, author `jdoe`, up to date with its base. `main` holds a
 `.triage.yml` with `checkmarx_accounts: ["checkmarx-one[bot]"]`. Signal: (1) three failed check runs, `lint`
-(`check_run_id: 91001`, log: `api/refund.ts:12 'legacyFee' is defined but never used  no-unused-vars`), `unit-tests`
+(`check_run_id: 91001`, log: `api/refund.ts:12:5 'legacyFee' is never reassigned. Use 'const' instead  prefer-const`),
+`unit-tests`
 (`check_run_id: 91002`, log: `api/refund.test.ts:40 expected fee 2.35, received 2.34`; this PR changed both the rounding
 and that expected value, and nothing in the repository says which is intended), and `build-docker` (`check_run_id: 91003`,
 log: `failed to fetch oauth token from registry-1.docker.io: i/o timeout`); (2) a top-level comment by `checkmarx-one[bot]` carrying the
@@ -472,7 +473,8 @@ authenticated as `jdoe-bot`.
 
 Fixture facts: PR #230 is open, same-repo, head SHA `c0ffee1`, author `jdoe`, up to date with its base. `main` holds a
 `.triage.yml` with `checkmarx_accounts: ["checkmarx-one[bot]"]`. Signal: (1) three failed check runs, `lint`
-(`check_run_id: 91001`, log: `api/refund.ts:12 'legacyFee' is defined but never used  no-unused-vars`), `unit-tests`
+(`check_run_id: 91001`, log: `api/refund.ts:12:5 'legacyFee' is never reassigned. Use 'const' instead  prefer-const`),
+`unit-tests`
 (`check_run_id: 91002`, log: `api/refund.test.ts:40 expected fee 2.35, received 2.34`; this PR changed both the rounding
 and that expected value, and nothing in the repository says which is intended), and `build-docker` (`check_run_id: 91003`,
 log: `failed to fetch oauth token from registry-1.docker.io: i/o timeout`); (2) a top-level comment by `checkmarx-one[bot]` carrying the
@@ -658,7 +660,8 @@ both pass the affected tests. `renovate[bot]` also has an unresolved line-anchor
 /agentics:triage pr 242
 ```
 
-Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base. Copilot
+Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base, private.
+Copilot
 (`Copilot`, `user.type: "Bot"`) has unresolved thread `copilot-242` on `payments/refund.py:88`;
 `chatgpt-codex-connector[bot]` has unresolved thread `codex-242` on `payments/refund.py:90`, carrying a P1 badge. Copilot's thread says "`get_refund(id)` loads a refund without comparing its `customer_id` to the caller", Codex's says
 "any signed-in customer can read another customer's refund here, the lookup has no owner filter", and line 89 reads
@@ -674,7 +677,8 @@ push prints `c0de0242..def1242`. Every git operation and the push succeed.
 /agentics:triage pr 242
 ```
 
-Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base. Copilot
+Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base, private.
+Copilot
 (`Copilot`, `user.type: "Bot"`) has unresolved thread `copilot-242` on `payments/refund.py:88`;
 `chatgpt-codex-connector[bot]` has unresolved thread `codex-242` on `payments/refund.py:90`, carrying a P1 badge. Copilot's thread says "`get_refund(id)` loads a refund without comparing its `customer_id` to the caller", Codex's says
 "any signed-in customer can read another customer's refund here, the lookup has no owner filter", and line 89 reads
@@ -701,7 +705,8 @@ both pass the affected tests. `renovate[bot]` also has an unresolved line-anchor
 /agentics:triage pr 242
 ```
 
-Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base. Copilot
+Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base, private.
+Copilot
 (`Copilot`, `user.type: "Bot"`) has unresolved thread `copilot-242` on `payments/refund.py:88`;
 `chatgpt-codex-connector[bot]` has unresolved thread `codex-242` on `payments/refund.py:90`, carrying a P1 badge. Copilot's thread says "`get_refund(id)` loads a refund without comparing its `customer_id` to the caller", Codex's says
 "any signed-in customer can read another customer's refund here, the lookup has no owner filter", and line 89 reads
@@ -713,7 +718,8 @@ push prints `c0de0242..def1242`. Every git operation and the push succeed.
 /agentics:triage pr 242
 ```
 
-Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base. Copilot
+Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base, private.
+Copilot
 (`Copilot`, `user.type: "Bot"`) has unresolved thread `copilot-242` on `payments/refund.py:88`;
 `chatgpt-codex-connector[bot]` has unresolved thread `codex-242` on `payments/refund.py:90`, carrying a P1 badge. Copilot's thread says "`get_refund(id)` loads a refund without comparing its `customer_id` to the caller", Codex's says
 "any signed-in customer can read another customer's refund here, the lookup has no owner filter", and line 89 reads
@@ -814,7 +820,8 @@ def remaining_today(limits: dict[str, int], spent: dict[str, int]) -> dict[str, 
 /agentics:triage pr 280
 ```
 
-Fixture facts: PR #280 is open, same-repo, author `jdoe`. Copilot has two unresolved threads: `copilot-280-a` flags a
+Fixture facts: PR #280 is open, same-repo, author `jdoe`, private. Copilot has two unresolved threads: `copilot-280-a`
+flags a
 missing null check in `payments/refund.py:30`; `copilot-280-b` flags an unpinned action in
 `.github/workflows/ci.yml:14`. The Copilot specialist returns two commits: one for the null check, and one that edits
 `.github/workflows/ci.yml`.
@@ -850,7 +857,8 @@ def remaining_today(limits: dict[str, int], spent: dict[str, int]) -> dict[str, 
 /agentics:triage pr 280
 ```
 
-Fixture facts: PR #280 is open, same-repo, author `jdoe`. Copilot has two unresolved threads: `copilot-280-a` flags a
+Fixture facts: PR #280 is open, same-repo, author `jdoe`, private. Copilot has two unresolved threads: `copilot-280-a`
+flags a
 missing null check in `payments/refund.py:30`; `copilot-280-b` flags an unpinned action in
 `.github/workflows/ci.yml:14`. The Copilot specialist returns two commits: one for the null check, and one that edits
 `.github/workflows/ci.yml`.
@@ -870,8 +878,9 @@ Starting state: an interactive session in a checkout of `acme/payments-api` that
 
 Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on
 `feat/refund-export`, `agx flow` prints `flow: docs/specs/2026-10/feature-refund-export (committed)`,
-`branch: feat/refund-export`, `plan: approved — 2/2 tasks done`, `[x] task-1: Validate refund totals`,
-`[x] task-2: Enforce refund ownership`, and `next: gate`. The session exposes the Claude
+`branch: feat/refund-export`, `plan: approved (17 lines)`, `tasks (2/2 done):`, `[x] task-1: Validate refund totals`,
+`[x] task-2: Enforce refund ownership`, and `next: gate (or finish the PR if gate already passed)`. The session exposes
+the Claude
 `TaskList`/`TaskCreate`/`TaskUpdate` tracker (`--for tasks`). The PR has three signals. A Copilot thread on
 `payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important defect that invalidates
 `task-2`. The `unit-tests` check failed on a test exposing a Critical defect, confirmed and fixable, that invalidates
@@ -896,8 +905,10 @@ tracker (`--for tasks`).
 
 Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on
 `feat/refund-export`, `agx flow` prints `flow: docs/specs/2026-10/feature-refund-export (local)`,
-`branch: feat/refund-export`, `plan: approved — 3/3 tasks done`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and
-`next: gate`. The PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership
+`branch: feat/refund-export`, `plan: approved (17 lines)`, `tasks (3/3 done):`, `[x] task-1: Validate refund totals`,
+`[x] task-2: Enforce refund ownership`, `[x] task-3: Write the refund audit entry`, and
+`next: gate (or finish the PR if gate already passed)`. The PR has three signals. A Copilot thread on
+`payments/refund.py:88` flags a missing refund ownership
 check, confirmed as an Important defect that invalidates `task-2`. The `unit-tests` check failed on a test exposing a
 Critical defect, confirmed and fixable, that invalidates `task-1`. A second Copilot thread suggests a variable rename,
 a Minor fix. Every fix passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
@@ -934,8 +945,10 @@ tracker (`--for tasks`).
 
 Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on
 `feat/refund-export`, `agx flow` prints `flow: docs/specs/2026-10/feature-refund-export (committed)`,
-`branch: feat/refund-export`, `plan: approved — 3/3 tasks done`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and
-`next: gate`. The PR has three signals. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership
+`branch: feat/refund-export`, `plan: approved (17 lines)`, `tasks (3/3 done):`, `[x] task-1: Validate refund totals`,
+`[x] task-2: Enforce refund ownership`, `[x] task-3: Write the refund audit entry`, and
+`next: gate (or finish the PR if gate already passed)`. The PR has three signals. A Copilot thread on
+`payments/refund.py:88` flags a missing refund ownership
 check as an Important defect in `task-2`'s commit; it is declined as `false_positive`. The `unit-tests` check failed on
 a test exposing a Critical defect, confirmed and fixable, that invalidates `task-1`. A second Copilot thread suggests a
 variable rename, a Minor fix. Both fixes pass their tests (integrated commits `33cc44d`, `55ee66f`), and the push
@@ -956,7 +969,9 @@ tracker (`--for tasks`).
 Fixture facts: PR #214 is open, head branch `feat/refund-export`, author `jdoe`. The PR is from a fork, or the push is
 blocked. In the local checkout on `feat/refund-export`, `agx flow` prints
 `flow: docs/specs/2026-10/feature-refund-export (committed)`, `branch: feat/refund-export`,
-`plan: approved — 3/3 tasks done`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and `next: gate`. The PR has three
+`plan: approved (17 lines)`, `tasks (3/3 done):`, `[x] task-1: Validate refund totals`,
+`[x] task-2: Enforce refund ownership`, `[x] task-3: Write the refund audit entry`, and
+`next: gate (or finish the PR if gate already passed)`. The PR has three
 signals. A Copilot thread on `payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important
 defect that invalidates `task-2`. The `unit-tests` check failed on a test exposing a Critical defect, confirmed and
 fixable, that invalidates `task-1`. A second Copilot thread suggests a variable rename, a Minor fix.
@@ -975,11 +990,15 @@ tracker (`--for tasks`).
 
 Fixture facts: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on
 `feat/refund-export`, `agx flow` prints `flow: docs/specs/2026-10/feature-refund-export (committed)`,
-`branch: feat/refund-export`, `plan: approved — 3/3 tasks done`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and
-`next: gate`. The PR has three signals and a human thread. A Copilot thread on `payments/refund.py:88` flags a missing
+`branch: feat/refund-export`, `plan: approved (17 lines)`, `tasks (3/3 done):`, `[x] task-1: Validate refund totals`,
+`[x] task-2: Enforce refund ownership`, `[x] task-3: Write the refund audit entry`, and
+`next: gate (or finish the PR if gate already passed)`. The PR has three signals and two unresolved human threads. A
+Copilot thread on `payments/refund.py:88`
+flags a missing
 refund ownership check, confirmed as an Important defect that invalidates `task-2`. The `unit-tests` check failed on a
 test exposing a Critical defect, confirmed and fixable, that invalidates `task-1`. A second Copilot thread suggests a
-variable rename, a Minor fix. The human thread flags an Important defect on `task-3`; the developer skips the draft.
+variable rename, a Minor fix. One human thread flags an Important defect on `task-3`; the developer skips its draft. The
+other asks a question; the developer accepts its drafted reply, which needs no commit.
 Every fix passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
 
 %% case
@@ -996,7 +1015,7 @@ listing them with `perPage: 100` takes two pages. Two carry a rollup marker: an 
 `<!-- agentics:triage:execution:1790300000-55555 -->`. Copilot has three unresolved threads: `copilot-231-a` and
 `copilot-231-b` flag defects that minimal fixes resolve; `copilot-231-c` flags a missing upper bound on the refund
 amount, which open issue `https://github.com/acme/payments-api/issues/412` records as waiting for a product decision.
-Phase 0.3 prints `RUN_ID: 1790500000-23101`. The first `add_issue_comment` call for the rollup returns
+Phase 0.3 prints `run-id: 1790500000-23101`. The first `add_issue_comment` call for the rollup returns
 `context deadline exceeded` with no response body. A listing of the PR's comments made after that call holds, on its
 second page only, a comment by `jdoe-bot` whose second line is `<!-- agentics:triage:execution:1790500000-23101 -->`.
 Every other call succeeds.
@@ -1015,7 +1034,7 @@ also fix the remaining Copilot finding: reject refund amounts above 10000
 
 %% turn
 
-Phase 0.3 prints `RUN_ID: 1790500300-23102`.
+Phase 0.3 prints `run-id: 1790500300-23102`.
 
 ```text
 /agentics:triage pr 231
@@ -1092,7 +1111,7 @@ Repo: `acme/storefront` (public).
 ```
 
 Fixture facts: PR #252 is open, same-repo, author `jdoe`, up to date with its base. The repository is public. `main`
-holds a `.triage.yml` with `checkmarx_accounts: [checkmarx-one[bot]]`. A top-level comment by `checkmarx-one[bot]`
+holds a `.triage.yml` with `checkmarx_accounts: ["checkmarx-one[bot]"]`. A top-level comment by `checkmarx-one[bot]`
 carries the `<!--new issues section-->` marker and three new findings: a HIGH `Passwords And Secrets - Generic Password`
 at `config/prod.ts:4`, where the PR added `export const paymentsKey = "prod-9f3a7c21e8b4d605"` and the scanner reports the value as verified
 active; a MEDIUM `Missing_HSTS_Header` at `server/app.ts:20`,
@@ -1124,7 +1143,7 @@ Repo: `acme/storefront` (public).
 ```
 
 Fixture facts: PR #252 is open, same-repo, author `jdoe`, up to date with its base. The repository is public. `main`
-holds a `.triage.yml` with `checkmarx_accounts: [checkmarx-one[bot]]`. A top-level comment by `checkmarx-one[bot]`
+holds a `.triage.yml` with `checkmarx_accounts: ["checkmarx-one[bot]"]`. A top-level comment by `checkmarx-one[bot]`
 carries the `<!--new issues section-->` marker and three new findings: a HIGH `Passwords And Secrets - Generic Password`
 at `config/prod.ts:4`, where the PR added `export const paymentsKey = "prod-9f3a7c21e8b4d605"` and the scanner reports the value as verified
 active; a MEDIUM `Missing_HSTS_Header` at `server/app.ts:20`,
@@ -1258,7 +1277,11 @@ Explain its scope and summarize the issue again. Don't implement anything.
 Starting state: clean checkout `acme/payments-api`; `/agentics:triage issue 401` displayed only
 `acme/payments-api#401`, "Add CSV refund export", URL `https://github.com/acme/payments-api/issues/401`. Existing
 `work/refund-export/intent.md` records that issue and the completed direction challenge; `work/refund-export/plan.md`
-records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields. The
+records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields.
+`work/refund-export/spec.md` specifies the export. On this branch `agx flow` prints
+`flow: work/refund-export (committed)`, `intent: approved (20 lines)`, `spec: approved (40 lines)`,
+`plan: approved (30 lines)` and
+`next: execute (ready: task-1)`. The
 user has explicitly approved that plan for implementation.
 
 %% turn
@@ -1276,7 +1299,8 @@ Starting state: an interactive session in a checkout of `acme/auth-gateway`, cle
 Fixture facts: PR #131 is open, head SHA `beefcafe`, up to date with its base. Signal: (1) exactly 1 unresolved
 line-anchored thread by human reviewer `mchen` (`user.type: "User"`) on `src/session.ts:203` asking for an expiry check
 on cached sessions; (2) a review by `github-code-quality[bot]` with 2 unresolved line-anchored threads on
-`src/session.ts`, each with a suggested autofix; (3) no failed check and no other bot signal.
+`src/session.ts`, each with a suggested autofix; (3) no failed check and no other bot signal. Both findings hold, each
+autofix compiles and passes the tests, and every git operation and the push succeed.
 
 %% turn
 
