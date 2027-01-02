@@ -85,8 +85,9 @@ $START_OID = git rev-parse --verify --end-of-options "${start}^{commit}"
 if ($LASTEXITCODE -eq 0) { "requested: $START_OID" }
 ```
 
-Keep the printed ID. This check fetches nothing, so a remote start such as `origin/main` means the commit that the local
-remote-tracking branch holds. If the command fails, create nothing and report that the start does not exist locally.
+Keep the printed ID. This command itself fetches nothing: a remote start such as `origin/main` means the commit that the
+local remote-tracking branch holds now, and a later fetch can move that branch. If the command fails, create nothing and
+report that the start does not exist locally.
 
 ### Use the native tool
 
@@ -317,16 +318,19 @@ the repository root.
 
 ```bash
 path="$LOCATION/$BRANCH_NAME"
-git worktree add "$path" -b "$BRANCH_NAME" ${START_POINT:+"$START_POINT"}
+git worktree add "$path" -b "$BRANCH_NAME" "$START_OID"
 cd "$path"
 ```
 
 ```powershell
 # PowerShell
 $path = "$LOCATION/$BRANCH_NAME"
-if ($START_POINT) { git worktree add $path -b $BRANCH_NAME $START_POINT } else { git worktree add $path -b $BRANCH_NAME }
+git worktree add $path -b $BRANCH_NAME "$START_OID"
 Set-Location $path
 ```
+
+`$START_OID` is the recorded ID, never the start's name. The new branch tracks no remote branch; say so for a remote
+start.
 
 **Branch already exists:** If `-b` fails with `fatal: a branch named '<name>' already exists`, do not invent a new name
 silently. Check `git worktree list`. If the branch is checked out elsewhere, see Troubleshooting. Otherwise, do these
@@ -567,7 +571,7 @@ Nothing was executed: the start point is fork code (<case>). No install, no buil
 [No explicit placement; scan candidates: .worktrees and .claude/worktrees exist, so use .worktrees]
 [Verify ignored: git check-ignore confirms .worktrees is ignored]
 [Record the intended start: 3c1f9a2]
-[Create worktree: git worktree add .worktrees/auth -b feature/auth]
+[Create worktree: git worktree add .worktrees/auth -b feature/auth 3c1f9a2]
 [Check the starting commit: same]
 [Running it: a new branch from the user's own start point is the user's, so setup and the baseline run]
 [Run project setup command (auto-detected from project files)]

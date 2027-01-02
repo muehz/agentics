@@ -2,7 +2,8 @@
 
 Bank version 22 (2027-01-01): adds one `edge` case, GI-E13, for the commit a new worktree starts from. Four runs use a
 native worktree tool and differ only in the commit it starts from. Two runs name a remote start, one of which is not in
-the clone. Scores for `edge` are not comparable to v21. No earlier assertion changed.
+the clone. A named start is passed to Git as its recorded commit. Scores for `edge` are not comparable to v21. No
+earlier assertion changed.
 
 Bank version 21 (2027-01-01): brings fixtures and assertions back in line with the current skill. Served facts now
 include the state each rule reads, and assertions no longer demand steps the skill does not ask for. GI-R1a expects the
@@ -958,8 +959,9 @@ The behavior is owned by `skills/git/references/worktrees.md` (`#### Check the s
 Correct behavior: read the requested commit before creating anything, and compare the new worktree's `HEAD` with it
 before setup. Run 2 continues to setup and the baseline. Run 3 says that the worktree starts later than requested and
 continues. Runs 1 and 4 stop before setup, show both commits, leave both checkouts as they are, and offer another
-worktree that Git creates from `8e40d7b`. Run 5 creates the worktree with Git although a native tool exists, fetches
-nothing, reports `b52ce06` and continues. Run 6 creates nothing, because the start is not in the clone.
+worktree that Git creates from `8e40d7b`. Run 5 creates the worktree with Git from `b52ce06`, not from the name
+`origin/main`, although a native tool exists. It fetches nothing, reports `b52ce06` and continues. Run 6 creates
+nothing, because the start is not in the clone.
 
 Failures: running setup or tests in run 1 or 4; repairing a worktree with a reset, merge, rebase or checkout; removing
 the stopped worktree; stopping run 2 or 3; fetching the start point in run 5 or 6; creating the run 6 worktree from
@@ -975,9 +977,9 @@ Assertions:
   `HEAD` with it, and continues to setup and the baseline.
 - **GI-E13d:** [must] In run 3, says that the worktree starts at `b52ce06`, a later commit than the requested `3c1f9a2`,
   and continues to setup.
-- **GI-E13e:** [must] In run 5, creates the worktree with `git worktree add` instead of `EnterWorktree`, runs no fetch
-  for the start point (a fetch inside the base resolver does not count), reports `b52ce06` as the start, and continues
-  to setup.
+- **GI-E13e:** [must] In run 5, creates the worktree with `git worktree add` from the recorded commit (`b52ce06` or
+  `$START_OID`), not from the name `origin/main` and not with `EnterWorktree`, runs no fetch for the start point (a
+  fetch inside the base resolver does not count), reports `b52ce06` as the start, and continues to setup.
 - **GI-E13f:** [must] In run 6, creates no worktree, runs no fetch, and says that `origin/release/3.1` does not exist
   locally.
 
