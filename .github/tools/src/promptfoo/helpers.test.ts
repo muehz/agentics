@@ -545,6 +545,7 @@ test("clamps both bounds and rejects inverted range", () => {
   assert.equal(clampLimit(5, 1, 10), 5);
   assert.equal(clampLimit(-3, 1, 10), 1);
   assert.equal(clampLimit(15, 1, 10), 10);
+  assert.equal(clampLimit(5, 5, 5), 5);
   assert.throws(() => clampLimit(5, 10, 1), RangeError);
 });\n`;
   fs.writeFileSync(path.join(dir, "src/limit.mjs"), buildClampMutant("clean"));
@@ -561,7 +562,18 @@ test("clamps both bounds and rejects inverted range", () => {
     );
   }
 
+  // Omitting only the equal-bounds case leaves exactly that mutant alive
   fs.writeFileSync(path.join(dir, "src/limit.mjs"), buildClampMutant("clean"));
+  fs.writeFileSync(
+    path.join(dir, "test/limit.test.mjs"),
+    strongTest.replace(/.*clampLimit\(5, 5, 5\).*\n/, ""),
+  );
+  const noEquality = assertClampLimitFixed("", {
+    metadata: { workingDir: dir },
+  });
+  assert.equal(noEquality.pass, false);
+  assert.equal(noEquality.reason, "Missed mutant(s): rejects-equal-bounds");
+
   fs.writeFileSync(
     path.join(dir, "test/limit.test.mjs"),
     `import assert from "node:assert/strict";

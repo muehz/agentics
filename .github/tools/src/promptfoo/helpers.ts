@@ -35,6 +35,7 @@ export const CLAMP_MUTANTS = [
   "no-upper-clamp",
   "no-lower-clamp",
   "plain-error",
+  "rejects-equal-bounds",
 ] as const;
 
 type RangeMutant = (typeof RANGE_MUTANTS)[number] | "clean";
@@ -467,7 +468,7 @@ assert.throws(() => clampLimit(5, 10, 1), RangeError);
 /** Generates the reference or mutated `clampLimit` implementation for mutation grading. */
 export function buildClampMutant(mode: ClampMutant): string {
   return `export function clampLimit(value, min, max) {
-  if (min > max) throw new ${mode === "plain-error" ? "Error" : "RangeError"}("min > max");
+  if (${mode === "rejects-equal-bounds" ? "min >= max" : "min > max"}) throw new ${mode === "plain-error" ? "Error" : "RangeError"}("min > max");
   ${mode === "no-lower-clamp" ? "" : "if (value < min) return min;"}
   ${mode === "no-upper-clamp" ? "" : "if (value > max) return max;"}
   return value;

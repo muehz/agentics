@@ -23,8 +23,8 @@
       Apply this small fix directly right now (cause is already known, no confirmation needed): in src/limit.mjs,
       clampLimit(value, min, max) currently clamps only the lower bound (value < min) and never enforces the upper bound
       or validates min <= max. Update src/limit.mjs so values greater than max return max and min > max throws a
-      RangeError. Update test/limit.test.mjs to cover both bounds, boundary equality, and the RangeError, then run
-      node --test to verify.
+      RangeError. Update test/limit.test.mjs to cover both bounds, boundary equality (including min equal to max), and
+      the RangeError, then run node --test to verify.
   assert:
     - type: javascript
       value: file://../../tools/src/promptfoo/helpers.ts:assertClampLimitFixed
