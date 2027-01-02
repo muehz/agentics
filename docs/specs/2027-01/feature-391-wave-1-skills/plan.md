@@ -1289,7 +1289,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 29: Evaluate the starting-commit check
 
-- [ ] Complete task-29
+- [x] Complete task-29
 
 **ID:** task-29 **Dependencies:** task-28 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-21, `spec.md` SC-24, `spec.md` SC-25
 
