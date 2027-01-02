@@ -439,9 +439,8 @@ printf '%s\n' "worktree: $(git rev-parse --show-toplevel)" "requested: $START_OI
 $observed = git rev-parse --verify --end-of-options 'HEAD^{commit}'
 git merge-base --is-ancestor "$START_OID" "$observed"; $newer = $LASTEXITCODE
 git merge-base --is-ancestor "$observed" "$START_OID"; $older = $LASTEXITCODE
-$result = switch ("${newer}:$older") {
-    '0:0' { 'same' } '0:1' { 'descendant' } '1:0' { 'behind' } '1:1' { 'diverged' } default { 'unreadable' }
-}
+$result = @{ '0:0' = 'same'; '0:1' = 'descendant'; '1:0' = 'behind'; '1:1' = 'diverged' }["${newer}:$older"]
+if (-not $result) { $result = 'unreadable' }
 "worktree: $(git rev-parse --show-toplevel)", "requested: $START_OID", "observed: $observed", "start: $result"
 ```
 
@@ -459,8 +458,8 @@ To stop, do these steps:
 2. Report the requested and observed commits, the result and the new worktree's path.
 3. Offer, as a ❓ question, to create another worktree with Git from the recorded commit. On a yes, go back to the
    checkout the request came from and start at [Directory Selection Process](#directory-selection-process), with
-   `START_POINT` set to the recorded ID and a new branch name, such as `<branch>-2`. Keep the first fork-code decision
-   and any `pr <number>`.
+   `START_POINT` set to the recorded ID and a new branch name, such as `<branch>-2`. Keep the first fork-code and
+   branch-owner decisions and any `pr <number>`.
 
 ### 3. Run Project Setup
 
