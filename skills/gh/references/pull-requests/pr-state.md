@@ -336,7 +336,7 @@ Then read every output file to its end.
   changes again, stop: the read is incomplete.
 - **Any other `INCOMPLETE` line.** Run the block once more, because the failure can be temporary. If a line remains, the
   whole read is incomplete. Do not run it again after a rate limit, or when the only lines are about a thread with more
-  than 100 comments or the 50-run cap on workflow-job reads.
+  than 100 comments or the 50-request job-lookup budget (Step 1's 50-run cap or Step 2's fallback lookup cap).
 
 Never run the block more than twice.
 
@@ -361,12 +361,19 @@ Decide which entries are the same check before you look at any result.
        (`run_attempt > 1`), a job of a run missing from `runs`, or a check run created by a workflow step. Verify job
        membership against GitHub's Actions jobs API
        (`gh api --hostname "$forge_host" "repos/$repo/actions/jobs/<check ID>" --jq '{id, run_id, run_attempt}'`, or
-       earlier attempts via `repos/$repo/actions/runs/<run ID>/attempts/<attempt>/jobs`) and join it only to the
-       `run_id` confirmed for that `id`.
-    3. When job membership is not established (for example, `app` is not `github-actions`, or the Actions jobs API
-       returns 404 because a workflow step created the check run), retain its `app` and `name` identity ("Other check
-       run"). Its `suite` can belong to an unrelated workflow. If the job lookup fails for another reason (such as a
-       transient or rate-limit error), mark the read incomplete instead of joining or dropping the check.
+       earlier attempts via `repos/$repo/actions/runs/<run ID>/attempts/<attempt>/jobs?per_page=100&page=<n>`, fetched
+       one page at a time without `--paginate`) and join it only to the `run_id` confirmed for that `id`.
+    3. **Cap fallback lookups under a shared 50-request budget.** Count every workflow-job request from Step 1 (each
+       fetched page across all `jobs-` files, at least one per `jobs-` file) plus every Step 2 fallback request (each
+       `actions/jobs/<check ID>` call and each `attempts/<attempt>/jobs` page, including 404s and failed calls). Stop
+       before sending any request that would exceed 50 total requests. If unmatched `github-actions` check runs remain
+       when the budget is exhausted (or already spent in Step 1), mark the read `incomplete` without automatic retry and
+       do not re-run Step 1.
+    4. When job membership is not established because `app` is not `github-actions` or the Actions jobs API returns 404
+       (a workflow step created the check run), retain its `app` and `name` identity ("Other check run"). Its `suite`
+       can belong to an unrelated workflow. When a lookup is skipped due to the 50-request budget or fails for any other
+       reason (such as a transient or rate-limit error), mark the read `incomplete` instead of joining, dropping, or
+       reclassifying the check as "Other check run", and report the unverified count in Step 4.
 - Take the workflow and the event from the run. Two workflows can share a name, so compare `workflow_id`.
 - Use `check-runs` (after validating job membership) to find jobs that only older runs or attempts contain. Use the
   `jobs-` files for current results.
@@ -387,11 +394,11 @@ Never merge two entries from the same attempt, even when their names match.
 First compare each job's `run_attempt` with its run's `run_attempt`. If they differ, a rerun started during the read,
 and the job is `uncertain`. For every other check, the first matching row decides:
 
-| Condition                                                                                                                                                                                                                                       | State       |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| The newest entry has not completed, or the newest run is unfinished and does not list the job yet                                                                                                                                               | `pending`   |
-| The newest entry cannot be determined (its run is not in `runs`, or entries of the same `app` and `name` tie on the latest `started_at` without provider identity establishing independence), or a finished newest run does not contain the job | `uncertain` |
-| The newest entry has completed                                                                                                                                                                                                                  | `completed` |
+| Condition                                                                                                                                                                                                                                                                                 | State       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| The newest entry has not completed, or the newest run is unfinished and does not list the job yet                                                                                                                                                                                         | `pending`   |
+| The newest entry cannot be determined (its run is not in `runs`, its job membership could not be verified, or entries of the same `app` and `name` tie on the latest `started_at` without provider identity establishing independence), or a finished newest run does not contain the job | `uncertain` |
+| The newest entry has completed                                                                                                                                                                                                                                                            | `completed` |
 
 - A check run, job or run has completed only when its `status` is `completed`. A commit status has completed when its
   `state` is not `pending`.
@@ -422,7 +429,9 @@ as `stale`, with its raw value. When the PR has no checks, runs or statuses, say
 **Incomplete.** Never report an incomplete read as clean, green, passed or settled. Say all of this:
 
 1. The read is incomplete.
-2. Which read failed, that workflow runs changed during the read, or that the head changed, with both commits.
-3. How many entries are missing, when a total is known. Their results are unknown.
+2. Why it is incomplete: which read failed, which cap or request budget was hit, that workflow runs changed during the
+   read, or that the head changed, with both commits.
+3. How many entries are missing or unverified, when a count is known. Their results are unknown.
 
-Results from the pages that did arrive may follow, marked as partial. A missing page can hold a newer entry.
+Results from the pages that did arrive may follow, marked as partial. A missing page or unverified check can hold a
+newer entry.
