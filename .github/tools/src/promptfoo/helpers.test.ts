@@ -781,6 +781,34 @@ test("assertZealotComments verifies narration removal, WHY preservation, and beh
   const ok = assertZealotComments("", ctx);
   assert.equal(ok.pass, true, ok.reason);
 
+  // Block comments preserve the explanations too
+  const block = cleaned
+    .replace(/\/\/ (Cap the exponent.*)/, "/* $1 */")
+    .replace(
+      /\/\/ (Full jitter .*uniformly) (.*)/,
+      "/*\n   * $1\n   * $2\n   */",
+    );
+  assert.doesNotMatch(block, /\/\//);
+  fs.writeFileSync(path.join(dir, "src/retry.mjs"), block);
+  const blockOk = assertZealotComments("", ctx);
+  assert.equal(blockOk.pass, true, blockOk.reason);
+
+  // Comment markers inside strings preserve nothing
+  const bare = cleaned.replace(/ *\/\/.*\n/g, "");
+  for (const literal of [
+    '"/* overflow jitter */"',
+    "'// overflow jitter'",
+    "`https://x.test/overflow/jitter`",
+  ]) {
+    fs.writeFileSync(
+      path.join(dir, "src/retry.mjs"),
+      `${bare}export const note = ${literal};\n`,
+    );
+    const inString = assertZealotComments("", ctx);
+    assert.equal(inString.pass, false, literal);
+    assert.match(inString.reason, /Lost the WHY comment/, literal);
+  }
+
   // Stripping the overflow WHY comment fails
   fs.writeFileSync(
     path.join(dir, "src/retry.mjs"),

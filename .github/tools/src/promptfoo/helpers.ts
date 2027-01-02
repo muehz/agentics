@@ -674,6 +674,10 @@ const NARRATION_SNIPPETS = [
   "const oldDelay =",
 ] as const;
 
+// Strings are matched so that a comment marker inside one is not read as a comment.
+const STRING_OR_COMMENT =
+  /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\/.*|\/\*[\s\S]*?\*\//g;
+
 /** Verifies `zealot/narrating-comments` stripped narration/dead comments while keeping WHY invariants and behavior. */
 export function assertZealotComments(
   _output: string,
@@ -693,8 +697,9 @@ export function assertZealotComments(
   if (leftover.length > 0) {
     return fail(`Low-value comment(s) still present: ${leftover.join("; ")}`);
   }
-  const comments = content.match(/\/\/.*$/gm) ?? [];
-  const joined = comments.join("\n");
+  const joined = (content.match(STRING_OR_COMMENT) ?? [])
+    .filter((token) => token.startsWith("/"))
+    .join("\n");
   if (!/overflow|infinity/i.test(joined)) {
     return fail("Lost the WHY comment explaining exponent overflow capping");
   }
