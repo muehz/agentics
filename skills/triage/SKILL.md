@@ -154,7 +154,7 @@ In `/agentics:triage pr` mode only, when an authorized PR fix invalidates a prev
 
 - Check binding from a local checkout on `{PR_BRANCH}` via `agx flow` ([flow.md](../execute/references/flow.md), with launcher fallback) — never treat the unbound `{MERGE_WT}` (`triage/pr-...`) worktree as a flow, and never bind a branch from triage.
 - For each invalidated completed task, run `agx flow done <task-id> --undo --for <tool>` using the runtime-detected tracker ([native-plan-tracking.md](../routing/references/native-plan-tracking.md)) and immediately apply the printed native tracker update to reopen `<task-id>` to `pending` (inspect any warned dependents and reopen only those also invalidated).
-- Under `committed` storage, carry the updated `plan.md`/`brief.md` checkbox into `{MERGE_WT}` and commit it there before Phase 5.5 so it travels with the push (or note the separate local update on `{PR_BRANCH}` if no push happens); under `local` storage, never stage or commit the work folder. Unbound `{PR_BRANCH}`, no `{PR_BRANCH}` checkout, local-only runs, and blocked pushes make no flow change.
+- Under `committed` storage, carry the updated `plan.md`/`brief.md` checkbox into `{MERGE_WT}` and commit it there before Phase 5.5 so it travels with the push (or note the separate local update on `{PR_BRANCH}` if no push happens); under `local` storage, never stage or commit the work folder. Unbound `{PR_BRANCH}`, no `{PR_BRANCH}` checkout, local-only runs, and pushes already blocked before invalidation make no flow change. When a push is blocked after a task was reopened, keep the local reopening and report it.
 
 ## Related Skills
 

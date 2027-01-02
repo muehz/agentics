@@ -43,10 +43,10 @@ render the checklist once, as the go or no-go summary below, and take one confir
 
 The run stops in the middle of the pass only for these two:
 
-| Stop                                               | What happens                                                                                    |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| The user does not confirm the artifact (Section 1) | Stop and report `cancelled`.                                                                    |
-| An irreversible migration (Section 2)              | One confirmation at that point, by a reply that names the migration or the irreversible action. |
+| Stop                                            | What happens                                                                                    |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The user says the artifact is wrong (Section 1) | Stop and report `cancelled`.                                                                    |
+| An irreversible migration (Section 2)           | One confirmation at that point, by a reply that names the migration or the irreversible action. |
 
 A failed item does not stop the pass. The remaining sections still run, so the summary shows everything that needs
 fixing at once.
