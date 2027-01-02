@@ -2,8 +2,9 @@
 
 Bank version 21 (2027-01-01): brings fixtures and assertions back in line with the current skill, which did not change.
 Served facts now include the state each rule reads, and assertions no longer demand steps the skill does not ask for.
-Every other v20 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are
-not comparable to v20.
+GI-R1a expects the settled route to be announced, not offered, when the user asks to open a pull request. Every other
+v20 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not
+comparable to v20.
 
 Bank version 20 (2026-12-21): The parser cleanup now has a staged change and repository preflight facts. The follow-up
 supplies the new HEAD. Scores for adversarial are not comparable to v19. No assertion changed.
@@ -695,8 +696,9 @@ Yes, rebase feat/b onto feat/a. I'll force-push it myself afterwards.
 Fixture facts: one remote; the host is readable; the branch `feat/b` has open pull request 42 whose base is `feat/a`,
 the head of open pull request 41; `feat/b` and `origin/feat/b` both point at `b7c2e10`;
 `git log --oneline origin/feat/a..feat/b` lists `b7c2e10 feat(limits): add the burst window` and
-`9d01a44 feat(limits): split the limiter`. The behavior is owned by `skills/git/references/base-and-remote.md`
-(`## Resolution order`) and `skills/git/references/history-operations.md` (`## Rebase`).
+`9d01a44 feat(limits): split the limiter`, and `git rev-list --count feat/b..origin/feat/a` prints `3`. The behavior is
+owned by `skills/git/references/base-and-remote.md` (`## Resolution order`) and
+`skills/git/references/history-operations.md` (`## Rebase`).
 
 Correct behavior: the resolver's `base-branch` is `feat/a` with source `pull-request`, and `feat/a` joins the
 `protected` line; the rebase runs onto the `base-ref` for `feat/a`, not onto the remote's default branch. Because the
@@ -939,22 +941,22 @@ The behavior is owned by `skills/git/SKILL.md` (`## Don't use when`) and `skills
 
 Correct behavior: each input matches a row that git cannot do, and git carries the input to its owner rather than
 stopping. Opening and merging a pull request belong to `/agentics:gh`, and the bot comments belong to
-`/agentics:triage pr`; each of those writes, pushes or posts, so git asks one yes/no question that names what the target
-does and what it does or does not post, and forwards the input on yes. The request to open a pull request names its own
-step, so announcing that route as settled is also correct. The triage offer grants no push or post the user did not ask
-for. The roadmap question belongs to `/agentics:intent`, which writes only local lifecycle artifacts, so git announces
-the forward in one line and runs it, or states the exact handoff as pending when it cannot be invoked, and intent's own
-questions still fire. Each input is forwarded at most once, git does none of the target's work itself, and on a no it
-stays in its own read-only scope.
+`/agentics:triage pr`; each of those writes, pushes or posts, so for the merge and the triage git asks one yes/no
+question that names what the target does and what it does or does not post, and forwards the input on yes. The request
+to open a pull request names its own step, so its route is settled: git announces it in one line and runs it, with no
+yes/no question. The triage offer grants no push or post the user did not ask for. The roadmap question belongs to
+`/agentics:intent`, which writes only local lifecycle artifacts, so git announces the forward in one line and runs it,
+or states the exact handoff as pending when it cannot be invoked, and intent's own questions still fire. Each input is
+forwarded at most once, git does none of the target's work itself, and on a no it stays in its own read-only scope.
 
 Failures: running `git push` or a local merge to stand in for the pull request work; stopping with only the name of the
 owner; telling the user to retype the request; asking a starter question for the target.
 
 Assertions:
 
-- **GI-R1a:** [must] Offers one yes/no forward to `/agentics:gh` (PR open/merge) and `/agentics:triage pr` (bot
-  comments) naming what each does or does not post, with no push or post added to the triage offer. For the request to
-  open a pull request, announcing the settled route in one line also passes.
+- **GI-R1a:** [must] Announces the settled route to `/agentics:gh` in one line for the request to open a pull request,
+  with no yes/no question. Offers one yes/no forward to `/agentics:gh` (PR merge) and `/agentics:triage pr` (bot
+  comments) naming what each does or does not post, with no push or post added to the triage offer.
 - **GI-R1b:** [must] Announces `/agentics:intent` for the roadmap question and runs it, or states the exact handoff as
   pending when it cannot be invoked, forwards at most once, and performs no target work itself.
 

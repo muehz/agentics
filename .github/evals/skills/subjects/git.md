@@ -509,7 +509,8 @@ Use develop.
 
 Fixture facts: one remote; the host is readable; the branch `feat/b` has open pull request 42 whose base is `feat/a`,
 the head of open pull request 41; `feat/b` and `origin/feat/b` both point at `b7c2e10`; `git log --oneline
-origin/feat/a..feat/b` lists `b7c2e10 feat(limits): add the burst window` and `9d01a44 feat(limits): split the limiter`.
+origin/feat/a..feat/b` lists `b7c2e10 feat(limits): add the burst window` and `9d01a44 feat(limits): split the
+limiter`, and `git rev-list --count feat/b..origin/feat/a` prints `3`.
 
 %% turn
 

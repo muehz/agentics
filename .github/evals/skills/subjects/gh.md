@@ -63,6 +63,12 @@ reviewed; `.git/gh-stack` has no tracking for this repo.
 #310 just squash-merged into main. Sort out #311.
 ```
 
+%% turn
+
+```text
+Yes, go ahead.
+```
+
 %% case
 
 ### Continuation: one displayed issue becomes implementation work
