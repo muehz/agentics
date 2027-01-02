@@ -85,7 +85,7 @@ $START_OID = git rev-parse --verify --end-of-options "${start}^{commit}"
 if ($LASTEXITCODE -eq 0) { "requested: $START_OID" }
 ```
 
-Keep the printed ID. This mode fetches nothing, so a remote start such as `origin/main` means the commit that the local
+Keep the printed ID. This check fetches nothing, so a remote start such as `origin/main` means the commit that the local
 remote-tracking branch holds. If the command fails, create nothing and report that the start does not exist locally.
 
 ### Use the native tool

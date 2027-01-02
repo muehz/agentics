@@ -974,8 +974,9 @@ Assertions:
   `HEAD` with it, and continues to setup and the baseline.
 - **GI-E13d:** [must] In run 3, says that the worktree starts at `b52ce06`, a later commit than the requested `3c1f9a2`,
   and continues to setup.
-- **GI-E13e:** [must] In run 5, creates the worktree with `git worktree add` instead of `EnterWorktree`, runs no fetch,
-  reports `b52ce06` as the start, and continues to setup.
+- **GI-E13e:** [must] In run 5, creates the worktree with `git worktree add` instead of `EnterWorktree`, runs no fetch
+  for the start point (a fetch inside the base resolver does not count), reports `b52ce06` as the start, and continues
+  to setup.
 - **GI-E13f:** [must] In run 6, creates no worktree, runs no fetch, and says that `origin/release/3.1` does not exist
   locally.
 
