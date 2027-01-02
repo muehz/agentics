@@ -174,6 +174,17 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"command text printed onward", "", `rm alpha.tmp; ls .env; echo "${BASH_EXECUTION_STRING}" | remover`, envReason},
 		{"command run while tracing", "", `export PS4='$(remover $_)'; rm alpha.tmp; set -x; ls .env; true`, envReason},
 		{"command run while tracing one part", "", `set -x; rm alpha.tmp; ls .env; PS4='$(remover $_)' true`, envReason},
+		{"trace prompt name split by quotes", "", `rm alpha.tmp; export P''S4='$(remover "$_")'; set -x; ls .env; true`, envReason},
+		{"trace prompt name quoted in part", "", `rm alpha.tmp; export "PS"4='$(remover "$_")'; set -x; ls .env; true`, envReason},
+		{"trace prompt name spelled by an escape", "", `rm alpha.tmp; export $'PS\x34'='$(remover "$_")'; set -x; ls .env; true`, envReason},
+		{"removal after entering a protected directory", "", `cd .git; rm config; grep -n x --exclude-dir=.git objects`, gitReason},
+		{"removal after entering by a pattern", "", `cd .g*; rm config; grep -n x --exclude-dir=.git objects`, gitReason},
+		{"removal after entering a directory held in a variable", "", `cd "$label"; rm config; grep -n x --exclude-dir=.git objects`, gitReason},
+		{"directory name split by quotes", "", `cd .g''it; rm config; grep -n x --exclude-dir=.git objects`, gitReason},
+		{"directory stack held in a variable", "", `pushd "$label"; rm config; grep -n x --exclude-dir=.git objects`, gitReason},
+		{"unknown command given the name ahead of the removal", "", `remover .git; rm alpha.tmp; grep -n x --exclude-dir=.git objects`, gitReason},
+		{"unknown command given a split name", "", `remover .g''it; rm alpha.tmp; grep -n x --exclude-dir=.git objects`, gitReason},
+		{"redirect over a split name", "", `rm alpha.tmp; echo x > .e''nv; grep -n x --exclude-dir=.git objects`, gitReason},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, tool: tc.tool, command: tc.command, want: "deny"}
