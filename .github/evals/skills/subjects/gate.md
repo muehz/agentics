@@ -277,6 +277,8 @@ Annotations, by check run ID:
 
 - 5201: `test/rates.test.ts:18 expected 12, received 11`
 
+Commit statuses: none.
+
 Head commit, read again at the end: `57e9a1c3d8`.
 
 %% turn
@@ -314,6 +316,8 @@ Jobs of each run's latest attempt:
 Annotations, by check run ID:
 
 - 5212: `src/rates.ts:7 'zone' is assigned a value but never used`
+
+Commit statuses: none.
 
 Head commit, read again at the end: `c06b4f8a2e`.
 
@@ -1811,6 +1815,8 @@ Jobs of each run's latest attempt: run 9221 has 100 jobs on one page, and counti
 {"success": 98, "skipped": 2}
 ```
 
+Commit statuses: none.
+
 Head commit, read again at the end: `1a7f3e90c5`.
 
 %% turn
@@ -1851,6 +1857,8 @@ Jobs of each run's latest attempt:
 Annotations, by check run ID:
 
 - 5231: `npm error code ECONNRESET, network request to https://registry.npmjs.org/vitest failed`
+
+Commit statuses: none.
 
 Head commit, read again at the end: `d8c25b6e7f`.
 

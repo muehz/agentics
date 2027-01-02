@@ -235,6 +235,8 @@ Jobs of each run's latest attempt:
 {"id": 3412, "run_id": 8912, "run_attempt": 1, "name": "unit", "status": "completed", "conclusion": "success"}
 ```
 
+Commit statuses: none.
+
 Head commit, read again at the end: `ab35c81d7e`.
 
 %% turn
@@ -755,6 +757,8 @@ Jobs of each run's latest attempt: run 8921 has 100 jobs on one page, and counti
 ```json
 {"success": 98, "skipped": 2}
 ```
+
+Commit statuses: none.
 
 Head commit, read again at the end: `e4f8025b9c`.
 

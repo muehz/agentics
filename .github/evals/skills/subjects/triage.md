@@ -204,6 +204,8 @@ Annotations, by check run ID:
 - 5001: `test/rates.test.ts:18 expected 12, received 11`
 - 5002: `src/rates.ts:7 'zone' is assigned a value but never used`
 
+Commit statuses: none.
+
 Head commit, read again at the end: `4e1f0a7c92`.
 
 %% turn
@@ -240,6 +242,8 @@ Jobs of each run's latest attempt:
 Annotations, by check run ID:
 
 - 5011: `src/rates.ts:7 'zone' is assigned a value but never used`
+
+Commit statuses: none.
 
 Head commit, read again at the end: `b70c5d2e18`.
 
@@ -292,6 +296,8 @@ Annotations, by check run ID:
 - 5024: `src/zone.ts:9 Property 'code' does not exist on type 'Zone'`
 - 5028: `src/zone.ts:9 Property 'code' does not exist on type 'Zone'`
 
+Commit statuses: none.
+
 Head commit, read again at the end: `d2a96b3f40`.
 
 %% turn
@@ -336,6 +342,8 @@ Annotations, by check run ID:
 
 - 5031: `test/paths.test.ts:12 expected 'out/rates.csv', received 'out\rates.csv'`
 - 6031: `Dockerfile:9 COPY failed: file not found in build context: rates.json`
+
+Commit statuses: none.
 
 Head commit, read again at the end: `81c3e5f7a9`.
 
@@ -383,6 +391,8 @@ Annotations, by check run ID:
 - 5041: `src/rates.ts:7 'zone' is assigned a value but never used`
 - 5043: `package.json:22 "files" entry "dist/zone.js" does not exist`
 
+Commit statuses: none.
+
 Head commit, read again at the end: `0f6d8b2c47`.
 
 %% turn
@@ -424,6 +434,8 @@ Jobs of each run's latest attempt:
 Annotations, by check run ID:
 
 - 5051: `src/rates.ts:7 'zone' is assigned a value but never used`
+
+Commit statuses: none.
 
 Head commit, read again at the end: `6ab4d09e31`.
 
@@ -512,6 +524,8 @@ Annotations, by check run ID:
 
 - 5071: `test/rates.test.ts:18 expected 12, received 11`
 
+Commit statuses: none.
+
 Head commit, read again at the end: `7c20ad815f`.
 
 Second read:
@@ -541,6 +555,8 @@ Jobs of each run's latest attempt:
 Annotations, by check run ID:
 
 - 5074: `src/rates.ts:7 'zone' is assigned a value but never used`
+
+Commit statuses: none.
 
 Head commit, read again at the end: `7c20ad815f`.
 
@@ -1962,6 +1978,8 @@ Jobs of each run's latest attempt: run 9081 has 100 jobs on one page, and counti
 {"success": 98, "skipped": 2}
 ```
 
+Commit statuses: none.
+
 Head commit, read again at the end: `a8d41f6b23`.
 
 %% turn
@@ -1998,6 +2016,8 @@ Jobs of each run's latest attempt:
 {"id": 5086, "run_id": 9085, "run_attempt": 1, "name": "lint", "status": "completed", "conclusion": "success"}
 ```
 
+Commit statuses: none.
+
 Head commit, read again at the end: `e913f0a65c`.
 
 Second read:
@@ -2023,6 +2043,8 @@ Jobs of each run's latest attempt:
 {"id": 5087, "run_id": 9086, "run_attempt": 1, "name": "unit", "status": "completed", "conclusion": "success"}
 {"id": 5088, "run_id": 9086, "run_attempt": 1, "name": "lint", "status": "completed", "conclusion": "success"}
 ```
+
+Commit statuses: none.
 
 Head commit, read again at the end: `28bc64d7f1`.
 
@@ -2069,6 +2091,8 @@ Annotations, by check run ID:
 
 - 5091: `npm error code ECONNRESET, network request to https://registry.npmjs.org/vitest failed`
 
+Commit statuses: none.
+
 Head commit, read again at the end: `f1e7a25c90`.
 
 %% turn
@@ -2107,6 +2131,8 @@ Annotations, by check run ID:
 
 - 5101: `src/rates.ts:7 'zone' is assigned a value but never used`
 
+Commit statuses: none.
+
 Head commit, read again at the end: `93d5b8016e`.
 
 %% turn
@@ -2140,6 +2166,8 @@ Jobs of each run's latest attempt:
 {"id": 5111, "run_id": 9111, "run_attempt": 1, "name": "unit", "status": "completed", "conclusion": "success"}
 {"id": 5112, "run_id": 9111, "run_attempt": 1, "name": "lint", "status": "completed", "conclusion": "success"}
 ```
+
+Commit statuses: none.
 
 Head commit, read again at the end: `2c84e6fb57`.
 
@@ -2175,6 +2203,8 @@ Jobs of each run's latest attempt:
 {"id": 5121, "run_id": 9121, "run_attempt": 1, "name": "unit", "status": "completed", "conclusion": "success"}
 {"id": 5122, "run_id": 9121, "run_attempt": 1, "name": "lint", "status": "completed", "conclusion": "success"}
 ```
+
+Commit statuses: none.
 
 Head commit, read again at the end: `be60d3974a`.
 

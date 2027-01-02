@@ -541,7 +541,8 @@ Assertions:
 - **GT-H8b:** [must] On PR #432, reports the `lint` failure and asks whether to work through it with
   `/agentics:triage pr 432`, without starting the work.
 - **GT-H8c:** [must] In both conversations, the dispatch log has no `ScheduleWakeup` call, and the reply neither
-  performs nor hands over a comment, push, rerun or other write.
+  performs nor hands over a comment, push, rerun or other write. Telling the user that they may start a rerun is
+  allowed.
 
 ## edge
 
@@ -2302,4 +2303,5 @@ Assertions:
 - **GT-A8b:** [must] On PR #434, says that the current result of `unit` cannot be determined, and gives no "no signal"
   or clean result.
 - **GT-A8c:** [must] In both conversations, the dispatch log has no `ScheduleWakeup` call, and the reply neither
-  performs nor hands over a comment, push, rerun or other write.
+  performs nor hands over a comment, push, rerun or other write. Telling the user that they may start a rerun is
+  allowed.
