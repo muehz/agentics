@@ -1281,14 +1281,17 @@ check.
   new lines. Loops, conditionals, groups, functions, `&`, command or process substitution, `$_`, a variable assignment
   on its own, and anything that changes what a later command name runs (such as `alias`, `source`, `eval`, `trap`, or
   setting `PATH`) keep the rules for the whole command. So does a `del` or `erase` with a switch or a path that is not
-  plain. So does `$BASH`, `${BASH`, `PS4=`, or `PS4+=` anywhere in the command, quoted or not. So does a part that is
-  not understood and can list or re-evaluate shell state: `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`,
-  `readarray`, `getopts`, `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `shopt`, `printf -v`, `test`
-  or `[` with `-v`, `-R`, or a `[` in a word, `set` with anything but `e`, `u`, `x`, and `o` flags and the names
-  `pipefail`, `errexit`, `nounset`, and `xtrace`, and `export` or `unset` with anything but plain names, which `export`
-  may give a value that holds no `[`. A bare `set`, `export`, or `unset` counts too. Any other name, including one in a
-  commit message, is judged by the text rules. Configuration inherited from outside the command, such as a git pager or
-  a ripgrep configuration file, is not inspected. Within a plain chain, a name is disregarded on these terms:
+  plain, and a `cd` or `pushd` whose operand is not plain. So does `$BASH`, `${BASH`, `PS4=`, or `PS4+=` anywhere in the
+  command, quoted or not, as typed or in a word after the shell joins its quoted pieces. So does writing to a protected
+  path (by redirection or `tee`) or `cd` into one. So does a protected name, however it is quoted, in a part that is not
+  understood, because it may be what a removal elsewhere was refused for. So does a part that is not understood and can
+  list or re-evaluate shell state: `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `getopts`,
+  `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `shopt`, `printf -v`, `test` or `[` with `-v`, `-R`,
+  or a `[` in a word, `set` with anything but `e`, `u`, `x`, and `o` flags and the names `pipefail`, `errexit`,
+  `nounset`, and `xtrace`, and `export` or `unset` with anything but plain names, which `export` may give a value that
+  holds no `[`. A bare `set`, `export`, or `unset` counts too. A commit message is such a part, so a name in one keeps
+  the rules. Configuration inherited from outside the command, such as a git pager or a ripgrep configuration file, is
+  not inspected. Within a plain chain, a name is disregarded on these terms:
     - The name must be in a part whose command and options are understood, with no wrapper, assignment, or non-literal
       word. The understood commands are those of the Bash proof (including `cat`, `tee`, `mkdir`, `cd`, `echo`,
       `printf`, `ls`, `grep`, `git grep` with its pager off, `rg --no-config`, and the `gh` data verbs), plus `head`,
@@ -1301,9 +1304,7 @@ check.
       searches. It does not count when any part writes a file.
     - `docker run` counts with `--rm`, `--mount`, and `-v`/`--volume` values ending `:ro`, when the command after the
       image is `ls`, `git status`, `git log`, `head`, `tail`, `wc`, `stat`, `cat`, `grep`, or `rg --no-config`.
-    - Writing to a protected path (by redirection or `tee`) or `cd` into one is never disregarded.
-    - If a part holding a name pipes into another part, writes a file, has an assignment, runs `export`, or enters a
-      protected path with `cd` or `pushd`, every part must be understood.
+    - If a part holding a name pipes into another part or writes a file, every part must be understood.
 
 - **The established GitHub-only data path remains narrower.** When the full Bash proof does not apply, literal
   echo/printf output, PowerShell output, commit messages, GitHub prose options, and search patterns retain their earlier

@@ -129,28 +129,39 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 			return 0
 		}
 		start := len(command) - len(rest) + at
+		// The shell joins quoted fragments, so the words are also read decoded.
+		words := decodedWords(inv)
+		if slices.ContainsFunc(words, commandTextSource.MatchString) ||
+			movesOutOfSight(inv) || writesOrEntersProtectedPath(inv) {
+			return 0
+		}
 		// The parser leaves wrappers and their assignments out of a part's text,
 		// so the words before a part that is not understood count as its own.
-		holdsName := hasFoldedEnvOrGit(inv.Raw) || !understood && hasFoldedEnvOrGit(rest[:at])
+		holdsName := hasFoldedEnvOrGit(inv.Raw) || slices.ContainsFunc(words, hasFoldedEnvOrGit) ||
+			!understood && hasFoldedEnvOrGit(rest[:at])
 		rest = rest[at+len(inv.Raw):]
 
 		allUnderstood = allUnderstood && understood
-		harmless := understood && !writesOrEntersProtectedPath(inv)
 		for i := range bodies {
 			body := &bodies[i]
 			if start < body.lineEnd && start+len(inv.Raw) > body.lineStart {
 				// An inherited configuration can run a program, which may be
 				// handed any body on the search's line.
-				body.refused = body.refused || !harmless || search
+				body.refused = body.refused || !understood || search
 				body.read = body.read || readsHereDocument(inv)
 				holdsName = holdsName || hasFoldedEnvOrGit(command[body.start:body.end])
 			}
 		}
+		// A removal elsewhere in the chain may be what such a name was refused
+		// for, so nothing is disregarded.
+		if holdsName && !understood {
+			return 0
+		}
 		// The pipe edge and the next separator are two readings of one pipe.
 		piped := n+1 < len(invocations) && invocations[n+1].Before == shellwords.Pipe
-		nameGoesOnward = nameGoesOnward || holdsName && (piped || passesOnward(inv))
+		nameGoesOnward = nameGoesOnward || holdsName && (piped || inv.PipelineOutputEdge != 0 || writesFile(inv))
 		switch {
-		case !harmless:
+		case !understood:
 		case search:
 			if !maskWords(masked, start, inv, searchData) {
 				return 0
@@ -520,16 +531,27 @@ func readsShellState(inv shellwords.Invocation) bool {
 	}
 }
 
-// passesOnward reports whether another command can read what inv prints or
-// what it leaves in the shell.
-func passesOnward(inv shellwords.Invocation) bool {
-	if inv.PipelineOutputEdge != 0 || writesFile(inv) || len(inv.Assignments) != 0 {
-		return true
+// decodedWords returns every word of inv as the shell reads it, with its
+// wrappers, assignments and redirect targets.
+func decodedWords(inv shellwords.Invocation) []string {
+	var texts []string
+	for _, words := range [][]shellwords.Word{inv.Wrappers, inv.Assignments, inv.Words} {
+		for _, word := range words {
+			texts = append(texts, word.Text)
+		}
 	}
-	// export is the one builtin readsShellState lets through that stores a name.
-	// The working directory carries a path as a variable does.
+	redirects, _ := inv.OwnRedirects()
+	for _, redirect := range redirects {
+		texts = append(texts, redirect.Target.Text)
+	}
+	return texts
+}
+
+// movesOutOfSight reports whether inv moves to a directory the text does not
+// name, where a later command can reach protected files by plain names.
+func movesOutOfSight(inv shellwords.Invocation) bool {
 	head := inv.Words[0].Text
-	return head == "export" || (head == "cd" || head == "pushd") && slices.ContainsFunc(inv.Words[1:], protectedPathWord)
+	return (head == "cd" || head == "pushd") && slices.ContainsFunc(inv.Words[1:], unreadableWord)
 }
 
 // writesFile reports whether inv writes a file. Descriptor duplications are not
