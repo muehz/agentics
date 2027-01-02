@@ -1251,7 +1251,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 28: Check a new worktree's starting commit
 
-- [ ] Complete task-28
+- [x] Complete task-28
 
 **ID:** task-28 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-21
 
