@@ -129,6 +129,16 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"container child with an unlisted option", "", `rm alpha.tmp; docker run --rm -v /workspace/.git:/meta:ro image tail -f /meta/HEAD`, gitReason},
 		{"container git log with an unlisted option", "", `rm alpha.tmp; docker run --rm -v /workspace/.env:/meta:ro image git log -p`, envReason},
 		{"container git search", "", `rm alpha.tmp; docker run --rm -v /workspace/.env:/meta:ro image git --no-pager grep x`, envReason},
+		{"name stored by printf", "", `printf -v F %s .env; rm alpha.tmp; ls .env; remover "$F"`, envReason},
+		{"name stored by an assigning builtin", "", `export F=.env; rm alpha.tmp; ls .env; remover "$F"`, envReason},
+		{"name stored through a wrapper", "", `command export F=.env; rm alpha.tmp; ls .env; remover "$F"`, envReason},
+		{"name stored as a positional parameter", "", `set -- .env; rm alpha.tmp; ls .env; remover "$1"`, envReason},
+		{"name stored by a completion listing", "", `compgen -V F -W .env; rm alpha.tmp; ls .env; remover "$F"`, envReason},
+		{"name in an assignment word", "", `F=.env :; rm alpha.tmp; ls .env; remover "$F"`, envReason},
+		{"name assigned ahead of a wrapper", "", `F=.env command export F; rm alpha.tmp; ls .env; remover "$F"`, envReason},
+		{"name assigned by a wrapper and piped onward", "", `env F=.env printenv F | remover; rm alpha.tmp; ls .env`, envReason},
+		{"working directory in a protected path", "", `cd .git; rm alpha.tmp; ls .env; remover config`, envReason},
+		{"directory stack entering a protected path", "", `pushd .git; rm alpha.tmp; ls .env; remover config`, envReason},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, tool: tc.tool, command: tc.command, want: "deny"}
