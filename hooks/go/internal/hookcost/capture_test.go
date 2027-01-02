@@ -107,6 +107,34 @@ func TestEventSelection(t *testing.T) {
 	}
 }
 
+func TestLaunchExpandedConfig(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "bin", "agx"), nil)
+	writeFile(t, filepath.Join(root, "bin", "agx.exe"), nil)
+	shell := `"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd" claude-code pre-tool`
+	expanded := shell
+	if runtime.GOOS == "windows" {
+		expanded = `"%CLAUDE_PLUGIN_ROOT%/hooks/run-hook.cmd" claude-code pre-tool`
+	}
+	operator := `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`
+	for _, tc := range []struct {
+		name string
+		r    hosttest.Registration
+		want string
+	}{
+		{"shell", hosttest.Registration{Field: "command", Command: shell}, expanded},
+		{"call operator", hosttest.Registration{Field: "commandWindows", Command: operator}, operator},
+		{"direct", hosttest.Registration{Field: "exec", Command: "${COPILOT_PLUGIN_ROOT}/bin/agx", ProgramArgs: []string{"copilot", "pre-tool"}}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Launch(tc.r, root)
+			if err != nil || got.RawConfig != tc.r.Command || got.ExpandedConfig != tc.want {
+				t.Fatalf("Launch = %+v, %v; want expanded %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
 // jsonKeys returns the top-level keys of v's JSON encoding in encoded order.
 func jsonKeys(t *testing.T, v any) []string {
 	t.Helper()

@@ -71,10 +71,12 @@ func Selected(tb testing.TB, registrations []hosttest.Registration, provider sur
 	return selected, ConfigsFrom(selected)
 }
 
-// Launch resolves the host shell for a registration on the running OS. The
-// expanded config is the text the shell receives.
-func Launch(r hosttest.Registration) (Command, error) {
-	name, args, err := r.HostCommand(runtime.GOOS)
+// Launch resolves what the host starts for a registration on the running OS:
+// its shell, or the direct program under root, the plugin root. The expanded
+// config is the text the shell receives, without the exit statement added for
+// PowerShell, and empty for a direct program, which no shell expands.
+func Launch(r hosttest.Registration, root string) (Command, error) {
+	name, args, err := r.HostCommand(runtime.GOOS, root)
 	if err != nil {
 		return Command{}, err
 	}
@@ -83,7 +85,10 @@ func Launch(r hosttest.Registration) (Command, error) {
 		return Command{}, err
 	}
 	expanded := r.Command
-	if r.Field != "powershell" {
+	switch {
+	case r.ProgramArgs != nil:
+		expanded = ""
+	case name != "powershell.exe":
 		expanded = args[len(args)-1]
 	}
 	return Command{Executable: path, Args: args, RawConfig: r.Command, ExpandedConfig: expanded, TimeoutSeconds: int(math.Ceil(r.Timeout.Seconds()))}, nil

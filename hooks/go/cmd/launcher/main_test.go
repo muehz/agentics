@@ -178,6 +178,47 @@ func TestRunPrintsDigestWithoutStartingBinary(t *testing.T) {
 	}
 }
 
+// A value left in a session's environment must not replace a hook's answer. The
+// installation has no runtime, so an attempt to run the guard is a provisioning
+// failure and never the provenance print.
+func TestRunPrintsDigestOnlyOutsideHookCalls(t *testing.T) {
+	provenance := sourceDigest + "\nbuilt-by " + runtime.Version() + "\n"
+	for _, tc := range []struct {
+		args     []string
+		hookCall bool
+	}{
+		{nil, false},
+		{[]string{"help"}, false},
+		{[]string{"codex"}, false},
+		{[]string{"flow"}, false},
+		{[]string{"flow", "log", "x"}, false},
+		{[]string{"codex", "pre-tool"}, true},
+		{[]string{"claude-code", "command-guardian", "--mode", "block"}, true},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			launcherPath, _ := layout(t)
+			var stdout, stderr bytes.Buffer
+			code := run(launch{
+				args:       tc.args,
+				getenv:     envFrom(map[string]string{"AGX_SOURCE_DIGEST": "1"}),
+				executable: func() (string, error) { return launcherPath, nil },
+				goos:       "windows",
+				goarch:     "amd64",
+				stdin:      strings.NewReader(""),
+				stdout:     &stdout,
+				stderr:     &stderr,
+			})
+			if tc.hookCall {
+				if code != 126 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "cannot provision runtime") {
+					t.Fatalf("exit %d stdout %q stderr %q, want an attempt to run the guard", code, stdout.String(), stderr.String())
+				}
+			} else if code != 0 || stdout.String() != provenance || stderr.Len() != 0 {
+				t.Fatalf("exit %d stdout %q stderr %q, want the provenance print", code, stdout.String(), stderr.String())
+			}
+		})
+	}
+}
+
 func TestRunDigestNeedsExactlyOne(t *testing.T) {
 	launcherPath, _ := layout(t)
 	code, stdout, stderr := runInProcess(t, launcherPath, map[string]string{"AGX_SOURCE_DIGEST": "true"}, "windows")
@@ -458,6 +499,18 @@ func TestLauncherProcess(t *testing.T) {
 		}
 		if strings.Join(got, "\x00") != strings.Join(args, "\x00") || len(got) != len(args) {
 			t.Fatalf("argv = %q, want %q", got, args)
+		}
+	})
+
+	t.Run("hook call runs the guard with the provenance variable set", func(t *testing.T) {
+		env := childEnv("STUB_MODE=args", "AGX_SOURCE_DIGEST=1")
+		launcher, _ := install(t, env, stubBuild)
+		cmd := exec.Command(launcher, "codex", "pre-tool")
+		cmd.Env = env
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if code := exitCode(t, cmd.Run()); code != 7 || stdout.String() != "[\"codex\",\"pre-tool\"]\n" {
+			t.Fatalf("exit=%d stdout=%q stderr=%q, want the guard's own answer", code, stdout.String(), stderr.String())
 		}
 	})
 

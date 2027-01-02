@@ -1,6 +1,7 @@
 package hookcost
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -474,6 +475,209 @@ func TestConfigured(t *testing.T) {
 			t.Fatalf("got %v, %v", route, err)
 		}
 	})
+}
+
+// directTarget lays out a plugin root whose bin/agx runs the stub hook as the
+// running OS does: a copy of the guard on Windows, elsewhere a script that
+// starts the listed file in hooks/bin.
+func directTarget(t *testing.T) Target {
+	t.Helper()
+	binary, err := os.ReadFile(testExecutable(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(t.TempDir(), "plugin with spaces")
+	target := Target{HooksDir: filepath.Join(root, "hooks"), Binary: filepath.Join(root, "hooks", "bin", "guard.exe")}
+	program, body := filepath.Join(root, "bin", "agx"), []byte("#!/bin/sh\nexec \""+target.Binary+"\" \"$@\"\n")
+	if runtime.GOOS == "windows" {
+		program, body = program+".exe", binary
+	}
+	writeFile(t, target.Binary, binary)
+	writeFile(t, program, body)
+	writeFile(t, filepath.Join(target.HooksDir, "SHA256SUMS"), fmt.Appendf(nil, "%x  bin/guard.exe\n", sha256.Sum256(binary)))
+	return target
+}
+
+func writeFile(t *testing.T, path string, body []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The stub prints no resolution line here, so Prepare can only succeed by
+// naming the started binary from the files.
+func TestConfiguredDirect(t *testing.T) {
+	r := hosttest.Registration{Surface: surface.ClaudeCode, Event: "PreToolUse", Field: "command", Command: "${CLAUDE_PLUGIN_ROOT}/bin/agx", Hook: "pre-tool", Args: []string{}, ProgramArgs: []string{"claude-code", "pre-tool"}, Timeout: 10 * time.Second}
+	target := directTarget(t)
+	fixture := t.TempDir()
+	route, err := Configured(r, target, fixture, stubEnv("AGX_BENCH_TEST_CWD="+fixture), reference(0, "", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := route.Prepare(stubProbe()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := route.Invoke(stubProbe()); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(filepath.Dir(target.HooksDir), "bin", "agx")
+	if runtime.GOOS == "windows" {
+		program += ".exe"
+	}
+	got := route.Command(stubProbe())
+	if filepath.Clean(got.Executable) != program || !reflect.DeepEqual(got.Args, r.ProgramArgs) || got.RawConfig != r.Command || got.ExpandedConfig != "" || got.Payload != stubInput {
+		t.Fatalf("direct command = %+v", got)
+	}
+
+	other := target
+	other.Binary = filepath.Join(target.HooksDir, "bin", "other.exe")
+	writeFile(t, other.Binary, []byte("other bytes"))
+	route, err = Configured(r, other, fixture, stubEnv(), reference(0, "", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := route.Prepare(stubProbe()); err == nil || !strings.HasPrefix(err.Error(), "direct launch verification: ") {
+		t.Fatalf("another binary was accepted as the measured guard: %v", err)
+	}
+	if _, err := Configured(r, Target{HooksDir: filepath.Join(t.TempDir(), "hooks")}, fixture, nil, reference(0, "", "")); err == nil {
+		t.Fatal("a missing program was accepted")
+	}
+}
+
+// A direct launch on macOS and Linux runs whatever bin/agx selects, so Prepare
+// must reject a launcher that starts another listed runtime or none at all,
+// even when its answer equals the reference.
+func TestConfiguredDirectLauncher(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("bin/agx.exe is the guard itself on Windows")
+	}
+	r := hosttest.Registration{Surface: surface.ClaudeCode, Event: "PreToolUse", Field: "command", Command: "${CLAUDE_PLUGIN_ROOT}/bin/agx", Hook: "pre-tool", Args: []string{}, ProgramArgs: []string{"claude-code", "pre-tool"}, Timeout: 10 * time.Second}
+	prepare := func(t *testing.T, target Target, env ...string) error {
+		t.Helper()
+		route, err := Configured(r, target, t.TempDir(), stubEnv(env...), reference(0, "", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return route.Prepare(stubProbe())
+	}
+	for _, tc := range []struct {
+		name, script, stdout, want string
+	}{
+		{"measured runtime", `exec "$hooks/bin/guard.exe" "$@"`, "", ""},
+		{"other listed runtime", `exec "$hooks/bin/other.exe" "$@"`, "", "direct launch verification: started program runs "},
+		{"no-op", "exit 0", "", "direct launch verification: started program must exec exactly one runtime"},
+		{"runtime as a child", `"$hooks/bin/guard.exe" "$@"`, "", "direct launch verification: started program must exec exactly one runtime"},
+		{"other answer", `exec "$hooks/bin/guard.exe" "$@"`, "deny", `direct launch verification: traced run stdout="deny"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := directTarget(t)
+			binary, err := os.ReadFile(target.Binary)
+			if err != nil {
+				t.Fatal(err)
+			}
+			digest := sha256.Sum256(binary)
+			writeFile(t, filepath.Join(target.HooksDir, "bin", "other.exe"), binary)
+			writeFile(t, filepath.Join(target.HooksDir, "SHA256SUMS"), fmt.Appendf(nil, "%x  bin/guard.exe\n%x  bin/other.exe\n", digest, digest))
+			writeFile(t, filepath.Join(filepath.Dir(target.HooksDir), "bin", "agx"), []byte("#!/bin/sh\nhooks=${0%/*}/../hooks\n"+tc.script+"\n"))
+			err = prepare(t, target, "AGX_BENCH_TEST_STDOUT="+tc.stdout)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+	t.Run("shipped launcher", func(t *testing.T) {
+		checkout := hosttest.Checkout(t)
+		binary, err := os.ReadFile(testExecutable(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := filepath.Join(t.TempDir(), "plugin with spaces")
+		name := "agx-" + runtime.GOOS + "-" + runtime.GOARCH
+		target := Target{HooksDir: filepath.Join(root, "hooks"), Binary: filepath.Join(root, "hooks", "bin", name)}
+		for _, path := range []string{"bin/agx", "hooks/run-hook.cmd", ".claude-plugin/plugin.json"} {
+			body, err := os.ReadFile(filepath.Join(checkout, path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(root, path), body)
+		}
+		writeFile(t, target.Binary, binary)
+		writeFile(t, filepath.Join(target.HooksDir, "SHA256SUMS"), fmt.Appendf(nil, "%x  bin/%s\n", sha256.Sum256(binary), name))
+		if err := prepare(t, target, "AGX_NO_FETCH=1"); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestTracedProgram(t *testing.T) {
+	args := []string{"claude-code", "pre-tool"}
+	for _, tc := range []struct{ name, stderr, want string }{
+		{"plain", "+ [ -f /p/agx ]\n+ exec /p/agx claude-code pre-tool\n", "/p/agx"},
+		{"dash with a space", "+ exec /a b/agx claude-code pre-tool\n", "/a b/agx"},
+		{"bash with a space", "+ exec '/a b/agx' claude-code pre-tool\n", "/a b/agx"},
+		{"bash with a quote", `+ exec '/a'\''b/agx' claude-code pre-tool`, "/a'b/agx"},
+		{"later hook stderr", "+ exec /p/agx claude-code pre-tool\nwarning\n", "/p/agx"},
+		{"no exec", "+ exit 0\n", ""},
+		{"exec in a subshell", "++ exec /p/agx claude-code pre-tool\n", ""},
+		{"other arguments", "+ exec /p/agx codex pre-tool\n", ""},
+		{"two", "+ exec /p/agx claude-code pre-tool\n+ exec /p/other claude-code pre-tool\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tracedProgram(tc.stderr, args)
+			if got != tc.want || (err == nil) != (tc.want != "") {
+				t.Fatalf("got %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestCheckDirect(t *testing.T) {
+	root := t.TempDir()
+	hooksDir := filepath.Join(root, "hooks")
+	guard := Target{HooksDir: hooksDir, Binary: filepath.Join(hooksDir, "bin", "guard")}
+	writeFile(t, guard.Binary, []byte("guard"))
+	writeFile(t, filepath.Join(hooksDir, "bin", "changed"), []byte("changed"))
+	writeFile(t, filepath.Join(hooksDir, "bin", "unlisted"), []byte("guard"))
+	writeFile(t, filepath.Join(root, "elsewhere", "guard"), []byte("guard"))
+	writeFile(t, filepath.Join(root, "same.exe"), []byte("guard"))
+	writeFile(t, filepath.Join(root, "other.exe"), []byte("other"))
+	digest := sha256.Sum256([]byte("guard"))
+	writeFile(t, filepath.Join(hooksDir, "SHA256SUMS"), fmt.Appendf(nil, "%x  bin/guard\n%x  bin/changed\n", digest, digest))
+	in := func(parts ...string) Target {
+		return Target{HooksDir: hooksDir, Binary: filepath.Join(append([]string{root}, parts...)...)}
+	}
+	for _, tc := range []struct {
+		name, goos, program string
+		target              Target
+		want                string
+	}{
+		{"windows same bytes", "windows", "same.exe", guard, ""},
+		{"windows other bytes", "windows", "other.exe", guard, "has other bytes than"},
+		{"linux listed", "linux", "other.exe", guard, ""},
+		{"darwin listed", "darwin", "other.exe", guard, ""},
+		{"linux unlisted", "linux", "same.exe", in("hooks", "bin", "unlisted"), "SHA256SUMS does not list"},
+		{"linux listed name with other bytes", "linux", "same.exe", in("hooks", "bin", "changed"), "digest differs from SHA256SUMS"},
+		{"linux listed name in another folder", "linux", "same.exe", in("elsewhere", "guard"), "outside hooks/bin"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkDirect(tc.goos, filepath.Join(root, tc.program), tc.target)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
 }
 
 func TestInProcess(t *testing.T) {

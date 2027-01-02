@@ -4,8 +4,6 @@ package main
 
 import (
 	"bytes"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -86,47 +84,5 @@ func TestProvisionDirectWindowsReparseAndLock(t *testing.T) {
 				t.Fatalf("accepted junctioned cache %s: %q", component, got)
 			}
 		})
-	}
-}
-
-func TestFastPathWindowsHelpers(t *testing.T) {
-	dir := t.TempDir()
-	realFile := filepath.Join(dir, "bin.exe")
-	if err := os.WriteFile(realFile, []byte("payload"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	target := filepath.Join(dir, "target")
-	if err := os.Mkdir(target, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	junc := filepath.Join(dir, "junc")
-	hookutiltest.JunctionOrSkip(t, target, junc)
-
-	if !isSafeDir(dir) {
-		t.Fatal("isSafeDir(real dir) = false, want true")
-	}
-	for _, bad := range []string{realFile, filepath.Join(dir, "missing"), filepath.Join(dir, "bad\x00dir"), junc} {
-		if isSafeDir(bad) {
-			t.Errorf("isSafeDir(%q) = true, want false", bad)
-		}
-	}
-
-	f, err := openSafeRegularFile(realFile)
-	if err != nil {
-		t.Fatalf("openSafeRegularFile(realFile) error: %v", err)
-	}
-	data, err := io.ReadAll(f)
-	_ = f.Close()
-	if err != nil || string(data) != "payload" {
-		t.Fatalf("openSafeRegularFile read = (%q, %v), want payload", data, err)
-	}
-	for _, bad := range []string{dir, junc, filepath.Join(dir, "missing"), filepath.Join(dir, "bad\x00file")} {
-		got, err := openSafeRegularFile(bad)
-		if err == nil {
-			_ = got.Close()
-			t.Errorf("openSafeRegularFile(%q) succeeded, want error", bad)
-		} else if !errors.Is(err, os.ErrInvalid) {
-			t.Errorf("openSafeRegularFile(%q) err = %v, want os.ErrInvalid", bad, err)
-		}
 	}
 }

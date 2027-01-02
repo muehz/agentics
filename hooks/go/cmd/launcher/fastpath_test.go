@@ -8,56 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookutil/hookutiltest"
+	"github.com/muehz/agentics/hooks/go/internal/runtimefile"
 )
-
-func TestParseManifestDigest(t *testing.T) {
-	const name = "agx-windows-amd64.exe"
-	sum := sha256.Sum256([]byte("payload"))
-	lowerHex := hex.EncodeToString(sum[:])
-	upperHex := strings.ToUpper(lowerHex)
-	mixedHex := strings.ToUpper(lowerHex[:32]) + lowerHex[32:]
-	otherHex := strings.Repeat("a", 64)
-
-	cases := []struct {
-		label    string
-		manifest string
-		wantHex  string
-		ok       bool
-	}{
-		{"standard two-space", lowerHex + "  bin/" + name + "\n", lowerHex, true},
-		{"leading spaces and tabs", " \t " + lowerHex + "\tbin/" + name + " \t\n", lowerHex, true},
-		{"CRLF line ending", lowerHex + "  bin/" + name + "\r\n", lowerHex, true},
-		{"uppercase hex", upperHex + "  bin/" + name + "\n", lowerHex, true},
-		{"mixed case hex", mixedHex + "  bin/" + name + "\n", lowerHex, true},
-		{"duplicate entry first wins", lowerHex + "  bin/" + name + "\n" + otherHex + "  bin/" + name + "\n", lowerHex, true},
-		{"invalid first match fails", "not-a-hash  bin/" + name + "\n" + lowerHex + "  bin/" + name + "\n", "", false},
-		{"wrong length hash", lowerHex[:63] + "  bin/" + name + "\n", "", false},
-		{"non-hex character", "g" + lowerHex[1:] + "  bin/" + name + "\n", "", false},
-		{"missing entry", lowerHex + "  bin/agx-windows-arm64.exe\n", "", false},
-		{"case-sensitive path", lowerHex + "  bin/AGX-WINDOWS-AMD64.EXE\n", "", false},
-		{"NBSP not field separator", lowerHex + "\u00a0bin/" + name + "\n", "", false},
-		{"empty manifest", "", "", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.label, func(t *testing.T) {
-			gotHex, gotSum, ok := parseManifestDigest([]byte(tc.manifest), name)
-			if ok != tc.ok {
-				t.Fatalf("parseManifestDigest ok = %v, want %v (got %q)", ok, tc.ok, gotHex)
-			}
-			if !ok {
-				return
-			}
-			if gotHex != tc.wantHex || gotSum != sum {
-				t.Fatalf("got (%q, %x), want (%q, %x)", gotHex, gotSum, tc.wantHex, sum)
-			}
-		})
-	}
-}
 
 func TestValidSemverMatchesRegex(t *testing.T) {
 	re := regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9-]+([.+-][A-Za-z0-9-]+)*)?$`)
@@ -379,7 +335,7 @@ func TestProvisionDirectMetadataGuards(t *testing.T) {
 	t.Run("oversized metadata rejected", func(t *testing.T) {
 		f := newFastPathFixture(t)
 		f.writePreseed(t, f.payload)
-		huge := bytes.Repeat([]byte(" "), maxMetadataBytes+10)
+		huge := bytes.Repeat([]byte(" "), runtimefile.MaxMetadataBytes+10)
 		if err := os.WriteFile(filepath.Join(f.hooks, "SHA256SUMS"), huge, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -489,28 +445,5 @@ func TestProvisionDirectRejectsSymlinks(t *testing.T) {
 				t.Fatalf("accepted symlinked cache %s", component)
 			}
 		})
-	}
-}
-
-func TestOpenSafeRegularFileRejectsNonRegular(t *testing.T) {
-	dir := t.TempDir()
-	if f, err := openSafeRegularFile(dir); err == nil {
-		_ = f.Close()
-		t.Fatal("openSafeRegularFile accepted a directory")
-	}
-	if f, err := openSafeRegularFile(filepath.Join(dir, "missing")); err == nil {
-		_ = f.Close()
-		t.Fatal("openSafeRegularFile accepted a missing file")
-	}
-	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
-		unreadable := filepath.Join(dir, "unreadable")
-		if err := os.WriteFile(unreadable, []byte("x"), 0o000); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(unreadable, 0o600) })
-		if f, err := openSafeRegularFile(unreadable); err == nil {
-			_ = f.Close()
-			t.Fatal("openSafeRegularFile opened an unreadable file")
-		}
 	}
 }

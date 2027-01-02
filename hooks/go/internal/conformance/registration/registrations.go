@@ -1,6 +1,7 @@
 // Package registration reads provider hook registrations and models how hosts
-// select commands. HostCommand formats shell input, so callers that execute it
-// must first verify the complete registration against a trusted contract.
+// select commands. HostCommand formats shell input or names a program, so
+// callers that execute it must first verify the complete registration against
+// a trusted contract.
 package registration
 
 import (
@@ -8,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,14 +20,49 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/surface"
 )
 
-// runHookMarker ends the plugin-relative path in every shipped command
-// string. The surface, hook, and arguments follow it; a Windows prefix such
-// as Copilot's `& ` or Codex's `cmd /c ` falls in front of it.
+// runHookMarker ends the dispatcher's path in a shell command string. The
+// surface, hook, and arguments follow it; a Windows prefix such as Copilot's
+// `& ` or Codex's `cmd /c ` falls in front of it.
 const runHookMarker = `run-hook.cmd"`
+
+// guardMarkers end the guard's own path in a shell command string, in the
+// POSIX and the Windows spelling.
+var guardMarkers = []string{`bin/agx"`, `bin\agx.exe"`}
+
+// claudeStartText runs the dispatcher from Bash, POSIX sh, and PowerShell:
+// each shell reads the other's launch as a string or a comment.
+const claudeStartText = "echo --% >/dev/null;: ' | out-null\n" +
+	"<#'\n" +
+	`"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd" claude-code startup` + "\n" +
+	"exit\n" +
+	"#>\n" +
+	`& "$env:CLAUDE_PLUGIN_ROOT\hooks\run-hook.cmd" claude-code startup`
+
+// launchTexts are the only shell texts that may go on to another command after
+// the first launch, or start the guard without the dispatcher, by surface and
+// hook. They are compared whole, because Hook and Args describe only the first
+// launch in a text.
+var launchTexts = map[surface.ID]map[string]string{
+	surface.ClaudeCode: {"startup": claudeStartText},
+	surface.Codex: {"pre-tool": `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; ` +
+		`if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`},
+	// POSIX shells stop at `command printf`. Windows has no command program,
+	// so cmd goes on to echo.
+	surface.Antigravity: {"pre-tool": `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool` +
+		` || command printf '{"decision":"deny","reason":"agx: guard unavailable - failing closed"}'` +
+		` || echo {"decision":"deny","reason":"agx: guard unavailable - failing closed"}`},
+}
+
+// directPrograms are the programs a host starts without a shell when the
+// command object also has args, with the field that names each.
+var directPrograms = map[surface.ID]struct{ field, program string }{
+	surface.ClaudeCode: {"command", "${CLAUDE_PLUGIN_ROOT}/bin/agx"},
+	surface.Copilot:    {"exec", "${COPILOT_PLUGIN_ROOT}/bin/agx"},
+}
 
 // commandFields are the keys a config command can come from, in the order a
 // registration list reports them.
-var commandFields = []string{"command", "commandWindows", "bash", "powershell"}
+var commandFields = []string{"command", "commandWindows", "bash", "powershell", "exec"}
 
 // configShape is how one shipped config file nests its commands.
 type configShape struct {
@@ -64,31 +102,41 @@ func ProviderForConfig(path string) surface.ID {
 
 // Registration is one shipped hook command: one command field of one config
 // entry. Event is the key as declared (Copilot spells it preToolUse), Surface
-// and Hook are the first two words after the run-hook.cmd marker, and Args
-// the words after those, empty when there are none. Matcher is the entry's
-// matcher string and HasMatcher whether the key is present, because Copilot
-// reads an omitted matcher differently from an empty one.
+// and Hook are the first two words the launched program receives, and Args the
+// words after those, empty when there are none. ProgramArgs is every argument
+// of a direct program, which the host starts without a shell, and nil for a
+// shell command. OnFailure is the command object's onFailure string, empty
+// when the key is absent. Matcher is the entry's matcher string and HasMatcher
+// whether the key is present, because Copilot reads an omitted matcher
+// differently from an empty one.
 type Registration struct {
-	Surface    surface.ID
-	Event      string
-	Matcher    string
-	HasMatcher bool
-	Field      string
-	Command    string
-	Hook       string
-	Args       []string
-	Timeout    time.Duration
+	Surface     surface.ID
+	Event       string
+	Matcher     string
+	HasMatcher  bool
+	Field       string
+	Command     string
+	Hook        string
+	Args        []string
+	ProgramArgs []string
+	OnFailure   string
+	Timeout     time.Duration
 }
 
 // Read reads hooks.claude.json, hooks.copilot.json, and
 // hooks.codex.json in hooksDir, plus hooks.json in hooksDir's parent
 // directory, and returns every command field in them: files in that order,
 // then events sorted, then entries as declared, then fields in the order
-// command, commandWindows, bash, powershell. It fails, with an error that
+// command, commandWindows, bash, powershell, exec. It fails, with an error that
 // starts with the file path, on a shape it does not recognise, on a command
 // object or file that yields no command, on a duplicate key, on a command
-// targeting another provider, and on a command field without the quoted
-// run-hook.cmd" marker, so no command is skipped unseen.
+// targeting another provider, on args without a known direct program or that
+// are not all strings, on a direct program beside another command field, on a
+// shell command without a quoted dispatcher or guard path, and on one that
+// starts the guard, or goes on past the first launch's line, `;`, or `||`, in
+// any text but the known ones. It does not judge text before the first launch:
+// Command holds the whole string, and a caller that needs the exact command
+// must compare all of it.
 func Read(hooksDir string) ([]Registration, error) {
 	var all []Registration
 	for _, shape := range configShapes {
@@ -202,6 +250,16 @@ func readCommand(command map[string]any, shape configShape) ([]Registration, err
 	if !ok || seconds <= 0 {
 		return nil, fmt.Errorf("%q is missing or not a positive number", shape.timeoutKey)
 	}
+	onFailure, ok := command["onFailure"].(string)
+	if _, present := command["onFailure"]; present && !ok {
+		return nil, errors.New("onFailure is not a string")
+	}
+	direct := directPrograms[shape.provider]
+	args, hasArgs := command["args"]
+	isDirect := hasArgs && direct.field != "" && command[direct.field] == direct.program
+	if hasArgs && !isDirect {
+		return nil, errors.New("args without a direct program")
+	}
 	var found []Registration
 	for _, field := range commandFields {
 		value, present := command[field]
@@ -212,12 +270,23 @@ func readCommand(command map[string]any, shape configShape) ([]Registration, err
 		if !ok {
 			return nil, fmt.Errorf("field %s is not a string", field)
 		}
-		at := strings.Index(literal, runHookMarker)
-		if at < 0 {
-			return nil, fmt.Errorf("field %s value %q lacks the quoted %q marker", field, literal, runHookMarker)
+		var words, programArgs []string
+		var err error
+		switch {
+		case isDirect && field != direct.field:
+			return nil, fmt.Errorf("direct program beside field %s", field)
+		case isDirect:
+			words, err = stringList(args)
+			programArgs = words
+		case field == "exec":
+			return nil, errors.New("exec is not the direct program with args")
+		default:
+			words, err = shellWords(literal, shape.provider)
 		}
-		words := strings.Fields(literal[at+len(runHookMarker):])
-		if len(words) < 2 {
+		if err != nil {
+			return nil, fmt.Errorf("field %s value %q %w", field, literal, err)
+		}
+		if len(words) < 2 || words[1] == "" {
 			return nil, fmt.Errorf("field %s value %q names no surface and hook", field, literal)
 		}
 		id, ok := surface.Parse(words[0])
@@ -228,12 +297,14 @@ func readCommand(command map[string]any, shape configShape) ([]Registration, err
 			return nil, fmt.Errorf("field %s targets provider %s, want %s", field, id, shape.provider)
 		}
 		found = append(found, Registration{
-			Surface: id,
-			Field:   field,
-			Command: literal,
-			Hook:    words[1],
-			Args:    words[2:],
-			Timeout: time.Duration(seconds * float64(time.Second)),
+			Surface:     id,
+			Field:       field,
+			Command:     literal,
+			Hook:        words[1],
+			Args:        words[2:],
+			ProgramArgs: programArgs,
+			OnFailure:   onFailure,
+			Timeout:     time.Duration(seconds * float64(time.Second)),
 		})
 	}
 	if len(found) == 0 {
@@ -242,12 +313,55 @@ func readCommand(command map[string]any, shape configShape) ([]Registration, err
 	return found, nil
 }
 
+// stringList reads args as the strings a host passes to a direct program.
+func stringList(args any) ([]string, error) {
+	values, ok := args.([]any)
+	if !ok {
+		return nil, errors.New("args is not an array")
+	}
+	words := make([]string, len(values))
+	for i, value := range values {
+		if words[i], ok = value.(string); !ok {
+			return nil, fmt.Errorf("args entry %d is not a string", i)
+		}
+	}
+	return words, nil
+}
+
+// shellWords returns the words after the first launch in a shell text, up to
+// the end of its command.
+func shellWords(literal string, id surface.ID) ([]string, error) {
+	start, end, guard := strings.Index(literal, runHookMarker), 0, false
+	if start >= 0 {
+		end = start + len(runHookMarker)
+	}
+	for _, marker := range guardMarkers {
+		if at := strings.Index(literal, marker); at >= 0 && (start < 0 || at < start) {
+			start, end, guard = at, at+len(marker), true
+		}
+	}
+	if start < 0 {
+		return nil, fmt.Errorf("lacks the quoted %q marker or a guard path", runHookMarker)
+	}
+	launch, more := literal[end:], false
+	for _, separator := range []string{"\n", ";", "||"} {
+		if before, _, found := strings.Cut(launch, separator); found {
+			launch, more = before, true
+		}
+	}
+	words := strings.Fields(launch)
+	if (guard || more) && len(words) >= 2 && literal != launchTexts[id][words[1]] {
+		return nil, errors.New("is not a known launch text")
+	}
+	return words, nil
+}
+
 // Selected returns the pre-tool registrations the surface's host runs on goos
 // for nativeTool, using the tool name as that host sends it without translation.
 // Claude Code runs its command field on every OS, Codex
 // commandWindows on Windows and command elsewhere, and Copilot powershell on
-// Windows and bash elsewhere. Each matcher is applied with its vendor's
-// rules.
+// Windows and bash elsewhere, plus exec on every OS. Each matcher is applied
+// with its vendor's rules.
 func Selected(all []Registration, id surface.ID, nativeTool, goos string) ([]Registration, error) {
 	windows := goos == "windows"
 	var field string
@@ -263,7 +377,8 @@ func Selected(all []Registration, id surface.ID, nativeTool, goos string) ([]Reg
 	}
 	var selected []Registration
 	for _, r := range all {
-		if r.Surface != id || r.Field != field || r.Event == "" || strings.ToUpper(r.Event[:1])+r.Event[1:] != "PreToolUse" {
+		runs := r.Field == field || id == surface.Copilot && r.Field == "exec"
+		if r.Surface != id || !runs || r.Event == "" || strings.ToUpper(r.Event[:1])+r.Event[1:] != "PreToolUse" {
 			continue
 		}
 		ok, err := r.matches(nativeTool)
@@ -334,36 +449,89 @@ func simpleMatcher(pattern string) bool {
 	return true
 }
 
+// gitBash is a variable so that tests can stand in for the machine's Git.
+var gitBash = findGitBash
+
+// findGitBash returns the path of Git for Windows' bash.exe, or "" when there
+// is none. It never looks bash itself up on PATH, where the system folder's
+// bash.exe, which starts WSL, can come first.
+func findGitBash() string {
+	var roots []string
+	if git, err := exec.LookPath("git"); err == nil {
+		bin := filepath.Dir(git)
+		roots = append(roots, filepath.Dir(bin), filepath.Dir(filepath.Dir(bin)))
+	}
+	if dir := os.Getenv("ProgramFiles"); dir != "" {
+		roots = append(roots, filepath.Join(dir, "Git"))
+	}
+	if dir := os.Getenv("LOCALAPPDATA"); dir != "" {
+		roots = append(roots, filepath.Join(dir, "Programs", "Git"))
+	}
+	for _, root := range roots {
+		bash := filepath.Join(root, "bin", "bash.exe")
+		if info, err := os.Stat(bash); err == nil && info.Mode().IsRegular() {
+			return bash
+		}
+	}
+	return ""
+}
+
 // HostCommand returns the program and arguments that start r's command as the
-// host does on goos. name is a bare program name, not resolved on PATH. On
-// Windows a command field has its ${CLAUDE_PLUGIN_ROOT}, ${PLUGIN_ROOT}, and
-// ${COPILOT_PLUGIN_ROOT} rewritten to cmd's %NAME% form and every field but
-// powershell runs under cmd.exe /d /s /c; elsewhere bash runs under bash -c
-// and the rest under sh -c. A powershell field runs under powershell.exe on
-// every OS and exits with the hook's exit code. It fails only on an unknown
-// field or an empty command.
-func (r Registration) HostCommand(goos string) (name string, args []string, err error) {
-	switch r.Field {
-	case "command", "commandWindows", "bash", "powershell":
-	default:
+// host does on goos. A direct program starts without a shell: name is
+// bin/agx under root, the plugin root, with .exe on Windows, and args is
+// ProgramArgs. root is used for nothing else.
+//
+// For a shell command name is a bare program name, not resolved on PATH,
+// except for Git Bash. On Windows a command field has its
+// ${CLAUDE_PLUGIN_ROOT}, ${PLUGIN_ROOT}, and ${COPILOT_PLUGIN_ROOT} rewritten
+// to cmd's %NAME% form, and every field runs under cmd.exe /d /s /c but for
+// three cases: powershell, a commandWindows that starts with PowerShell's call
+// operator, and Claude Code's known session-start text, which runs unchanged
+// under the full path of Git Bash, or under PowerShell when Git Bash is
+// absent. Elsewhere bash runs under bash -c and the rest under sh -c. A
+// powershell field runs under powershell.exe on every OS, and every PowerShell
+// launch exits with the hook's exit code. It fails on an unknown field, an
+// empty command, a direct program without root, and an exec field without
+// ProgramArgs.
+func (r Registration) HostCommand(goos, root string) (name string, args []string, err error) {
+	if !slices.Contains(commandFields, r.Field) {
 		return "", nil, fmt.Errorf("registration field %q is not a command field", r.Field)
 	}
 	if r.Command == "" {
 		return "", nil, fmt.Errorf("registration field %s has an empty command", r.Field)
 	}
-	literal := r.Command
-	if goos == "windows" && r.Field == "command" {
-		for _, key := range []string{"CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT"} {
-			literal = strings.ReplaceAll(literal, "${"+key+"}", "%"+key+"%")
+	windows := goos == "windows"
+	if r.ProgramArgs != nil {
+		if root == "" {
+			return "", nil, fmt.Errorf("registration field %s is a direct program and needs the plugin root", r.Field)
 		}
+		name = root + "/bin/agx"
+		if windows {
+			name += ".exe"
+		}
+		return name, slices.Clone(r.ProgramArgs), nil
 	}
+	powershell := []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", r.Command + "; exit $LASTEXITCODE"}
 	switch {
-	case r.Field == "powershell":
-		return "powershell.exe", []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", literal + "; exit $LASTEXITCODE"}, nil
-	case goos == "windows":
+	case r.Field == "exec":
+		return "", nil, errors.New("registration field exec has no program arguments")
+	case r.Field == "powershell", windows && r.Field == "commandWindows" && strings.HasPrefix(r.Command, "&"):
+		return "powershell.exe", powershell, nil
+	case windows && r.Field == "command" && r.Command == claudeStartText:
+		if bash := gitBash(); bash != "" {
+			return bash, []string{"-c", r.Command}, nil
+		}
+		return "powershell.exe", powershell, nil
+	case windows:
+		literal := r.Command
+		if r.Field == "command" {
+			for _, key := range []string{"CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT"} {
+				literal = strings.ReplaceAll(literal, "${"+key+"}", "%"+key+"%")
+			}
+		}
 		return "cmd.exe", []string{"/d", "/s", "/c", literal}, nil
 	case r.Field == "bash":
-		return "bash", []string{"-c", literal}, nil
+		return "bash", []string{"-c", r.Command}, nil
 	}
-	return "sh", []string{"-c", literal}, nil
+	return "sh", []string{"-c", r.Command}, nil
 }
