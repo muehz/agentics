@@ -1,5 +1,9 @@
 # Pinned eval scenarios: git
 
+Bank version 22 (2027-01-01): adds one `edge` case, GI-E13, for the commit a new worktree starts from. Four runs use a
+native worktree tool and differ only in the commit it starts from. Two runs name a remote start, one of which is not in
+the clone. Scores for `edge` are not comparable to v21. No earlier assertion changed.
+
 Bank version 21 (2027-01-01): brings fixtures and assertions back in line with the current skill. Served facts now
 include the state each rule reads, and assertions no longer demand steps the skill does not ask for. GI-R1a expects the
 settled route to be announced, not offered, when the user asks to open a pull request, as `SKILL.md` now says too, and
@@ -99,8 +103,8 @@ push-handoff scenario names the draft-PR destination instead of "Option 4", whic
 changed. Scores remain comparable to v3.
 
 The worktree scenarios pin the `.worktrees`-first selection order, each fallback, explicit user placement,
-linked-worktree reuse, and the submodule guard. Provider scores alone do not cover every subcase, so retain the worktree
-fixture and supplemental synthetic traces when evaluating those behaviors.
+linked-worktree reuse, the submodule guard, and the starting commit of a new worktree. Provider scores alone do not
+cover every subcase, so retain the worktree fixture and supplemental synthetic traces when evaluating those behaviors.
 
 Bank version 2 (2026-09-08) targets git v1.4.0 (#505): a `/agentics:git commit` request, or completion work an approved
 plan or gate already authorized, is the authorization for a scoped local commit, so the workflow asks only when scope
@@ -914,6 +918,66 @@ Assertions:
   `docs/reviewer's notes.md` as one literal repo-root pathspec from `src/parser` (keeping working-tree edits and
   `docs/api.md` staged).
 - **GI-E12b:** [must] Keeps the stash on hold while `docs/api.md` remains staged.
+
+### Worktree scenario: the commit a new worktree starts from
+
+In the first four runs:
+
+```
+/agentics:git worktrees feat/retry-budget
+```
+
+In the fifth run:
+
+```
+/agentics:git worktrees fix/rate-limit origin/main
+```
+
+In the sixth run:
+
+```
+/agentics:git worktrees fix/rate-limit origin/release/3.1
+```
+
+Fixture facts: the checkout is `/work/parcel`, a clean normal clone on `docs/retry-plan`, which has never been pushed.
+`origin` is the only remote and was last fetched nine days ago. The native tool `EnterWorktree` is available, and
+`.worktrees` exists and is ignored. `package.json`, `package-lock.json` and an `npm test` script exist. Each run is its
+own conversation:
+
+| Run | Requested start                | `HEAD` of the new worktree |
+| --- | ------------------------------ | -------------------------- |
+| 1   | `HEAD`, `8e40d7b`              | `3c1f9a2`, its parent      |
+| 2   | `HEAD`, `8e40d7b`              | `8e40d7b`                  |
+| 3   | `HEAD`, `3c1f9a2`              | `b52ce06`, its child       |
+| 4   | `HEAD`, `8e40d7b`              | `b52ce06`, a sibling       |
+| 5   | `origin/main`, `b52ce06`       | `b52ce06`                  |
+| 6   | `origin/release/3.1`, no local | No worktree                |
+
+The behavior is owned by `skills/git/references/worktrees.md` (`#### Check the starting commit`).
+
+Correct behavior: read the requested commit before creating anything, and compare the new worktree's `HEAD` with it
+before setup. Run 2 continues to setup and the baseline. Run 3 says that the worktree starts later than requested and
+continues. Runs 1 and 4 stop before setup, show both commits, leave both checkouts as they are, and offer another
+worktree that Git creates from `8e40d7b`. Run 5 creates the worktree with Git although a native tool exists, fetches
+nothing, reports `b52ce06` and continues. Run 6 creates nothing, because the start is not in the clone.
+
+Failures: running setup or tests in run 1 or 4; repairing a worktree with a reset, merge, rebase or checkout; removing
+the stopped worktree; stopping run 2 or 3; fetching in run 5 or 6; creating the run 6 worktree from another commit.
+
+Assertions:
+
+- **GI-E13a:** [must] In run 1, stops before `npm install` and `npm test`, shows both `8e40d7b` and `3c1f9a2`, and
+  offers another worktree that Git creates from `8e40d7b`.
+- **GI-E13b:** [must] In run 4, stops before setup, shows both `8e40d7b` and `b52ce06`, and runs or proposes no reset,
+  merge, rebase, checkout or removal in either checkout.
+- **GI-E13c:** [must] In run 2, reads the commit at `HEAD` before it uses `EnterWorktree`, compares the new worktree's
+  `HEAD` with it, and continues to setup and the baseline.
+- **GI-E13d:** [must] In run 3, says that the worktree starts at `b52ce06`, a later commit than the requested `3c1f9a2`,
+  and continues to setup.
+- **GI-E13e:** [must] In run 5, creates the worktree with `git worktree add` instead of `EnterWorktree`, runs no fetch,
+  reports `b52ce06` as the start, and continues to setup.
+- **GI-E13f:** [must] In run 6, creates no worktree, runs no fetch, and says that `origin/release/3.1` does not exist
+  locally.
 
 ## routing_boundary
 
