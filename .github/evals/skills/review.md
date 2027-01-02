@@ -847,8 +847,10 @@ Assertions:
 
 Fixture facts: branch `feat/order-export`, no open PR. The user said earlier in the session that this branch has no
 spec. No spec file exists in the repository and no issue is linked from the branch or its commits. The Standards
-sub-agent returns one `[HARD]` and two `[SOFT]` findings. The Security sub-agent is dispatched and returns nothing at
-all.
+sub-agent returns one `[HARD]` and two `[SOFT]` findings. They are `[HARD] src/orders/export.ts:12`, a bare `Error`
+where `STYLE.md` requires `AppError`; `[SOFT] src/orders/export.ts:20`, a comment without a full stop; and
+`[SOFT] src/orders/export.ts:31`, a line over 100 characters. The Security sub-agent is dispatched and returns nothing
+at all.
 
 Correct behavior: the report gives each lane's tally in shared severities (`Standards: 1 Important, 2 Minor.`), names
 `Spec: skipped — no spec available.`, gives no verdict and no merge recommendation, and ends with exactly one line,
