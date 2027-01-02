@@ -168,7 +168,8 @@ Present findings under one heading per axis:
 ```
 
 Do **not** merge, rerank, or reconcile findings across axes. The user reads them independently. Light cleaning never
-removes a finding, a location, a note on scope that was not reviewed, or the number of cosmetic findings left out.
+removes a finding, its evidence or citation, a location, a note on scope that was not reviewed, or the number of
+cosmetic findings left out.
 
 When repository guidance defines a per-finding field schema, such as Rule / Evidence / Source, the schema replaces the
 lane's own default finding shape. Carry each finding in that schema verbatim, field for field. Keep repository labels.
@@ -197,9 +198,10 @@ cleared 75 and 1 candidate is unsettled), list the unsettled candidate in `Not r
 
 Put any run notes, limits, or unrun commands **above** the closing tally and `Lanes:` line (inside the relevant lane or
 before the summary). Close with a one-line tally per lane, counting open findings by shared severity. Informational
-findings are listed and not counted. Before you write a Standards or Spec tally, count the findings listed under that
-lane's heading. If the two differ, restore the missing finding or correct the number. Count a grouped finding once.
-Cosmetic findings left out at the user's request stay out of the tally, and the lane's section says how many there were:
+findings are listed and not counted. Before you write a Standards or Spec tally, count the Critical, Important and Minor
+findings listed under that lane's heading. If the two differ, restore the missing finding or correct the number. Count a
+grouped finding once. Cosmetic findings left out at the user's request stay out of the tally, and the lane's section
+says how many there were:
 
 > Standards: <I> Important, <M> Minor. Spec: <I> Important. Security ({fast | full}): <C> Critical, <I> Important, <M>
 > Minor{; incomplete: ...}.

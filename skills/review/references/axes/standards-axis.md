@@ -77,14 +77,17 @@ Judgement calls (standard is ambiguous or the violation is minor):
 
 The report has no length limit. Follow these rules:
 
-- **Clean lane.** If you find no violations, say so in one sentence. Do not list the checks that passed.
+- **Clean lane.** If you find no violations, say so in one sentence and give no counts. Do not list the checks that
+  passed.
 - **Every finding.** List every distinct finding with its location, its evidence and the standard it breaks (file +
   section or rule). A check weakening cites the changed line and the check weakening reference instead. Never drop,
   shorten or merge different findings to save space.
-- **Repeats.** When the diff breaks one rule in several places, write one finding and list every location in it.
+- **Repeats.** When the diff breaks one rule in several places, write one finding and list every location in it. Group
+  only locations with the same label.
 - **Unreviewed scope.** Name each changed file or part of the diff that you did not read, and say why.
 - **Cosmetic limit.** A user's limit on cosmetic findings applies only to cosmetic `[SOFT]` findings: formatting,
-  comment wording and similar points that change nothing when the code runs. List every `[HARD]` finding and every other
-  `[SOFT]` finding. Say how many you left out: `<N> cosmetic findings left out at your request.`
+  comment wording and similar points that change nothing when the code runs. A check weakening is never cosmetic. List
+  every `[HARD]` finding and every other `[SOFT]` finding. Say how many you left out:
+  `<N> cosmetic findings left out at your request.`
 - **Closing counts.** End with the number of `[HARD]` and `[SOFT]` findings. Count the findings you listed and correct
   any difference. A grouped finding counts once. Findings left out are not in the counts.

@@ -101,7 +101,7 @@ says.
 The report has no length limit. Follow these rules:
 
 - **Clean lane.** If the diff fully satisfies the spec or brief with no additions, say so in one sentence. Then give the
-  per-requirement table.
+  per-requirement table and no counts.
 - **Every finding.** List every distinct finding with its location and evidence, including one near the end of a long
   diff. Quote the spec or brief for every finding in categories (a) and (c). Never drop, shorten or merge different
   findings to save space.
