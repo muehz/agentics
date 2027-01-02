@@ -1039,7 +1039,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 23: Evaluate complete review findings
 
-- [ ] Complete task-23
+- [x] Complete task-23
 
 **ID:** task-23 **Dependencies:** task-22 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-18, `spec.md` SC-24, `spec.md` SC-25
 
