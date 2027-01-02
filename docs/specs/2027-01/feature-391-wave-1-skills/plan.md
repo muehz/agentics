@@ -1647,16 +1647,25 @@ section 1 does not cover. These additions fill the gaps and reverse no decision.
 - **Newest check run of another app.** An unfinished entry with no start time is the newest. Entries with equal start
   times are all kept as separate checks.
 - **The run itself.** An unfinished newest run is `pending`, even when every listed job has passed. A finished newest run
-  with no jobs is `completed` with the run's own conclusion, and is clean only when that is `success`, `neutral` or
-  `skipped`.
+  with no jobs is `completed` with the run's own conclusion. The run is an entry of its own and never changes the state
+  of its completed jobs, so a failed job in an unfinished run still counts as a failure.
+- **Clean.** Only `success`, `neutral` and `skipped` are clean, for every check and every finished run. Anything else,
+  such as `stale`, is named.
 - **Ambiguous attempt.** A job whose `run_attempt` differs from its run's is `uncertain`. It means a rerun started during
-  the read.
+  the read. Check this before the state table.
 - **Conclusions.** The read returns each check's raw conclusion with its state, and the caller decides what fails. `gh`
   reports `failure`, `timed_out`, `startup_failure` and `action_required`, and commit statuses of `failure` or `error`.
   Triage keeps repairing `failure` and `timed_out`, and lists the other two as needing the user. `cancelled` is named and
   is neither failing nor clean.
 - **Reviews.** Reviews, review requests and threads are only collected here, each with its account, commit and time. The
   watch decides which are current.
+- **Reporting a failure.** Record the PR's title, state and base, and each check's name, ID and URL. A failing commit
+  status is quoted by its description and target URL. A run with no jobs is quoted by its conclusion and URL.
+- **Other places in `gh`.** `skills/gh/references/github-mcp-toolsets.md` also recommends the old check read, so task-2
+  changes that row too.
+- **Cases (task-1).** The existing case `GH-H1` requires the GitHub MCP for this read, so its assertion changes with the
+  contract. New cases also cover a running replacement, equal names from two workflows and from two events, an ambiguous
+  attempt, an unfinished run whose listed jobs passed, and a head that moves once or twice.
 - **Changed head.** Read once more from the start. A second change makes the read incomplete.
 - **Partial read.** `gh`'s check summary may continue when only review pages failed, and says that the read is
   incomplete.
