@@ -149,12 +149,24 @@ Detailed mechanics for items 2–8 of [Pull request creation workflow](../SKILL.
 
 ## PR check-failure workflow
 
-1. **Read the PR.** Call `pull_request_read` (method: `get`) for title, state, base, and head SHA.
-2. **List check runs.** Call `pull_request_read` (method: `get_check_runs`). Record each failing run's exact **name**,
-   **id**, and **details URL**.
-3. **Fetch annotations for each failing run.** Neither `get_status` nor `get_check_runs` returns annotations, and no MCP
-   tool returns them at all. Use the standing Checks API exception below, one call per failing run id (off `github.com`,
-   pass `--hostname {host}`):
+1. **Read the current state.** Follow [pull-requests/pr-state.md](pull-requests/pr-state.md) from start to end. Do not
+   pick failing checks from any other list: GitHub also lists failures that a rerun has replaced.
+2. **Choose what to report.** Record the PR's title, state and base. The rules below belong to this workflow, not to the
+   shared read:
+    - **Failing:** a `completed` check or run with `failure`, `timed_out`, `startup_failure` or `action_required`, and a
+      commit status of `failure` or `error`. Record the exact **name**, **ID** and **URL**.
+    - **Failing run:** report its failing jobs. Report the run itself, by its conclusion and URL, only when it has no
+      jobs or none of its jobs failed.
+    - **Failing commit status:** quote its description and target URL. It has no annotations, so skip steps 3 and 4.
+    - **Cancelled:** name `cancelled` checks apart. They are neither failing nor clean.
+    - **Everything else that is not clean:** name each `pending` or `uncertain` check, and any other conclusion, as
+      such.
+    - **Incomplete read:** say so first, as pr-state.md requires, even when the user wants only a yes. Continue the
+      summary as normal when only reviews, review requests or threads are missing. When it is incomplete for any other
+      reason, mark the results as partial.
+3. **Fetch annotations for each failing check run.** A job's ID is also its check run ID. No MCP tool returns
+   annotations. Use the standing Checks API exception below, one call per failing check run ID (off `github.com`, pass
+   `--hostname {host}`):
 
 ```bash
 # bash: annotations for one failing check run
@@ -166,7 +178,7 @@ gh api /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations --paginate
 gh api /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations --paginate
 ```
 
-4. **Fall back to logs when a run has no annotations.** Use `get_job_logs` for the failing Actions job rather than
+4. **Fall back to logs when a check run has no annotations.** Use `get_job_logs` for the failing Actions job rather than
    guessing the cause.
 5. **Summarize.** Give the summary in the session with exact check names, run ids, links, and the verbatim annotation
    `file:line` message text (or state explicitly that annotations are missing and quote `get_job_logs`). Quote what the
