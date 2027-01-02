@@ -29,8 +29,8 @@ records how the user applies that last one to programs the guard does not know.
 - **Behavior:** the two rules disregard a `.env` or `.git` occurrence that sits in an understood part of a plain command
   chain.
 - **Interfaces:** the guard's allow or refuse decision changes only toward allowing; findings and messages stay the same.
-- **Files and modules:** `hooks/go/internal/commandguard`, its tests, adapter tests in `hooks/go/cmd/hook`, and
-  `hooks/REFERENCE.md`.
+- **Files and modules:** `hooks/go/internal/commandguard`, its tests, adapter tests in `hooks/go/cmd/hook`,
+  `hooks/go/domain-inventory.md` and `hooks/REFERENCE.md`.
 - **Unchanged:** the existing whole-command proof, the parsed deletion checks, the secrets guard and every other rule.
 - **Rejected shape:** requiring every part of the command to be understood.
 
@@ -41,7 +41,8 @@ records how the user applies that last one to programs the guard does not know.
 - **Understood part:** a part whose command and options are on a closed list, so the guard knows the role of every
   argument, and no argument is a protected path being deleted, a program to run or text to execute.
 - **Passes something onward:** the part writes a file, pipes into another part or sets a variable. Writing a file means
-  `tee` or an output redirection, except to `/dev/null` or to another file descriptor.
+  `tee` or an output redirection, except to `/dev/null` or to another file descriptor. A `cd` or `pushd` into a
+  protected path also passes it onward, because the working directory carries the path.
 
 ### Decision order
 
@@ -59,12 +60,13 @@ records how the user applies that last one to programs the guard does not know.
 | The command is a POSIX shell command that parses completely | PowerShell, `cmd`, a parse failure |
 | It is a plain chain: parts joined by `;`, `&&`, `\|\|`, a new line or `\|` | Loops, `if`, `case`, `select`, `( )` and `{ }` groups, function definitions, `&`, command and process substitution, `exec` |
 | No part changes what a later command name runs | A function, `alias`, `source`, `.`, `eval`, `trap`, `hash`, `enable`, an assignment to `PATH` |
-| No part that is not understood uses `$_` or `${_}` | Any such use |
+| No part uses `$_` or `${_}` | Any such use |
+| No part is a shell builtin that can list or re-evaluate shell state, and the command text, quoted or not, holds no `$BASH`, `${BASH`, `PS4=` or `PS4+=` | `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `getopts`, `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `printf -v`, `test` or `[` with `-v`, `-R` or a `[` in a word; `set` beyond error-handling and tracing options; `export` and `unset` beyond plain names (an `export` value may not hold `[`); a bare `set`, `export` or `unset` |
 | When a part that holds a protected name passes something onward, every part is understood | An unknown part anywhere in that case |
 | No `del` or `erase` has a switch or a word the existing check cannot read as a plain path | `del` or `erase` with a leading `/` or `-`, or a non-literal word |
 
 Text inside single quotes, or inside a here-document with a quoted delimiter, is data and not shell syntax. It does not
-count as a substitution, a group or a keyword.
+count as a substitution, a group or a keyword. The `BASH` and `PS4` condition reads quoted text too.
 
 ### Part-level conditions
 
@@ -94,8 +96,8 @@ confirmation):
 | `git log` | `-n`, `-<count>`, `--oneline`, `--stat`, `--name-only`, `--name-status`, `--format`, `--pretty`, revisions and paths |
 | `git status` | `-s`, `--short`, `--porcelain`, `-b`, `--branch`, paths |
 | `grep` | Also `--include`, `--exclude`, `--exclude-dir` |
-| `rg` without `--no-config` | Only its search pattern and `-g` or `--glob` values are disregarded, never the paths it searches, because an inherited configuration can run a preprocessor on those paths |
-| `docker run` | Also `-v` and `--volume` when the value ends `:ro` (assumed, pending author confirmation); for this check the child after the image must be a read-only understood command, with `--mount` as with `-v`: `ls`, `git status`, `git log`, `head`, `tail`, `wc`, `stat`, `cat`, `grep` or `rg` |
+| `rg` without `--no-config` | Only its search pattern and `-g` or `--glob` values are disregarded, never the paths it searches, because an inherited configuration can run a preprocessor on those paths. It is not understood when any part of the command writes a file, because that preprocessor would run on a file the same command wrote |
+| `docker run` | Also `-v` and `--volume` when the value ends `:ro` (assumed, pending author confirmation); for this check the child after the image must be a read-only understood command, with `--mount` as with `-v`: `ls`, `git status`, `git log`, `head`, `tail`, `wc`, `stat`, `cat`, `grep` or `rg --no-config` |
 
 `git` accepts only `--no-pager` and `-P` ahead of `log` or `status`. Because git can hand its output to a program, a
 `git log` or `git status` outside a container counts as understood only when every part of the command is on these lists
@@ -136,6 +138,9 @@ anything else, including a commit message, is judged by the text rules.
     - container child: a `docker run` whose child writes, in a chain that also holds `head`
     - writing over: `rm alpha.tmp; echo x > .env`
     - unknown part holding the name: `rm alpha.tmp; remover .env`
+    - shell state: `rm alpha.tmp; ls .env; declare -p _ | remover`
+    - command text in a variable: `rm alpha.tmp; ls .env; remover "$BASH_EXECUTION_STRING"`
+    - `rg` beside a written file: `rm alpha.tmp; echo x > notes.txt; rg -n 'process\.env' catalog`
 5. `rm catalog/.env`, alone and after another command, is refused.
 6. Every existing command guard and adapter test keeps its expected result, so no command allowed today is refused and
    no refused control in those tests is allowed.

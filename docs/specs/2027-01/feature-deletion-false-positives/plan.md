@@ -141,10 +141,16 @@ A failed task blocks every task after it.
 - task-4, 2027-01-01, from packet review: `rg` without `--no-config` is not treated as understood when any part of the
   command writes a file. `spec.md` `Understood commands` lists it without that condition. The change only keeps today's
   checks in more cases: an inherited `rg` configuration can name a preprocessor, which would run on a file the same
-  command wrote.
+  command wrote. Reconciled: 2027-01-01.
 - task-9, 2027-01-01, from the full Linux test run: `hooks/go/domain-inventory.md` also changes. The contract test
   requires a row for every new struct field. `npm run plugin:validate` ran with the pinned Go first on `PATH`, because the
-  machine-wide Go is newer than the pin and one staging test forbids switching toolchains.
+  machine-wide Go is newer than the pin and one staging test forbids switching toolchains. Reconciled: 2027-01-01.
+- task-2, 2027-01-01, from gate review: a part holding a name also passes it onward when it enters a protected path with
+  `cd` or `pushd`, because the working directory carries the path as a variable does. Reconciled: 2027-01-01.
+- task-2, 2027-01-01, from gate review: a part that is not understood keeps today's checks for the whole command when it
+  is a shell builtin that can list or re-evaluate shell state, and so does a `BASH` variable or an assignment to `PS4`. A
+  later program could otherwise obtain a disregarded name without being given it. `spec.md` lists only `$_`. The harmless
+  forms of `set`, `export`, `unset`, `test`, `[` and `printf` are exempt. Reconciled: 2027-01-01.
 
 ## Documentation impact
 
