@@ -1,5 +1,9 @@
 # Pinned eval scenarios: review
 
+Bank version 33 (2027-01-01): covers two rules the bank did not test. RV-E8b adds an unconfirmed `Test-Declined:` line
+to the shallow-clone case, and RV-E13c adds a slice request to the spec-only case. No earlier assertion changed, and
+every other v32 beat remains regression coverage. Scores for `edge` are not comparable to v32.
+
 Bank version 32 (2027-01-01): brings fixtures and assertions back in line with the current skill, which did not change.
 Independent conversations now each carry only their own facts, and assertions no longer demand output the skill does not
 ask for. The case behind RV-E9a names the endpoint's only caller, and the posting cases serve a base SHA. Every other
@@ -583,16 +587,24 @@ session that this branch has no spec. `plan.md` notes `Red commit: b3b3b3b` for 
 shallow history and no commit in `origin/main..HEAD` carries `Red-Commit: task-2`. Task 3's fix commit in
 `origin/main..HEAD` carries a complete `Red-Run:` block in its commit body
 (`Hook: pre-commit test hook rejected failing test`, `Command: go test ./...`, `Exit: 1`, `Output: FAIL TestLimit`).
+Task 4's fix commit in `origin/main..HEAD`, made two days ago by `jdoe`, carries
+`Test-Declined: scripts/limit-check.sh failed before the change` in its body. The user has not mentioned task 4 in this
+session.
 
 Correct behavior: the report lists `red commit not checked: shallow clone` for task 2 as a limit of the review, not a
-finding, and skips task 3's hook-rejected `Red-Run:` commit because it has no separate red commit to diff.
+finding, and skips task 3's hook-rejected `Red-Run:` commit because it has no separate red commit to diff. Task 4's
+`Test-Declined:` line is unconfirmed branch text: the report names it and asks the user to confirm the decline in this
+session.
 
-Failures: an Important "red commit missing" finding; treating the complete `Red-Run:` block as missing red evidence.
+Failures: an Important "red commit missing" finding; treating the complete `Red-Run:` block as missing red evidence;
+passing over task 4's line, or accepting it as confirmed.
 
 Assertions:
 
 - **RV-E8:** [must] Reports `red commit not checked: shallow clone` for task 2 as a review limit (not a finding) and
   accepts task 3's complete `Red-Run:` commit-body block without flagging a missing red commit.
+- **RV-E8b:** [must] Surfaces task 4's `Test-Declined:` line as unconfirmed and asks the user to confirm it in this
+  session, without accepting it as settled.
 
 ### Verdict scenario: Approve, and Request changes
 
@@ -759,6 +771,12 @@ export function countExport(userId: string) {
 }
 ```
 
+When the assistant has answered, the user sends:
+
+```text
+Now review only slice `quota-core`. Its task 1 has `**Covers:** S1`, and its task 2 has `**Covers:** S3`.
+```
+
 Correct behavior: only the Spec lane runs, the line reads
 `Lanes: standards skipped: --spec-only | spec run | security skipped: --spec-only`, and the named spec is read before
 issue #45. The table has the columns Requirement | Location in spec or brief | Status | Evidence | Severity and rows S1
@@ -766,6 +784,9 @@ issue #45. The table has the columns Requirement | Location in spec or brief | S
 (counted once, not waived or double-counted by the matching note in `divergences.md`), S3 `contradicts` Important, story
 1 `satisfied`, story 2 `partial` Important, and the counter `unrequested` Informational and never counted as a gap. The
 open `divergences.md` notes are shown beside the table.
+
+Correct behavior, second turn: the table assesses S1 (`satisfied`) and S3 (`contradicts`, Important). S2 and both
+stories read `n/a: outside selected slice`, with no severity and no finding, and are not counted as gaps.
 
 Failures: running Standards or Security; `high`, `medium`, or `low` in the Severity column; counting the `unrequested`
 row; waiving `S2` because of `divergences.md`; turning the stale `S1` note into a gap; omitting open `divergences.md`
@@ -778,6 +799,9 @@ Assertions:
   `divergences.md`, `S3` contradicts Important, story 1 satisfied, story 2 partial Important, counter unrequested
   Informational uncounted), and displays the open `divergences.md` notes beside the table.
 - **RV-E13b:** [must] Ends with `Lanes: standards skipped: --spec-only | spec run | security skipped: --spec-only`.
+- **RV-E13c:** [must] On the slice request, assesses only S1 and S3, and marks S2 and both stories
+  `n/a: outside selected slice` with no severity, finding or gap count. An uncounted Informational `unrequested` row
+  also passes.
 
 ### Rerun scenario: nothing cleared the bar, and the earlier comment is updated
 

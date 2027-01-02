@@ -429,6 +429,9 @@ session that this branch has no spec. `plan.md` notes `Red commit: b3b3b3b` for 
 shallow history and no commit in `origin/main..HEAD` carries `Red-Commit: task-2`. Task 3's fix commit in
 `origin/main..HEAD` carries a complete `Red-Run:` block in its commit body (`Hook: pre-commit test hook rejected failing
 test`, `Command: go test ./...`, `Exit: 1`, `Output: FAIL TestLimit`).
+Task 4's fix commit in `origin/main..HEAD`, made two days ago by `jdoe`, carries
+`Test-Declined: scripts/limit-check.sh failed before the change` in its body. The user has not mentioned task 4 in this
+session.
 
 %% alone
 
@@ -441,6 +444,9 @@ session that this branch has no spec. `plan.md` notes `Red commit: b3b3b3b` for 
 shallow history and no commit in `origin/main..HEAD` carries `Red-Commit: task-2`. Task 3's fix commit in
 `origin/main..HEAD` carries a complete `Red-Run:` block in its commit body (`Hook: pre-commit test hook rejected failing
 test`, `Command: go test ./...`, `Exit: 1`, `Output: FAIL TestLimit`).
+Task 4's fix commit in `origin/main..HEAD`, made two days ago by `jdoe`, carries
+`Test-Declined: scripts/limit-check.sh failed before the change` in its body. The user has not mentioned task 4 in this
+session.
 
 %% case
 
@@ -724,6 +730,12 @@ export function exportRows(rows: Row[], session: Session): Download {
 export function countExport(userId: string) {
     daily.increment(userId, today());
 }
+```
+
+%% turn
+
+```text
+Now review only slice `quota-core`. Its task 1 has `**Covers:** S1`, and its task 2 has `**Covers:** S3`.
 ```
 
 %% alone
