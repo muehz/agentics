@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('agx-windows-amd64.exe', 'agx-windows-arm64.exe')]
     [string]$Name,
-    [switch]$LocationKey
+    [switch]$LocationKey,
+    [switch]$Install
 )
 
 $ErrorActionPreference = 'Stop'
@@ -110,6 +111,69 @@ function Test-ReleaseChecksums($path) {
     return $found -and $published[$Name] -eq $want
 }
 
+# Save the verified guard as bin/agx.exe. The caller already has its answer, so
+# no failure in here may change the exit code or the output.
+function Save-Guard($source) {
+    $mutex = $null
+    $held = $false
+    try {
+        $root = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..'))
+        $dir = [IO.Path]::Combine($root, 'bin')
+        $target = [IO.Path]::Combine($dir, 'agx.exe')
+        # Windows paths ignore case, and a mutex name cannot hold a backslash.
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $id = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($root.ToUpperInvariant()))).Replace('-', '') }
+        finally { $sha.Dispose() }
+        $mutex = [Threading.Mutex]::new($false, "Global\agx-install-$id")
+        try { $held = $mutex.WaitOne(2000) }
+        catch [Threading.AbandonedMutexException] { $held = $true }
+        if (!$held) { return }
+
+        # A missing folder, or a folder at the target, makes the file calls below fail.
+        if (((Get-Attributes $dir) -bor (Get-Attributes $target)) -band [IO.FileAttributes]::ReparsePoint) { return }
+        $new = $null
+        $current = Test-Digest $target
+        if (!$current) {
+            $id = [Guid]::NewGuid()
+            $new = [IO.Path]::Combine($dir, ".agx.exe.part.$id")
+            $old = [IO.Path]::Combine($dir, ".agx.exe.old.$id")
+            try {
+                # A new file takes the folder's permissions and no read-only flag.
+                [IO.File]::WriteAllBytes($new, [IO.File]::ReadAllBytes($source))
+                if (!(Test-Digest $new)) { throw 'the copy does not match hooks/SHA256SUMS' }
+                if ($null -ne (Get-Attributes $target)) {
+                    try { [IO.File]::Replace($new, $target, $old) }
+                    catch {
+                        # Windows can refuse to replace a file but still let it
+                        # be renamed. A refused replacement may already have
+                        # renamed it.
+                        if ($null -ne (Get-Attributes $target)) { [IO.File]::Move($target, $old) }
+                    }
+                }
+                if ($null -eq (Get-Attributes $target)) { [IO.File]::Move($new, $target) }
+            } catch { } # The digest check below decides what to keep.
+            if ($null -eq (Get-Attributes $target) -and $null -ne (Get-Attributes $old)) { [IO.File]::Move($old, $target) }
+            $current = Test-Digest $target
+        }
+        # An old copy may be the only guard left until the new one is in place.
+        # Before that, remove only this start's part file.
+        $stale = @($new)
+        if ($current) { $stale = [IO.Directory]::GetFiles($dir, '.agx.exe.old.*') + [IO.Directory]::GetFiles($dir, '.agx.exe.part.*') }
+        foreach ($path in $stale) {
+            # Windows does not delete a read-only file. A running copy stays
+            # until a later start.
+            try {
+                [IO.File]::SetAttributes($path, [IO.FileAttributes]::Normal)
+                [IO.File]::Delete($path)
+            } catch { }
+        }
+    } catch { # A later start tries again.
+    } finally {
+        if ($held) { $mutex.ReleaseMutex() }
+        if ($mutex) { $mutex.Dispose() }
+    }
+}
+
 $part = $null
 try {
     $manifest = [IO.Path]::Combine($PSScriptRoot, 'SHA256SUMS')
@@ -136,6 +200,7 @@ try {
     $installed = [IO.Path]::Combine($bin, $Name)
     if (-not ((Get-Attributes $bin) -band [IO.FileAttributes]::ReparsePoint) -and (Test-Digest $installed)) {
         Write-Resolution $installed 'installed'
+        if ($Install) { Save-Guard $installed }
         exit 0
     }
     $cacheRoot = $env:LOCALAPPDATA
@@ -147,6 +212,7 @@ try {
     $dir = Get-CacheDirectory $false
     if ($dir -and (Test-Digest $dest)) {
         Write-Resolution $dest $key
+        if ($Install) { Save-Guard $dest }
         exit 0
     }
     if ($env:AGX_NO_FETCH) { throw 'fetch disabled; preseed the matching runtime in hooks/bin' }
@@ -193,6 +259,7 @@ try {
     }
     if (!(Get-CacheDirectory $false) -or !(Test-Digest $dest)) { throw 'published runtime failed verification' }
     Write-Resolution $dest $key
+    if ($Install) { Save-Guard $dest }
 } catch {
     if (!$LocationKey -or $env:AGX_DEBUG) {
         [Console]::Error.WriteLine("agx: cannot provision runtime; verify hooks/SHA256SUMS, cache and release access: $_")

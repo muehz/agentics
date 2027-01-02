@@ -36,8 +36,9 @@ exit /b %HOOK_STATUS%
 :resolve_key
 REM Only an ASCII location key crosses the cmd code-page boundary. The nested
 REM command expands the installed script path once, inside double quotes.
+REM Only session start passes -Install, so a guarded call never writes to bin.
 set "HOOK_KEY="
-for /f "usebackq delims=" %%k in (`""%%HOOK_PS%%" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%%HOOK_ROOT%%fetch-hook.ps1" -Name %HOOK_NAME% -LocationKey"`) do set "HOOK_KEY=%%k"
+for /f "usebackq delims=" %%k in (`""%%HOOK_PS%%" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%%HOOK_ROOT%%fetch-hook.ps1" -Name %HOOK_NAME% -LocationKey %~1"`) do set "HOOK_KEY=%%k"
 if not defined HOOK_KEY exit /b 1
 set "HOOK_EXE=%LOCALAPPDATA%\%HOOK_KEY%"
 if "%HOOK_KEY%"=="installed" set "HOOK_EXE=%HOOK_ROOT%bin\%HOOK_NAME%"
@@ -69,7 +70,11 @@ goto pre_tool_status
 
 :startup
 if not "%~3"=="" exit /b 0
-call :resolve_key 2>nul
+REM Codex ties hook trust to the plugin folder's contents and skips the hooks
+REM after a change, so its session start must not install the guard there.
+set "HOOK_INSTALL="
+for %%p in (claude-code copilot antigravity) do if /i "%~1"=="%%p" set "HOOK_INSTALL=-Install"
+call :resolve_key %HOOK_INSTALL% 2>nul
 if not defined HOOK_KEY exit /b 0
 set "AGX_SOURCE_DIGEST="
 "%HOOK_EXE%" --startup-hint "%~1" "%HOOK_ROOT%.." 2>nul

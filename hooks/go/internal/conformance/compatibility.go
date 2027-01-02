@@ -78,23 +78,15 @@ type compatibilityRoute struct {
 func (r compatibilityRoute) runsOn(goos string) bool { return r.goos == "" || r.goos == goos }
 
 // acceptedCompatibilityRoutes reads the configs and returns the complete route
-// set they match. A tool is compared with its direct set when its guarded call
-// starts the guard without the dispatcher, and with the dispatcher set
-// otherwise, so a mix of the two matches neither.
+// set, which they must match.
 func acceptedCompatibilityRoutes(repoRoot string) ([]compatibilityRoute, error) {
 	all, err := registration.Read(filepath.Join(repoRoot, "hooks"))
 	if err != nil {
 		return nil, err
 	}
-	direct := make(map[surface.ID]bool)
-	for _, r := range all {
-		if r.Event == r.Surface.PreToolEvent() && guardPath.MatchString(r.Command) {
-			direct[r.Surface] = true
-		}
-	}
 	var expected []compatibilityRoute
 	for _, id := range []surface.ID{surface.ClaudeCode, surface.Copilot, surface.Codex, surface.Antigravity} {
-		expected = append(expected, compatibilityRoutes(id, direct[id])...)
+		expected = append(expected, compatibilityRoutes(id)...)
 	}
 	if err := checkCompatibilityRoutes(all, expected); err != nil {
 		return nil, err
@@ -104,9 +96,9 @@ func acceptedCompatibilityRoutes(repoRoot string) ([]compatibilityRoute, error) 
 
 // This roster is independent of the checked-out configs. Enabling a new field
 // requires an explicit native invocation and fixtures for a released runtime.
-// Session start comes first because it will install the guard that the direct
-// forms launch.
-func compatibilityRoutes(id surface.ID, direct bool) []compatibilityRoute {
+// Session start comes first because on Windows it installs the guard that the
+// direct forms launch.
+func compatibilityRoutes(id surface.ID) []compatibilityRoute {
 	type launch struct{ goos, field, command string }
 	startEvent, startMatcher, guardMatcher := "SessionStart", "", "*"
 	var start, guard []launch
@@ -114,40 +106,26 @@ func compatibilityRoutes(id surface.ID, direct bool) []compatibilityRoute {
 	var onFailure string
 	switch id {
 	case surface.ClaudeCode:
-		const wrapper = `"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd"`
-		startMatcher, guardMatcher = "startup", `^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$`
-		start = []launch{{"linux", "command", wrapper + " claude-code startup"}}
-		guard = []launch{{"linux", "command", wrapper + " claude-code pre-tool"}}
-		if direct {
-			startMatcher = directStartMatcher
-			start = []launch{{"linux", "command", claudeDirectStart}}
-			guard = []launch{{"linux", "command", claudeDirectProgram}}
-			programArgs, onFailure = []string{"claude-code", "pre-tool"}, "block"
-		}
+		startMatcher, guardMatcher = directStartMatcher, `^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$`
+		start = []launch{{"linux", "command", claudeDirectStart}}
+		guard = []launch{{"linux", "command", claudeDirectProgram}}
+		programArgs, onFailure = []string{"claude-code", "pre-tool"}, "block"
 	case surface.Copilot:
-		const wrapper, psWrapper = `"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd"`, `& "$env:COPILOT_PLUGIN_ROOT\hooks\run-hook.cmd"`
 		startEvent, guardMatcher = "sessionStart", ".*"
-		start = []launch{{"linux", "bash", wrapper + " copilot startup"}, {"windows", "powershell", psWrapper + " copilot startup"}}
-		guard = []launch{{"linux", "bash", wrapper + " copilot pre-tool"}, {"windows", "powershell", psWrapper + " copilot pre-tool"}}
-		if direct {
-			guard = []launch{{"", "exec", copilotDirectProgram}}
-			programArgs = []string{"copilot", "pre-tool"}
+		start = []launch{
+			{"linux", "bash", `"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd" copilot startup`},
+			{"windows", "powershell", `& "$env:COPILOT_PLUGIN_ROOT\hooks\run-hook.cmd" copilot startup`},
 		}
+		guard = []launch{{"", "exec", copilotDirectProgram}}
+		programArgs = []string{"copilot", "pre-tool"}
 	case surface.Codex:
 		const wrapper, winWrapper = `"${PLUGIN_ROOT}/hooks/run-hook.cmd"`, `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd"`
 		startMatcher = "startup"
-		winStart, winGuard := winWrapper+" codex startup", winWrapper+" codex pre-tool"
-		if direct {
-			startMatcher, winStart, winGuard = directStartMatcher, codexDirectStart, codexDirectGuard
-		}
-		start = []launch{{"linux", "command", wrapper + " codex startup"}, {"windows", "commandWindows", winStart}}
-		guard = []launch{{"linux", "command", wrapper + " codex pre-tool"}, {"windows", "commandWindows", winGuard}}
+		start = []launch{{"linux", "command", wrapper + " codex startup"}, {"windows", "commandWindows", winWrapper + " codex startup"}}
+		guard = []launch{{"linux", "command", wrapper + " codex pre-tool"}, {"windows", "commandWindows", winWrapper + " codex pre-tool"}}
 	case surface.Antigravity:
 		start = []launch{{"linux", "command", `"./hooks/run-hook.cmd" antigravity startup`}}
-		guard = []launch{{"linux", "command", `"./hooks/run-hook.cmd" antigravity pre-tool`}}
-		if direct {
-			guard = []launch{{"linux", "command", antigravityDirectGuard}}
-		}
+		guard = []launch{{"linux", "command", antigravityDirectGuard}}
 	}
 	var routes []compatibilityRoute
 	for _, l := range start {

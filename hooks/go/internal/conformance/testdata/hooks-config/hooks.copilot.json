@@ -5,8 +5,8 @@
             {
                 "type": "command",
                 "matcher": ".*",
-                "bash": "\"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd\" copilot pre-tool",
-                "powershell": "& \"$env:COPILOT_PLUGIN_ROOT\\hooks\\run-hook.cmd\" copilot pre-tool",
+                "exec": "${COPILOT_PLUGIN_ROOT}/bin/agx",
+                "args": ["copilot", "pre-tool"],
                 "timeoutSec": 25
             }
         ],

@@ -113,13 +113,18 @@ acknowledgment, not a checked approval. `release-guardian` has no warn mode, ski
 
 ## If the binary is missing
 
-The guards run from a binary for your platform. If no verified copy is installed or cached, the hook first checks the
-plugin version's GitHub Release `SHA256SUMS` against the runtime checksums in the installed `hooks/SHA256SUMS`. Only
-when they agree does it download the binary, verify its hash and cache it. Later calls verify the cached bytes locally
-and need no network. If either download fails, the checksums disagree or fetching is disabled with `AGX_NO_FETCH` on a
-cache miss, guarded tool calls are **denied**. Overriding the download host with `AGX_RELEASE_URL` changes only where
-bytes are fetched from and never supplies trust or bypasses `hooks/SHA256SUMS`. A launcher run directly from a source
-checkout likewise trusts only `hooks/SHA256SUMS` and ignores `hooks/BUILD-SHA256SUMS`. To install offline, follow the
+The guards run from a binary for your platform. On Windows, session start on Claude Code, Copilot CLI and Antigravity
+saves it in the plugin folder as `bin/agx.exe`, and each call starts that file. After an update, start a new session so
+that the saved file matches the plugin. Until then, calls can be blocked.
+[How each tool starts the guard](REFERENCE.md#how-each-tool-starts-the-guard) covers the other systems and Codex.
+
+If no verified copy is installed or cached, the hook first checks the plugin version's GitHub Release `SHA256SUMS`
+against the runtime checksums in the installed `hooks/SHA256SUMS`. Only when they agree does it download the binary,
+verify its hash and cache it. Later calls verify the cached bytes locally and need no network. If either download fails,
+the checksums disagree or fetching is disabled with `AGX_NO_FETCH` on a cache miss, guarded tool calls are **denied**.
+Overriding the download host with `AGX_RELEASE_URL` changes only where bytes are fetched from and never supplies trust
+or bypasses `hooks/SHA256SUMS`. A launcher run directly from a source checkout likewise trusts only `hooks/SHA256SUMS`
+and ignores `hooks/BUILD-SHA256SUMS`. To install offline, follow the
 [verified setup](../docs/guide/01-setup.md#verify-and-unpack). More in
 [When a binary is missing](REFERENCE.md#when-a-binary-is-missing).
 

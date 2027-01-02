@@ -6,7 +6,7 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "\"./hooks/run-hook.cmd\" antigravity pre-tool",
+                        "command": "\"./bin/agx\" antigravity pre-tool || \"./hooks/run-hook.cmd\" antigravity pre-tool || command printf '{\"decision\":\"deny\",\"reason\":\"agx: guard unavailable - failing closed\"}' || echo {\"decision\":\"deny\",\"reason\":\"agx: guard unavailable - failing closed\"}",
                         "timeout": 25
                     }
                 ]

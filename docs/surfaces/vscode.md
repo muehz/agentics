@@ -31,6 +31,7 @@ plugin.
 **Not verified:**
 
 - What happens when the guard binary is missing, inside VS Code.
+- The hook's direct launch of `bin/agx`, which is newer than the checks above.
 - macOS, Linux, project-scope settings, and managed accounts.
 - The Local harness (other than a maintainer report that startup worked), Claude and Codex harnesses, and subagent
   dispatch.
@@ -49,6 +50,11 @@ deprecated and due for removal in February 2027.**
 | Closing VS Code | Session continues (1.150+)                     | Session stops                   |
 | Subagents       | `task` tool; see [Copilot CLI](copilot-cli.md) | `agent/runSubagent` (below)     |
 | Hooks           | Configuration and payloads depend on harness   | SDK policy hooks are not loaded |
+
+**The Agentics hooks are not supported on the Local harness, and the guards may not run there.** They start through the
+hook's `exec` field. VS Code documents [that field](https://code.visualstudio.com/docs/agent-customization/hooks) for
+the Copilot harness and does not list it for the Local one, and GitHub documents it only for Copilot CLI. The guards may
+not run in [cloud agent sessions](copilot-cli.md#known-limits) either. All of this is documented, not tested.
 
 Agentics writes no VS Code hook settings and has no VS Code hook adapter; hooks come with the Copilot CLI plugin. VS
 Code 1.151 adds preview programmatic tool calling (`chat.copilot.programmaticToolCalling.enabled`, off by default),

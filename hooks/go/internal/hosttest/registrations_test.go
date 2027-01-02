@@ -23,9 +23,8 @@ func TestRegistrationsShipped(t *testing.T) {
 	}
 	want := []row{
 		{"claude-code", "PreToolUse", "command", "^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$"},
-		{"claude-code", "SessionStart", "command", "startup"},
-		{"copilot", "preToolUse", "bash", ".*"},
-		{"copilot", "preToolUse", "powershell", ".*"},
+		{"claude-code", "SessionStart", "command", "startup|resume|fork"},
+		{"copilot", "preToolUse", "exec", ".*"},
 		{"copilot", "sessionStart", "bash", ""},
 		{"copilot", "sessionStart", "powershell", ""},
 		{"codex", "PreToolUse", "command", "*"},
@@ -47,7 +46,13 @@ func TestRegistrationsShipped(t *testing.T) {
 		if got != want[i] || r.HasMatcher != (want[i].matcher != "") || r.Hook != hook || len(r.Args) != 0 || r.Timeout != 25*time.Second {
 			t.Errorf("registration %d = %+v, want %+v with hook %s, no args, 25s", i, r, want[i], hook)
 		}
-		if !strings.Contains(r.Command, `run-hook.cmd" `+string(r.Surface)+" "+hook) {
+		direct := map[surface.ID]string{surface.ClaudeCode: "${CLAUDE_PLUGIN_ROOT}/bin/agx", surface.Copilot: "${COPILOT_PLUGIN_ROOT}/bin/agx"}[r.Surface]
+		if hook == "pre-tool" && direct != "" {
+			onFailure := map[surface.ID]string{surface.ClaudeCode: "block"}[r.Surface]
+			if r.Command != direct || !reflect.DeepEqual(r.ProgramArgs, []string{string(r.Surface), hook}) || r.OnFailure != onFailure {
+				t.Errorf("registration %d = %+v, want program %s with its two arguments and onFailure %q", i, r, direct, onFailure)
+			}
+		} else if r.ProgramArgs != nil || !strings.Contains(r.Command, `run-hook.cmd" `+string(r.Surface)+" "+hook) {
 			t.Errorf("registration %d command %q is not the field verbatim", i, r.Command)
 		}
 	}
@@ -274,7 +279,7 @@ func TestSelectedPerOS(t *testing.T) {
 		surface.Antigravity: {"linux": "command", "darwin": "command", "windows": "command"},
 		surface.ClaudeCode:  {"linux": "command", "darwin": "command", "windows": "command"},
 		surface.Codex:       {"linux": "command", "darwin": "command", "windows": "commandWindows"},
-		surface.Copilot:     {"linux": "bash", "darwin": "bash", "windows": "powershell"},
+		surface.Copilot:     {"linux": "exec", "darwin": "exec", "windows": "exec"},
 	}
 	for _, goos := range []string{"linux", "darwin", "windows"} {
 		for _, surface := range surface.All() {

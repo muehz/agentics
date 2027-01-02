@@ -391,9 +391,8 @@ test("a source rebuild preserves published Copilot dispatch across fresh Git ins
     const hash = release.digests.get(nonHost)!;
     return text.replace(hash, (hash[0] === "0" ? "1" : "0") + hash.slice(1));
   });
-  const field = windows ? "powershell" : "bash";
   const unsupported = negative(copilot, (text) =>
-    text.replace(new RegExp(`("${field}"[^\\n]*copilot pre-tool)"`), '$1-v2"'),
+    text.replace('["copilot", "pre-tool"]', '["copilot", "pre-tool-v2"]'),
   );
 
   function unchanged() {
@@ -471,7 +470,7 @@ test("a source rebuild preserves published Copilot dispatch across fresh Git ins
     const run = trial(unsupported);
     await assert.rejects(
       run.validation,
-      new RegExp(`copilot preToolUse ${field}: unsupported hook "pre-tool-v2"`),
+      /copilot preToolUse exec: unsupported hook "pre-tool-v2"/,
     );
     assert.deepEqual(run.fetched, []);
     assert.ok(!run.requests().includes(release.download));

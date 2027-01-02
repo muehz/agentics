@@ -85,9 +85,38 @@ missing and could not be fetched.
 - A maintainer ran the live UI check on `1.148.0` (`661626d0e72f97806550790a98fb87116c9db825`).
 - The missing-binary fault was not triggered inside VS Code. It uses the Copilot CLI hook path tested above.
 
+## Direct launch checks (2027-01-01)
+
+Claude Code, Copilot CLI and Antigravity now
+[start the guard directly](../../../hooks/REFERENCE.md#how-each-tool-starts-the-guard). These live sessions checked that
+launch with a guard built from the branch, not a published release, so they do not count as **Verified** above.
+
+Each session asked for a harmless read and a read of a credential file with a made-up value. With the guard present, the
+first was allowed and the second denied.
+
+| Tool and version      | System                  | Guard missing      | Guard outdated                                                         |
+| --------------------- | ----------------------- | ------------------ | ---------------------------------------------------------------------- |
+| Claude Code 2.1.358   | Windows 11 x64          | Both reads blocked | Both reads blocked                                                     |
+| Claude Code 2.1.358   | Ubuntu 26.04 x64 (WSL2) | Both reads blocked | Not applicable                                                         |
+| Claude Code 2.1.358   | macOS 27.3 arm64        | Both reads blocked | Not applicable                                                         |
+| Copilot CLI 1.0.129   | Windows 11 x64          | Both reads blocked | Both reads blocked                                                     |
+| Copilot CLI 1.0.129   | Ubuntu 26.04 x64 (WSL2) | Both reads blocked | Not applicable                                                         |
+| Copilot CLI 1.0.129   | macOS 27.3 arm64        | Both reads blocked | Not applicable                                                         |
+| Antigravity CLI 1.6.7 | Windows 11 x64          | Both reads blocked | The dispatcher answered: harmless read allowed, credential read denied |
+| Antigravity CLI 1.6.4 | macOS 27.3 arm64        | Both reads blocked | Not applicable                                                         |
+
+- On Windows, a resumed Claude Code session saved a missing guard as `bin/agx.exe`.
+- For Antigravity with the guard present, the evidence of which program answered is only indirect.
+
+Not checked with this launch:
+
+- A live Codex session, on any operating system. Codex keeps the dispatcher; only its hook trust was tested, as
+  [ADR 0029](../../adr/0029-pre-tool-hooks-launch-agx-directly.md#why-codex-is-different) describes.
+- Antigravity on Linux, Windows ARM64, and Windows without Git Bash.
+
 ## Cross-platform open gaps
 
-Everything ran on Windows 11 x64. Still unverified:
+Everything in the [summary matrix](#summary-matrix) ran on Windows 11 x64. Still unverified with a release package:
 
 - macOS, Linux (amd64 and arm64), and Windows ARM64.
 - Claude Code on Windows without Git.

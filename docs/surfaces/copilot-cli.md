@@ -65,6 +65,11 @@ which Agentics already uses (`agentics@muehz`). See the
 - **Skills** and two hooks: a `preToolUse` guard and a `sessionStart` startup hint. See
   [how hooks run](../../hooks/REFERENCE.md#event-routing-and-failures) and
   [settings](../../hooks/REFERENCE.md#settings).
+- **Guard launch:** Copilot CLI starts `bin/agx` directly through the hook's `exec` field, without a shell. This needs
+  1.0.115 or later, which
+  [fixed `${COPILOT_PLUGIN_ROOT}` in a hook's executable path](https://github.com/github/copilot-cli/releases/tag/v1.0.115).
+  A missing or outdated guard blocks the call, because a failing `preToolUse` hook is a denial. See
+  [how each tool starts the guard](../../hooks/REFERENCE.md#how-each-tool-starts-the-guard).
 - **`agx`:** the plugin's `bin/` is not on `PATH` (checked on 1.0.109, Windows 11 x64). Skills use the
   [launcher fallback](../../skills/execute/references/flow.md#launcher-fallback), for example
   `& "<plugin-root>/bin/agx.exe" flow` in PowerShell.
@@ -73,7 +78,7 @@ which Agentics already uses (`agentics@muehz`). See the
 - **`--sandbox`:** Copilot CLI 1.0.126 fixed reading bundled text reference files of active plugin skills inside the
   sandbox, but hooks still require the guard binary in `hooks/bin/` first
   ([offline preseed](../guide/01-setup.md#verify-and-unpack)). It cannot be downloaded inside the sandbox, so every
-  guarded call is refused without it.
+  guarded call is refused without it. The sandbox was not checked again with the direct launch.
 
 ## What has been verified
 
@@ -89,8 +94,12 @@ Verified on Copilot CLI 1.0.124 (2026-12-10): clean install and skill list only 
 Verified on Copilot CLI 1.0.128 (2026-12-28), Windows 11 x64: isolated marketplace add, live install from the working
 tree, plugin list, and skill list (26 plugin skills); no live session.
 
-**Not verified:** adding the hosted `muehz/agentics` marketplace, the `/plugin` dashboard, and live sessions on macOS,
-Linux, or ARM64.
+Checked live on Copilot CLI 1.0.129 with the direct launch, on Windows 11 x64, Ubuntu 26.04 x64 in WSL2 and macOS 27.3
+arm64. See [direct launch checks](qualification/README.md#direct-launch-checks-2027-01-01), which used a guard built
+from the branch, not a published release.
+
+**Not verified:** adding the hosted `muehz/agentics` marketplace, the `/plugin` dashboard, Windows ARM64, and a release
+package in live sessions on macOS or Linux.
 
 ## Enterprise onboarding
 
@@ -169,6 +178,11 @@ is in the output matrices for the [command](../../hooks/REFERENCE.md#command-gua
   for each inner tool call the program makes.
 
 ## Known limits
+
+**The guards may not run on the Copilot cloud agent.** GitHub's
+[hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) says that `exec` is only supported in
+Copilot CLI. It also says that the cloud agent honors only `bash` and the `command` fallback, and has no installed
+plugins by default. This is documented, not tested.
 
 `view` refuses a whole-file read over 20,480 bytes unless given `view_range` or `forceReadLargeFiles: true`. The `skill`
 tool loaded Agentics's largest skill in full. See [ADR 0025](../adr/0025-skill-files-are-capped-in-bytes.md).

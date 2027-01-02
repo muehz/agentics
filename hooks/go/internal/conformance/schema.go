@@ -207,10 +207,9 @@ func freshSessionGroup(matcher string, command map[string]any) []any {
 	return []any{map[string]any{"matcher": matcher, "hooks": []any{command}}}
 }
 
-// The direct launch forms. A host that starts the guard without the
-// dispatcher runs these, and a config may use them only as a complete set.
-// They are written out here and not taken from the registration reader, so
-// that a loose reader cannot widen what this check accepts.
+// The direct launch forms, which start the guard without the dispatcher. They
+// are written out here and not taken from the registration reader, so that a
+// loose reader cannot widen what this check accepts.
 const (
 	claudeDirectProgram  = "${CLAUDE_PLUGIN_ROOT}/bin/agx"
 	copilotDirectProgram = "${COPILOT_PLUGIN_ROOT}/bin/agx"
@@ -224,32 +223,16 @@ const (
 		"#>\n" +
 		`& "$env:CLAUDE_PLUGIN_ROOT\hooks\run-hook.cmd" claude-code startup`
 
-	codexDirectGuard = `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; ` +
-		`if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`
-	codexDirectStart = `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`
-
 	// Antigravity allows a call whose hook fails without an answer, so the
 	// text ends in a deny for POSIX shells and one for cmd.
 	antigravityDirectGuard = `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool` +
 		` || command printf '{"decision":"deny","reason":"agx: guard unavailable - failing closed"}'` +
 		` || echo {"decision":"deny","reason":"agx: guard unavailable - failing closed"}`
 
-	// Session start will install the guard these forms launch, so the hook
-	// also runs for a resumed or forked session.
+	// On Windows session start installs the guard these forms launch, so the
+	// hook also runs for a resumed or forked session.
 	directStartMatcher = "startup|resume|fork"
 )
-
-// guardPath finds a launch of the guard's own file. It only picks the set a
-// config is compared with. Acceptance is always equality with that set.
-var guardPath = regexp.MustCompile(`bin[/\\]agx`)
-
-// startsGuardDirectly reports whether any command under event names the
-// guard's own file.
-func startsGuardDirectly(hooks map[string]any, event string) bool {
-	return slices.ContainsFunc(walkCommands(hooks[event]), func(c walkedCommand) bool {
-		return guardPath.MatchString(c.text)
-	})
-}
 
 // rootKeyFailures rejects top-level keys outside the accepted documents.
 func rootKeyFailures(rulePrefix, path string, cfg map[string]any, want ...string) []Failure {
@@ -261,41 +244,30 @@ func rootKeyFailures(rulePrefix, path string, cfg map[string]any, want ...string
 
 func assertClaudeConfig(path string, cfg map[string]any) []Failure {
 	const rulePrefix = "config-schema-claude"
-	prefix := `"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd"`
-	pre := map[string]any{"type": "command", "command": eventCommand(prefix, "claude-code", "pre-tool"), "timeout": float64(25)}
-	start, startMatcher := eventCommand(prefix, "claude-code", "startup"), "startup"
-	allowed := []string{"type", "command", "timeout"}
-	if startsGuardDirectly(hooksMap(cfg), "PreToolUse") {
-		pre = map[string]any{
-			"type": "command", "command": claudeDirectProgram, "args": []any{"claude-code", "pre-tool"},
-			"onFailure": "block", "timeout": float64(25),
-		}
-		start, startMatcher = claudeDirectStart, directStartMatcher
-		allowed = append(allowed, "args", "onFailure")
+	pre := map[string]any{
+		"type": "command", "command": claudeDirectProgram, "args": []any{"claude-code", "pre-tool"},
+		"onFailure": "block", "timeout": float64(25),
 	}
 	return append(rootKeyFailures(rulePrefix, path, cfg, "hooks"), assertNestedConfig(path, rulePrefix, cfg, []map[string]any{pre},
 		[]string{`^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$`},
-		freshSessionGroup(startMatcher, map[string]any{"type": "command", "command": start, "timeout": float64(25)}),
-		allowed, []string{"windows", "env", "timeoutSec", "bash", "powershell", "commandWindows"})...)
+		freshSessionGroup(directStartMatcher, map[string]any{"type": "command", "command": claudeDirectStart, "timeout": float64(25)}),
+		[]string{"type", "command", "args", "onFailure", "timeout"},
+		[]string{"windows", "env", "timeoutSec", "bash", "powershell", "commandWindows"})...)
 }
 
 func assertCodexConfig(path string, cfg map[string]any) []Failure {
 	const rulePrefix = "config-schema-codex"
 	prefix := `"${PLUGIN_ROOT}/hooks/run-hook.cmd"`
 	winPrefix := `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd"`
-	winPre, winStart, startMatcher := eventCommand(winPrefix, "codex", "pre-tool"), eventCommand(winPrefix, "codex", "startup"), "startup"
-	if startsGuardDirectly(hooksMap(cfg), "PreToolUse") {
-		winPre, winStart, startMatcher = codexDirectGuard, codexDirectStart, directStartMatcher
-	}
 	expectedPre := []map[string]any{{
 		"type": "command", "command": eventCommand(prefix, "codex", "pre-tool"),
-		"commandWindows": winPre, "timeout": float64(25),
+		"commandWindows": eventCommand(winPrefix, "codex", "pre-tool"), "timeout": float64(25),
 	}}
 	return append(rootKeyFailures(rulePrefix, path, cfg, "hooks"), assertNestedConfig(path, rulePrefix, cfg, expectedPre,
 		[]string{`*`},
-		freshSessionGroup(startMatcher, map[string]any{
+		freshSessionGroup("startup", map[string]any{
 			"type": "command", "command": eventCommand(prefix, "codex", "startup"),
-			"commandWindows": winStart, "timeout": float64(25),
+			"commandWindows": eventCommand(winPrefix, "codex", "startup"), "timeout": float64(25),
 		}),
 		[]string{"type", "command", "commandWindows", "timeout"}, []string{"windows", "env", "timeoutSec", "bash", "powershell"})...)
 }
@@ -322,17 +294,10 @@ func assertCopilotConfig(path string, cfg map[string]any) []Failure {
 		failures = append(failures, fail(rulePrefix+"-startup", path, "sessionStart config mismatch: got %v, want %v", hooks["sessionStart"], startup))
 	}
 	expectedPre := []any{map[string]any{
-		"type": "command", "matcher": ".*", "bash": eventCommand(prefix, "copilot", "pre-tool"),
-		"powershell": eventCommand(psPrefix, "copilot", "pre-tool"), "timeoutSec": float64(25),
+		"type": "command", "matcher": ".*", "exec": copilotDirectProgram,
+		"args": []any{"copilot", "pre-tool"}, "timeoutSec": float64(25),
 	}}
-	allowed := []string{"type", "matcher", "bash", "powershell", "timeoutSec"}
-	if startsGuardDirectly(hooks, "preToolUse") {
-		expectedPre = []any{map[string]any{
-			"type": "command", "matcher": ".*", "exec": copilotDirectProgram,
-			"args": []any{"copilot", "pre-tool"}, "timeoutSec": float64(25),
-		}}
-		allowed = []string{"type", "matcher", "exec", "args", "timeoutSec"}
-	}
+	allowed := []string{"type", "matcher", "exec", "args", "timeoutSec"}
 	if !reflect.DeepEqual(hooks["preToolUse"], expectedPre) {
 		failures = append(failures, fail(rulePrefix+"-pre", path, "preToolUse config mismatch: got %v, want %v", hooks["preToolUse"], expectedPre))
 	}
@@ -361,15 +326,10 @@ func assertAntigravityConfig(path string, cfg map[string]any) []Failure {
 	if !ok {
 		return []Failure{fail(rulePrefix+"-root", path, "top-level agentics value must be an object")}
 	}
-	prefix := `"./hooks/run-hook.cmd"`
-	guard := eventCommand(prefix, "antigravity", "pre-tool")
-	if startsGuardDirectly(agentics, "PreToolUse") {
-		guard = antigravityDirectGuard
-	}
-	expectedPre := []map[string]any{{"type": "command", "command": guard, "timeout": float64(25)}}
+	expectedPre := []map[string]any{{"type": "command", "command": antigravityDirectGuard, "timeout": float64(25)}}
 	return assertNestedConfig(path, rulePrefix, map[string]any{"hooks": agentics}, expectedPre,
 		[]string{`*`},
-		[]any{map[string]any{"type": "command", "command": eventCommand(prefix, "antigravity", "startup"), "timeout": float64(25)}},
+		[]any{map[string]any{"type": "command", "command": eventCommand(`"./hooks/run-hook.cmd"`, "antigravity", "startup"), "timeout": float64(25)}},
 		[]string{"type", "command", "timeout"},
 		[]string{"windows", "env", "timeoutSec", "bash", "powershell", "commandWindows"})
 }
@@ -387,13 +347,6 @@ var commandKeys = map[string]bool{
 var directPrograms = map[string]string{
 	"claude-code": claudeDirectProgram,
 	"copilot":     copilotDirectProgram,
-}
-
-// guardTexts are the shell texts that may start the guard without the
-// dispatcher. Both hold several launches, so they are compared whole.
-var guardTexts = map[string]string{
-	codexDirectGuard:       "codex",
-	antigravityDirectGuard: "antigravity",
 }
 
 // providerHooks is the supported event and legacy hook roster per provider token.
@@ -414,8 +367,8 @@ type walkedCommand struct {
 }
 
 // route returns the provider token and hook name a command passes on, and
-// false when it is neither a direct program, a known guard text, nor a launch
-// of the quoted dispatcher path.
+// false when it is neither a direct program, the Antigravity guard text, nor a
+// launch of the quoted dispatcher path.
 func (c walkedCommand) route() (provider, hook string, ok bool) {
 	if c.hasArgs {
 		words, _ := c.args.([]any)
@@ -427,8 +380,9 @@ func (c walkedCommand) route() (provider, hook string, ok bool) {
 		program, known := directPrograms[provider]
 		return provider, hook, known && c.text == program
 	}
-	if provider, ok := guardTexts[c.text]; ok {
-		return provider, "pre-tool", true
+	// This text holds several launches, so it is compared whole.
+	if c.text == antigravityDirectGuard {
+		return "antigravity", "pre-tool", true
 	}
 	match := routePattern.FindStringSubmatch(c.text)
 	if match == nil {

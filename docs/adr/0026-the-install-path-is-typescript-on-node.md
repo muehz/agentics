@@ -31,6 +31,7 @@ run before Node exists.
 
 - **Shipped launchers stay as they are.** `hooks/run-hook.cmd`, `hooks/fetch-hook.ps1`, `bin/agx` and the `powershell`
   entry in `hooks/hooks.copilot.json` run on user machines before any toolchain is guaranteed.
+  [0029](0029-pre-tool-hooks-launch-agx-directly.md) changes which of them a guarded call starts.
 - **Consumer-run helpers need no runtime beyond the operating system's shell.** `find-polluter.sh` stays shell and
   gained a PowerShell twin, and the `planning-protection` Node helper was replaced by a `.sh` and a `.ps1` with the same
   behavior. Consumer PowerShell runs on Windows PowerShell 5.1.

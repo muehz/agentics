@@ -85,7 +85,31 @@ func fixtureRuntimeDigest(t testing.TB, binary string) {
 	}
 }
 
-// stageHookCostTarget sets up a disposable plugin with the current dispatcher and a native runtime built from source.
+// stageProgram puts the program that direct launches start into the plugin root of binary: the bin/agx script, and on
+// Windows also the copy of binary that session start saves.
+func stageProgram(t testing.TB, binary string) {
+	t.Helper()
+	bin := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(binary))), "bin")
+	if err := os.MkdirAll(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{"agx": filepath.Join(hosttest.Checkout(t), "bin", "agx")}
+	if runtime.GOOS == "windows" {
+		files["agx.exe"] = binary
+	}
+	for name, source := range files {
+		data, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(bin, name), data, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// stageHookCostTarget sets up a disposable plugin with the current launch programs and a native runtime built from
+// source.
 func stageHookCostTarget(t testing.TB, source, binary string) hookcost.Target {
 	t.Helper()
 	binDir := filepath.Dir(binary)
@@ -108,6 +132,7 @@ func stageHookCostTarget(t testing.TB, source, binary string) hookcost.Target {
 	}
 	eventProcessBuild(t, module, binary, "-ldflags=-s -w -X main.sourceDigest=agentics-src-"+digest, "./cmd/hook")
 	stageFixtureProvisioning(t, binary)
+	stageProgram(t, binary)
 	return hookcost.Target{HooksDir: hooksDir, Binary: binary, Dispatcher: dispatcher}
 }
 
@@ -458,7 +483,7 @@ func TestHookCostCapture(t *testing.T) {
 	sources = append(sources, filepath.Join(root, "hooks", "go", "cmd", "hook", "event_bench_test.go"))
 	capture.Metadata, capture.Hashes = hookcost.Metadata(root, hooksDir, binary, sources)
 	capture.Metadata["capture_test_argv"] = strings.Join(os.Args, " ")
-	capture.Metadata["replay_shell_convention"] = "Claude Unix sh, Windows CMD with host-style root binding; Codex Unix sh, Windows CMD around commandWindows; Copilot bash or Windows PowerShell -NoProfile. These conventions are not live-host launch observations."
+	capture.Metadata["replay_shell_convention"] = "Claude and Copilot start bin/agx without a shell; Codex Unix sh, Windows CMD around commandWindows; Antigravity Unix sh, Windows CMD. These conventions are not live-host launch observations."
 	capture.Environment = map[string]string{}
 	keys := append(append([]string(nil), hosttest.GuardEnv...), "PATH", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "LC_ALL", "LANG", "AGX_NO_FETCH", "NoDefaultCurrentDirectoryInExePath", "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "PROCESSOR_IDENTIFIER")
 	for _, key := range keys {

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/muehz/agentics/hooks/go/internal/hookbuild"
 	"github.com/muehz/agentics/hooks/go/internal/hookutil/hookutiltest"
@@ -302,11 +304,436 @@ func TestDispatcherStartupProvision(t *testing.T) {
 	if err := os.Remove(launcher); err != nil {
 		t.Fatal(err)
 	}
-	run(true, false, 2)
+	// Only Windows restores the file, because only its session start saves the guard there.
+	run(true, runtime.GOOS == "windows", 2)
+	if err := os.RemoveAll(launcher); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Mkdir(launcher, 0755); err != nil {
 		t.Fatal(err)
 	}
 	run(true, false, 2)
+}
+
+func TestDispatcherStartupInstallsGuard(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows session start saves the guard as bin/agx.exe")
+	}
+	outdated := []byte("another release's guard")
+	const fresh = `{"source":"new"}`
+	// Each case starts from a plugin with an empty bin folder and a verified guard in the cache.
+	fixture := func(t *testing.T) (f *fetchFixture, bin, target string) {
+		t.Helper()
+		f = fetchFixtureForRuntime(t, true)
+		f.stdin = fresh
+		writeExecutable(t, f.cached(), f.binary)
+		bin = filepath.Join(filepath.Dir(f.hooksDir), "bin")
+		if err := os.Mkdir(bin, 0755); err != nil {
+			t.Fatal(err)
+		}
+		return f, bin, filepath.Join(bin, "agx.exe")
+	}
+	start := func(t *testing.T, f *fetchFixture, wantHint bool) {
+		t.Helper()
+		status, out, diag := f.dispatch(t, []string{"AGX_NO_FETCH=1"}, "copilot", "startup")
+		if status != 0 || diag != "" || strings.Contains(out, "For agx commands") != wantHint || (!wantHint && out != "") {
+			t.Fatalf("startup: exit %d stdout %q stderr %q, want hint %v", status, out, diag, wantHint)
+		}
+	}
+	// assertBin requires exactly the named files, so a stray copy fails too.
+	assertBin := func(t *testing.T, bin string, want map[string][]byte) {
+		t.Helper()
+		entries, err := os.ReadDir(bin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		if len(names) != len(want) {
+			t.Errorf("bin holds %q, want %d files", names, len(want))
+		}
+		for name, data := range want {
+			if got, err := os.ReadFile(filepath.Join(bin, name)); err != nil || !bytes.Equal(got, data) {
+				t.Errorf("%s: %d bytes, %v, want %d bytes; bin holds %q", name, len(got), err, len(data), names)
+			}
+		}
+	}
+
+	t.Run("absent", func(t *testing.T) {
+		f, bin, _ := fixture(t)
+		start(t, f, true)
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+	})
+	t.Run("downloaded", func(t *testing.T) {
+		f, bin, _ := fixture(t)
+		if err := os.RemoveAll(f.cacheDir); err != nil {
+			t.Fatal(err)
+		}
+		if status, out, diag := f.dispatch(t, nil, "copilot", "startup"); status != 0 || out == "" || diag != "" || f.requests.Load() != 2 {
+			t.Fatalf("startup: exit %d stdout %q stderr %q, %d requests", status, out, diag, f.requests.Load())
+		}
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+	})
+	t.Run("preseeded", func(t *testing.T) {
+		f, bin, _ := fixture(t)
+		if err := os.RemoveAll(f.cacheDir); err != nil {
+			t.Fatal(err)
+		}
+		writeExecutable(t, filepath.Join(f.hooksDir, "bin", f.name), f.binary)
+		start(t, f, true)
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+	})
+	t.Run("outdated", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		writeExecutable(t, target, outdated)
+		start(t, f, true)
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+	})
+	t.Run("separate launcher", func(t *testing.T) {
+		f, bin, _ := fixture(t)
+		installLauncherEntry(t, filepath.Dir(bin), "exe")
+		start(t, f, true)
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+	})
+	t.Run("up to date", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		writeExecutable(t, target, f.binary)
+		writeExecutable(t, filepath.Join(bin, ".agx.exe.old.earlier"), outdated)
+		past := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
+		if err := os.Chtimes(target, past, past); err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.Stat(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start(t, f, true)
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+		after, err := os.Stat(target)
+		if err != nil || !after.ModTime().Equal(before.ModTime()) || !os.SameFile(before, after) {
+			t.Errorf("matching guard was rewritten: %v", err)
+		}
+	})
+	t.Run("running", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		changed := append(slices.Clone(f.binary), "changed"...)
+		writeExecutable(t, target, changed)
+		// A changed guard refuses a hook call before it reads stdin, but the startup hint waits for stdin to end.
+		guard := exec.Command(target, "--startup-hint", "copilot", filepath.Dir(bin))
+		stdin, err := guard.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := guard.Start(); err != nil {
+			t.Fatal(err)
+		}
+		exited := make(chan error, 1)
+		go func() { exited <- guard.Wait() }()
+		stop := sync.OnceFunc(func() {
+			stdin.Close()
+			if err := <-exited; err != nil {
+				t.Errorf("running guard: %v", err)
+			}
+		})
+		defer stop()
+		start(t, f, true)
+		select {
+		case err := <-exited:
+			exited <- err
+			t.Fatalf("the guard ended before it was replaced: %v", err)
+		default:
+		}
+		if got, err := os.ReadFile(target); err != nil || !bytes.Equal(got, f.binary) {
+			t.Errorf("running guard was not replaced: %d bytes, %v", len(got), err)
+		}
+		stop()
+		start(t, f, true)
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+	})
+	// Windows refuses to replace or delete a read-only file but lets it be renamed.
+	t.Run("replacement refused", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		writeExecutable(t, target, outdated)
+		if err := os.Chmod(target, 0444); err != nil {
+			t.Fatal(err)
+		}
+		start(t, f, true)
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+	})
+	t.Run("held open", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		writeExecutable(t, target, outdated)
+		holdInPowerShell(t, "$f=[IO.File]::Open($env:AGX_TEST_HOLD,'Open','Read','Read')", target)
+		start(t, f, true)
+		assertBin(t, bin, map[string][]byte{"agx.exe": outdated})
+	})
+	t.Run("part file cannot be moved", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		old := filepath.Join(bin, ".agx.exe.old.earlier")
+		writeExecutable(t, old, outdated)
+		denyMovingNewFiles(t, bin, old)
+		start(t, f, false)
+		start(t, f, false)
+		if got, err := os.ReadFile(old); err != nil || !bytes.Equal(got, outdated) {
+			t.Errorf("old copy: %q, %v", got, err)
+		}
+		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the part file was moved into place: %v", err)
+		}
+		entries, err := os.ReadDir(bin)
+		if err != nil || !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return strings.HasPrefix(e.Name(), ".agx.exe.part.") }) {
+			t.Errorf("no part file was written: bin holds %v, %v", entries, err)
+		}
+	})
+	t.Run("part file cannot replace the old guard", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		writeExecutable(t, target, outdated)
+		denyMovingNewFiles(t, bin, target)
+		start(t, f, true)
+		if got, err := os.ReadFile(target); err != nil || !bytes.Equal(got, outdated) {
+			t.Errorf("old guard: %d bytes, %v", len(got), err)
+		}
+	})
+	t.Run("bin is a junction", func(t *testing.T) {
+		f, bin, _ := fixture(t)
+		outside := t.TempDir()
+		writeExecutable(t, filepath.Join(outside, "agx.exe"), outdated)
+		if err := os.Remove(bin); err != nil {
+			t.Fatal(err)
+		}
+		// Create the link under a plain name, because cmd would expand the fixture's path.
+		cmd := exec.Command("cmd", "/d", "/c", "mklink", "/J", "bin", outside)
+		cmd.Dir = filepath.Dir(bin)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("junction: %v: %s", err, out)
+		}
+		start(t, f, false)
+		assertBin(t, outside, map[string][]byte{"agx.exe": outdated})
+	})
+	t.Run("target is a symlink", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		outside := filepath.Join(t.TempDir(), "outside.exe")
+		writeExecutable(t, outside, outdated)
+		if err := os.Symlink(outside, target); err != nil {
+			t.Skipf("this account cannot create symlinks: %v", err)
+		}
+		start(t, f, false)
+		assertBin(t, bin, map[string][]byte{"agx.exe": outdated})
+		if link, err := os.Readlink(target); err != nil || link != outside {
+			t.Errorf("symlink was replaced: %q, %v", link, err)
+		}
+	})
+	t.Run("target is a directory", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		writeExecutable(t, filepath.Join(target, "kept"), outdated)
+		start(t, f, false)
+		assertBin(t, target, map[string][]byte{"kept": outdated})
+		if entries, err := os.ReadDir(bin); err != nil || len(entries) != 1 {
+			t.Errorf("bin holds %v, %v", entries, err)
+		}
+	})
+	t.Run("no bin folder", func(t *testing.T) {
+		f, bin, _ := fixture(t)
+		if err := os.Remove(bin); err != nil {
+			t.Fatal(err)
+		}
+		start(t, f, false)
+		if _, err := os.Lstat(bin); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("startup created bin: %v", err)
+		}
+	})
+	t.Run("guarded calls", func(t *testing.T) {
+		f, bin, _ := fixture(t)
+		for _, hook := range []string{"pre-tool", "command-guardian"} {
+			if status, _, diag := f.dispatch(t, []string{"AGX_NO_FETCH=1"}, "claude-code", hook); !strings.Contains(diag, "run-hook resolved binary: ") {
+				t.Fatalf("%s did not reach the resolver: exit %d stderr %q", hook, status, diag)
+			}
+		}
+		if status, out, _ := f.dispatch(t, []string{"AGX_NO_FETCH=1"}, "--provision-only"); status != 0 || strings.TrimSpace(out) != f.cached() {
+			t.Fatalf("provision: exit %d stdout %q", status, out)
+		}
+		assertBin(t, bin, nil)
+	})
+	// Codex runs no hook after the plugin folder's contents change, so its hooks
+	// must leave every file alone.
+	for provider, installs := range map[string]bool{
+		"claude-code": true, "copilot": true, "antigravity": true, "codex": false, "unknown": false,
+	} {
+		t.Run("plugin folder after "+provider, func(t *testing.T) {
+			f, bin, _ := fixture(t)
+			root := filepath.Dir(bin)
+			installLauncherEntry(t, root, "exe")
+			want := folderContents(t, root)
+			status, out, diag := f.dispatch(t, []string{"AGX_NO_FETCH=1"}, provider, "startup")
+			if status != 0 || diag != "" || strings.Contains(out, "For agx commands") != (provider != "unknown") {
+				t.Fatalf("startup: exit %d stdout %q stderr %q", status, out, diag)
+			}
+			if provider != "unknown" {
+				payload, err := os.ReadFile(filepath.Join(hosttest.Checkout(t), "hooks", "go", "surfaces", provider, "payloads", "pre-tool-use.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.stdin = string(payload)
+				status, out, diag = f.dispatch(t, []string{"AGX_NO_FETCH=1"}, provider, "pre-tool")
+				if status != 0 || !strings.Contains(diag, "run-hook resolved binary: ") {
+					t.Fatalf("guarded call: exit %d stdout %q stderr %q", status, out, diag)
+				}
+			}
+			if installs {
+				want[filepath.Join("bin", "agx.exe")] = string(f.binary)
+			}
+			got := folderContents(t, root)
+			for path, data := range got {
+				if before, ok := want[path]; !ok || before != data {
+					t.Errorf("%s was added or changed: %d bytes", path, len(data))
+				}
+				delete(want, path)
+			}
+			for path := range want {
+				t.Errorf("%s was removed", path)
+			}
+		})
+	}
+	t.Run("two at once", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		writeExecutable(t, target, outdated)
+		var wg sync.WaitGroup
+		for range 2 {
+			wg.Go(func() {
+				if status, out, diag := f.dispatch(t, []string{"AGX_NO_FETCH=1"}, "copilot", "startup"); status != 0 || diag != "" {
+					t.Errorf("startup: exit %d stdout %q stderr %q", status, out, diag)
+				}
+			})
+		}
+		wg.Wait()
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+	})
+
+	mutexName := func(f *fetchFixture) string {
+		return fmt.Sprintf(`Global\agx-install-%X`, sha256.Sum256([]byte(strings.ToUpper(filepath.Dir(f.hooksDir)))))
+	}
+	t.Run("mutex held elsewhere", func(t *testing.T) {
+		f, bin, target := fixture(t)
+		writeExecutable(t, target, outdated)
+		writeExecutable(t, filepath.Join(bin, ".agx.exe.old.earlier"), outdated)
+		holdInPowerShell(t, "$m=[Threading.Mutex]::new($false,$env:AGX_TEST_HOLD); if (!$m.WaitOne(0)) { throw 'mutex is taken' }", mutexName(f))
+		began := time.Now()
+		start(t, f, true)
+		if took := time.Since(began); took > 15*time.Second {
+			t.Errorf("startup waited %v for the mutex", took)
+		}
+		assertBin(t, bin, map[string][]byte{"agx.exe": outdated, ".agx.exe.old.earlier": outdated})
+	})
+	t.Run("mutex abandoned", func(t *testing.T) {
+		f, bin, _ := fixture(t)
+		// One process keeps the mutex alive while another ends without releasing it.
+		holdInPowerShell(t, "$m=[Threading.Mutex]::new($false,$env:AGX_TEST_HOLD)", mutexName(f))
+		owner := windowsPowerShell("if (![Threading.Mutex]::new($false,$env:AGX_TEST_HOLD).WaitOne(0)) { exit 1 }", mutexName(f))
+		if out, err := owner.CombinedOutput(); err != nil {
+			t.Fatalf("abandon the mutex: %v: %s", err, out)
+		}
+		start(t, f, true)
+		assertBin(t, bin, map[string][]byte{"agx.exe": f.binary})
+	})
+}
+
+// folderContents returns the contents of every file below root by relative path. A folder's path ends in a separator.
+func folderContents(t *testing.T, root string) map[string]string {
+	t.Helper()
+	contents := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			contents[rel+string(filepath.Separator)] = ""
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		contents[rel] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return contents
+}
+
+// denyMovingNewFiles lets new files be written to bin but not moved or deleted. The existing file keeps its own
+// permissions, so it can still be moved and deleted.
+func denyMovingNewFiles(t *testing.T, bin, existing string) {
+	t.Helper()
+	current, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := "*" + current.Uid
+	icacls := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "icacls.exe"), args...).CombinedOutput(); err != nil {
+			t.Fatalf("icacls %q: %v: %s", args[1:], err, out)
+		}
+	}
+	icacls(existing, "/inheritance:d")
+	t.Cleanup(func() { icacls(bin, "/remove:d", account) })
+	icacls(bin, "/deny", account+":(DC)", account+":(OI)(IO)(DE)")
+	honorFilePermissions(t)
+	probe := filepath.Join(bin, "probe")
+	writeExecutable(t, probe, []byte("probe"))
+	if err := os.Rename(probe, probe+".moved"); err == nil {
+		t.Fatal("this account can move a file that it is denied to move")
+	}
+}
+
+func writeExecutable(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// windowsPowerShell returns a command that runs script with subject in AGX_TEST_HOLD.
+func windowsPowerShell(script, subject string) *exec.Cmd {
+	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+	cmd := exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; "+script)
+	cmd.Env = append(os.Environ(), "AGX_TEST_HOLD="+subject)
+	return cmd
+}
+
+// holdInPowerShell runs script in another process and keeps what it opened until the test ends.
+func holdInPowerShell(t *testing.T, script, subject string) {
+	t.Helper()
+	cmd := windowsPowerShell(script+"; [Console]::WriteLine('ready'); [void][Console]::ReadLine()", subject)
+	release, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		release.Close()
+		if err := cmd.Wait(); err != nil {
+			t.Error(err)
+		}
+	})
+	line, err := bufio.NewReader(ready).ReadString('\n')
+	if err != nil || strings.TrimSpace(line) != "ready" {
+		t.Fatalf("holding process: %q, %v", line, err)
+	}
 }
 
 func TestDispatcherProvisionPathEncoding(t *testing.T) {
@@ -1548,31 +1975,7 @@ func TestDispatcherLockedPreseedUsesVerifiedCache(t *testing.T) {
 	if err := os.WriteFile(installed, f.binary, 0755); err != nil {
 		t.Fatal(err)
 	}
-	ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-	lock := exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command",
-		"$ErrorActionPreference='Stop'; $f=[IO.File]::Open($env:AGX_TEST_PRESEED,'Open','Read','None'); [Console]::WriteLine('ready'); [void][Console]::ReadLine(); $f.Dispose()")
-	lock.Env = append(os.Environ(), "AGX_TEST_PRESEED="+installed)
-	done, err := lock.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ready, err := lock.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := lock.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		done.Close()
-		if err := lock.Wait(); err != nil {
-			t.Error(err)
-		}
-	}()
-	line, err := bufio.NewReader(ready).ReadString('\n')
-	if err != nil || strings.TrimSpace(line) != "ready" {
-		t.Fatalf("lock preseed: %q, %v", line, err)
-	}
+	holdInPowerShell(t, "$f=[IO.File]::Open($env:AGX_TEST_HOLD,'Open','Read','None')", installed)
 	s, o, d := f.dispatch(t, []string{"AGX_NO_FETCH=0"}, "--provision-only")
 	if s != 0 || strings.TrimRight(o, "\r\n") != f.cached() || f.requests.Load() != 0 {
 		t.Fatalf("locked preseed: %d %q %q", s, o, d)

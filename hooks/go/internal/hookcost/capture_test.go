@@ -67,8 +67,8 @@ func TestConfigInventory(t *testing.T) {
 	for _, c := range ConfigsFrom(registrations) {
 		inventory[c.Event]++
 	}
-	if len(inventory) != 2 || inventory["PreToolUse"] != 6 || inventory["SessionStart"] != 6 {
-		t.Fatalf("command variants by event: %v, want six each for PreToolUse and SessionStart", inventory)
+	if len(inventory) != 2 || inventory["PreToolUse"] != 5 || inventory["SessionStart"] != 6 {
+		t.Fatalf("command variants by event: %v, want five for PreToolUse and six for SessionStart", inventory)
 	}
 	for _, provider := range surface.All() {
 		for _, tool := range []string{"Bash", "Read"} {

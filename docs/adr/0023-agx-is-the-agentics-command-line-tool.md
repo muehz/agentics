@@ -3,6 +3,9 @@
 > **Amended (2026-12-31) by [0028](0028-flow-is-a-transition-engine-without-state-tsv.md).** `agx flow` implements the
 > five-verb contract defined in that record.
 
+> **Amended (2027-01-01) by [0029](0029-pre-tool-hooks-launch-agx-directly.md).** Guarded calls start `bin/agx` directly
+> instead of the dispatcher, except on Codex. On Windows, session start saves the guard as `bin/agx.exe`.
+
 ## Decision
 
 The Go program in `hooks/go/cmd/hook` runs the Agentics guards (`agx <provider> <hook>`) and the flow-state commands
