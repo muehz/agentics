@@ -32,6 +32,9 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{name: "git log of a protected file", command: `rm alpha.tmp; git log -1 -- .env`, want: "pass"},
 		{name: "git log and status with their pager off", command: `rm alpha.tmp; git -P log -1 -- .env; git --no-pager status .env`, want: "pass"},
 		{name: "git log with an empty pager on the tool call", command: `rm alpha.tmp; git log -1 -- .env`, input: `{"command":"rm alpha.tmp; git log -1 -- .env","env":{"GIT_PAGER":""}}`, want: "pass"},
+		{name: "container status on a read-only mount", command: `docker run --rm -v /workspace/.git:/meta:ro image git status`, want: "pass"},
+		{name: "container head on a read-only volume", command: `rm alpha.tmp; docker run --rm --volume /srv/.git:/meta:ro image head -n 1 /meta/HEAD`, want: "pass"},
+		{name: "container git log on a mount", command: `rm alpha.tmp; docker run --rm --mount type=bind,source=/srv/.git,target=/x image git log -1`, want: "pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { assertCaseSemantics(t, tc, recordCase(t, tc)) })
 	}
@@ -109,6 +112,10 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"count form on word count", "", `rm alpha.tmp; wc -5 .git/HEAD`, gitReason},
 		{"search named by path", "", `rm alpha.tmp; ./rg '\.env' catalog`, envReason},
 		{"assignment before the search", "", `rm alpha.tmp; LC_ALL=C rg '\.env' catalog`, envReason},
+		{"container volume without read-only", "", `docker run --rm -v /workspace/.git:/meta image git status`, gitReason},
+		{"container child is a shell script", "", `docker run --rm -v /workspace/.git:/meta:ro image sh -c "git status"`, gitReason},
+		{"container child writes beside head", "", `rm alpha.tmp; docker run --rm -v /workspace/.env:/meta:ro image tee /meta/copy; head -n 1 .git/HEAD`, envReason},
+		{"container output redirected over a protected path", "", `rm alpha.tmp; docker run --rm -v /workspace/.git:/meta:ro image git status > .git/config`, gitReason},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, tool: tc.tool, command: tc.command, want: "deny"}
