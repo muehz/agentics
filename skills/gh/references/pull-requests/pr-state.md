@@ -301,12 +301,24 @@ Decide which entries are the same check before you look at any result.
 
 **Link each Actions job to its run.** A job is also listed as a check run with the same ID. Count it once.
 
-- `details_url` contains `/actions/runs/<run ID>/`: the check run is a job of that run. If `details_url` is empty, find
-  the run whose `suite` matches.
-- A `github-actions` check run with any other `details_url` was created by a workflow step. Treat it as "Other check
-  run". Its `suite` can belong to an unrelated workflow.
+- Only a `github-actions` check run can be a GitHub Actions job. A check run from any other app always retains its `app`
+  and `name` identity ("Other check run"), even if its `details_url` links to `/actions/runs/<run ID>/`.
+- Never join a check run to a workflow run from `details_url` or `suite` alone. Validate its check `id` against actual
+  job membership first:
+    1. Match `id` against the collected `jobs-` files (`jobs-<run ID>`). A matching job proves membership in that run.
+    2. If a `github-actions` check run's `id` is not in any `jobs-` file, it may be a job from an earlier attempt of a
+       run (`run_attempt > 1`), a job of a run missing from `runs`, or a check run created by a workflow step. Verify
+       job membership against GitHub's Actions jobs API
+       (`gh api --hostname "$forge_host" "repos/$repo/actions/jobs/<check ID>" --jq '{id, run_id, run_attempt}'`, or
+       earlier attempts via `repos/$repo/actions/runs/<run ID>/attempts/<attempt>/jobs`) and join it only to the
+       `run_id` confirmed for that `id`.
+    3. When job membership is not established (for example, `app` is not `github-actions`, or the Actions jobs API
+       returns 404 because a workflow step created the check run), retain its `app` and `name` identity ("Other check
+       run"). Its `suite` can belong to an unrelated workflow. If the job lookup fails for another reason (such as a
+       transient or rate-limit error), mark the read incomplete instead of joining or dropping the check.
 - Take the workflow and the event from the run. Two workflows can share a name, so compare `workflow_id`.
-- Use `check-runs` to find jobs that only older runs or attempts contain. Use the `jobs-` files for current results.
+- Use `check-runs` (after validating job membership) to find jobs that only older runs or attempts contain. Use the
+  `jobs-` files for current results.
 
 **Find the newest run.** Among runs with the same `workflow_id` and `event`, take the latest `run_started_at`. If those
 are equal, take the higher run ID. Its latest attempt is its `run_attempt`. Never decide by run number, `created_at` or
