@@ -298,7 +298,11 @@ func Run(req hookspec.Request) hookspec.Outcome {
 
 	// The generic bank: each rule takes its first match, original text before
 	// joined text. Parsed commands skip superseded legacy rows.
-	scanThreatPatternBankTexts(rd.texts, rd.scriptTexts, fields.commandPresent, protectedDeletionComplete, report)
+	var disregarded uint64
+	if needProtectedComplete && !protectedDeletionComplete {
+		disregarded = disregardedProtectedRows(fields)
+	}
+	scanThreatPatternBankTexts(rd.texts, rd.scriptTexts, fields.commandPresent, protectedDeletionComplete, disregarded, report)
 
 	if len(reporting.threats) == 0 {
 		return contract.Pass()

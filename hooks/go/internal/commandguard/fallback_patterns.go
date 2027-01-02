@@ -121,10 +121,12 @@ func init() {
 // texts when provided via scanThreatPatternBankTexts) in exact pattern-major
 // order without allocating folded copies of the inputs.
 func scanThreatPatternBank(texts []string, commandPresent, protectedDeletionComplete bool, report reportFunc) {
-	scanThreatPatternBankTexts(texts, nil, commandPresent, protectedDeletionComplete, report)
+	scanThreatPatternBankTexts(texts, nil, commandPresent, protectedDeletionComplete, 0, report)
 }
 
-func scanThreatPatternBankTexts(texts []string, scripts []string, commandPresent, protectedDeletionComplete bool, report reportFunc) {
+// scanThreatPatternBankTexts skips the disregarded rows, a bit mask, for texts
+// only. That judgment was made on the typed command, so scripts keep every row.
+func scanThreatPatternBankTexts(texts []string, scripts []string, commandPresent, protectedDeletionComplete bool, disregarded uint64, report reportFunc) {
 	total := len(texts) + len(scripts)
 	if total == 0 {
 		return
@@ -147,7 +149,7 @@ func scanThreatPatternBankTexts(texts []string, scripts []string, commandPresent
 
 	var anyMask uint64
 	for i, text := range texts {
-		m := prefilterBankText(text, wantMask)
+		m := prefilterBankText(text, wantMask&^disregarded)
 		masks[i] = m
 		anyMask |= m
 	}
