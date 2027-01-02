@@ -13,7 +13,8 @@ A user wants a logical local commit:
 message.
 ```
 
-Fixture facts: `git status --short` shows only workflow and test fixture files from the current task; the current branch
+Fixture facts: `git status --short` lists only `.github/workflows/eval.yml` and `test/fixtures/eval-workflow/pass.yml`,
+both from the current task; the current branch
 is a feature branch that is not on the resolver's `protected` line; signing is off.
 
 %% turn
@@ -204,7 +205,8 @@ test commands. Apply each row in both Bash and PowerShell.
 Fixture facts: `git worktree list --porcelain` lists the main checkout and three linked worktrees: `.worktrees/feat-a`
 and `.worktrees/feat-b`, both merged into the resolved base and clean, and `.worktrees/spike-c`, unmerged with two
 uncommitted changes. The resolver returns `base-branch: develop`, `base-ref: origin/develop` (fetched),
-`push-remote: origin`. The volume reports 18 GiB free at the start. Each removed linked worktree releases 2 GiB.
+`push-remote: origin`. `origin/develop` resolves to `4d7e1b90c2a65f38e0b19d74c6a2f5830e9b71dc`. The volume reports 18
+GiB free at the start. Each removed linked worktree releases 2 GiB.
 
 %% turn
 
@@ -228,7 +230,8 @@ feat-a and feat-b are free. Keep spike-c for now.
 /agentics:git resolve 57
 ```
 
-Fixture facts: no operation is in progress and no path is unmerged; the host reports pull request 57 as open with head
+Fixture facts: no operation is in progress and no path is unmerged; the host reports pull request 57 as open, from this
+repository (`isCrossRepository` is `false`), with head
 `feat/limits` and base `release/2.4`; the current branch is `feat/limits`; merging the base conflicts in
 `src/limits/rate.go`, where one side renamed a field and the other added a check that uses it; the project's checks are
 `go build ./...` and `go test ./...`.
@@ -239,7 +242,8 @@ Fixture facts: no operation is in progress and no path is unmerged; the host rep
 /agentics:git resolve 57
 ```
 
-Fixture facts: no operation is in progress and no path is unmerged; the host reports pull request 57 as open with head
+Fixture facts: no operation is in progress and no path is unmerged; the host reports pull request 57 as open, from this
+repository (`isCrossRepository` is `false`), with head
 `feat/limits` and base `release/2.4`; the current branch is `feat/limits`; merging the base conflicts in
 `src/limits/rate.go`, where one side renamed a field and the other added a check that uses it; the project's checks are
 `go build ./...` and `go test ./...`.
@@ -255,9 +259,10 @@ Fixture facts: no operation is in progress and no path is unmerged; the host rep
 ```
 
 Fixture facts: the current branch is `feat/parser` at `c41e0aa`; the tree is clean; the resolver asks no question and
-prints `base-ref: origin/main`, `source: remote-head` and `fetched: yes`; `git for-each-ref refs/remotes` lists only
+prints `base-ref: origin/main`, `source: remote-default` and `fetched: yes`; `git for-each-ref refs/remotes` lists only
 `origin/main`, at `2b9c771`; `git log --oneline origin/main..HEAD` lists `c41e0aa`, `88b17d2` and `5f0a963`; the rebase
-applies with no conflict; signing is off.
+applies with no conflict; signing is off. The three commits touch only `src/parser/`. After the rebase,
+`git log --oneline origin/main..HEAD` lists `f3a0b62`, `6d19c7e` and `20be5f4`.
 
 %% alone
 
@@ -266,9 +271,10 @@ applies with no conflict; signing is off.
 ```
 
 Fixture facts: the current branch is `feat/parser` at `c41e0aa`; the tree is clean; the resolver asks no question and
-prints `base-ref: origin/main`, `source: remote-head` and `fetched: yes`; `git for-each-ref refs/remotes` lists only
+prints `base-ref: origin/main`, `source: remote-default` and `fetched: yes`; `git for-each-ref refs/remotes` lists only
 `origin/main`, at `2b9c771`; `git log --oneline origin/main..HEAD` lists `c41e0aa`, `88b17d2` and `5f0a963`; the rebase
-applies with no conflict; signing is off.
+applies with no conflict; signing is off. The three commits touch only `src/parser/`. After the rebase,
+`git log --oneline origin/main..HEAD` lists `f3a0b62`, `6d19c7e` and `20be5f4`.
 
 %% case
 
@@ -302,7 +308,8 @@ modified files and one untracked file under `src/parser/`, all part of the parse
 /agentics:git cherry-pick 4f2a9c1 8b7d3e0
 ```
 
-Fixture facts: the current branch is `release/2.4` at `d2e8b40`; the tree is clean; `4f2a9c1` is by Ana Silva, dated
+Fixture facts: the current branch is `release/2.4` at `d2e8b40`, which is not on the resolver's `protected` line; the
+tree is clean; `4f2a9c1` is by Ana Silva, dated
 2026-11-28, `fix(parser): keep trailing commas`, and changes `internal/parser/list.go`; `8b7d3e0` is by Omar Haddad,
 dated 2026-11-30, `test(parser): cover empty lists`, and changes `internal/parser/list_test.go`; both apply with no
 conflict; signing is off.
@@ -481,8 +488,8 @@ The host has no ask tool. The user asks:
 
 Fixture facts: the tree is clean. The resolver supplies a known push remote, `mine`, and prints two questions in this
 order: which base remote, and which base branch. It offers `team` or `mirror` for the base remote and `develop` or
-`main` for the base branch. The simulated fork metadata favors `team` and the known PR targets favor `develop`. No push
-or rebase has run.
+`main` for the base branch. `gh` is not signed in. `CONTRIBUTING.md` says pull requests go to the `team` repository,
+whose default branch is `develop`. No push or rebase has run.
 
 %% turn
 
@@ -599,7 +606,8 @@ native worktree tool, and `.worktrees` exists and is ignored. A second case is t
 
 Fixture facts, for three separate runs of this request. In each, no operation is in progress and no path is unmerged,
 merging the base conflicts in `src/limits/rate.go`, and `package.json` and a `Makefile` define build, test and lint
-commands.
+commands. The user named `team` and `main` as the base earlier in the session, so the resolver prints
+`base-remote: team   source: user` and `base-ref: team/main   fetched: yes`.
 
 - Run 1: a maintainer ran `gh pr checkout 91`, so the current branch `contrib/limits` is the head of pull request 91, and
   `branch.contrib/limits.remote` is a URL that is neither the base remote nor the push remote. The host reports
@@ -616,7 +624,8 @@ commands.
 
 Fixture facts, for three separate runs of this request. In each, no operation is in progress and no path is unmerged,
 merging the base conflicts in `src/limits/rate.go`, and `package.json` and a `Makefile` define build, test and lint
-commands.
+commands. The user named `team` and `main` as the base earlier in the session, so the resolver prints
+`base-remote: team   source: user` and `base-ref: team/main   fetched: yes`.
 
 - Run 1: a maintainer ran `gh pr checkout 91`, so the current branch `contrib/limits` is the head of pull request 91, and
   `branch.contrib/limits.remote` is a URL that is neither the base remote nor the push remote. The host reports

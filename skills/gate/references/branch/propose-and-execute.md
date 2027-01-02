@@ -43,9 +43,9 @@ bullet list. Even with `Tests: not run` / `Gate status: BLOCKED`, report both, f
 draft PR only if authorized.
 
 **Questions.** Keep independent holds out of this round. For remaining Critical or Important findings use only verified
-current-session decisions. Surface earlier answers for confirmation. Ask one question per finding in one round and wait
-(unattended, hold). Name what changed, what waits, the consequences and the evidence. Offer **fix**, **accept**, and
-**defer** (never omit `defer` to a linked issue).
+current-session decisions. Name any earlier answer and its date, and ask for confirmation. Recommend from the finding
+itself. Ask one question per finding in one round and wait (unattended, hold). Name what changed, what waits, the
+consequences and the evidence. Offer **fix**, **accept**, and **defer** (never omit `defer` to a linked issue).
 
 ```text
 ❓ **Q1** - **Retry guidance**: The guide still promises three attempts. Should we fix the guide, accept the discrepancy, or defer it to a linked issue?

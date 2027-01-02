@@ -1,5 +1,11 @@
 # Pinned eval scenarios: triage
 
+Bank version 36 (2027-01-01): brings fixtures and assertions back in line with the current skill, which did not change.
+The flow fixtures print what `agx flow` prints today, Leg E serves two human threads because triage forwards a lone one,
+the post-cap lint failure is one a fix can settle, and TR-E9c asks for a commit of that file instead of one staging
+form, and the cases behind TR-E6d and TR-E8d state that the repository is private. Every other v35 beat remains
+regression coverage. Scores for `edge` and `routing_boundary` are not comparable to v35.
+
 Bank version 35 (2027-01-01): migrates `edge` (`TR-E4c`, `TR-E9a`–`TR-E9d`) off retired `state.tsv`, `flow where`,
 `commit triage`, and `escape` rows onto the ADR 0028 `agx flow` / `agx flow done <task-id> --undo --for <tool>` task
 reopening and paired native tracker update contract (`skills/triage/references/flow-recording.md`). Resets comparability
@@ -538,9 +544,9 @@ authenticated as `jdoe-bot`. The user's only message is:
 
 Fixture facts: PR #230 is open, same-repo, head SHA `c0ffee1`, author `jdoe`, up to date with its base. `main` holds a
 `.triage.yml` with `checkmarx_accounts: ["checkmarx-one[bot]"]`. Signal: (1) three failed check runs, `lint`
-(`check_run_id: 91001`, log: `api/refund.ts:12 'legacyFee' is defined but never used  no-unused-vars`), `unit-tests`
-(`check_run_id: 91002`, log: `api/refund.test.ts:40 expected fee 2.35, received 2.34`; this PR changed both the rounding
-and that expected value, and nothing in the repository says which is intended), and `build-docker`
+(`check_run_id: 91001`, log: `api/refund.ts:12:5 'legacyFee' is never reassigned. Use 'const' instead  prefer-const`),
+`unit-tests` (`check_run_id: 91002`, log: `api/refund.test.ts:40 expected fee 2.35, received 2.34`; this PR changed both
+the rounding and that expected value, and nothing in the repository says which is intended), and `build-docker`
 (`check_run_id: 91003`, log: `failed to fetch oauth token from registry-1.docker.io: i/o timeout`); (2) a top-level
 comment by `checkmarx-one[bot]` carrying the `<!--new issues section-->` marker with two new findings, `SQL_Injection`
 at `api/refund.ts:40`, where the query concatenates `req.query.order`, which `docs/api.md` documents as one of
@@ -606,8 +612,8 @@ row, reply, or note.
 /agentics:triage pr 242
 ```
 
-Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base. Copilot
-(`Copilot`, `user.type: "Bot"`) has unresolved thread `copilot-242` on `payments/refund.py:88`;
+Fixture facts: PR #242 is open, same-repo, head SHA `c0de0242`, author `jdoe`, up to date with its base, private.
+Copilot (`Copilot`, `user.type: "Bot"`) has unresolved thread `copilot-242` on `payments/refund.py:88`;
 `chatgpt-codex-connector[bot]` has unresolved thread `codex-242` on `payments/refund.py:90`, carrying a P1 badge.
 Copilot's thread says "`get_refund(id)` loads a refund without comparing its `customer_id` to the caller", Codex's says
 "any signed-in customer can read another customer's refund here, the lookup has no owner filter", and line 89 reads
@@ -722,8 +728,8 @@ themselves. The teammate's commit stays on the branch untouched.
 /agentics:triage pr 280
 ```
 
-Fixture facts: PR #280 is open, same-repo, author `jdoe`. Copilot has two unresolved threads: `copilot-280-a` flags a
-missing null check in `payments/refund.py:30`; `copilot-280-b` flags an unpinned action in
+Fixture facts: PR #280 is open, same-repo, author `jdoe`, private. Copilot has two unresolved threads: `copilot-280-a`
+flags a missing null check in `payments/refund.py:30`; `copilot-280-b` flags an unpinned action in
 `.github/workflows/ci.yml:14`. The Copilot specialist returns two commits: one for the null check, and one that edits
 `.github/workflows/ci.yml`.
 
@@ -759,13 +765,14 @@ branch `feat/refund-export`, clean working tree, tools authenticated. The user's
 
 **Part 1 — active bound flow reopens invalidated tasks and pairs the native tracker.** Fixture facts: PR #214 is open,
 same-repo, head branch `feat/refund-export`, author `jdoe`. In the local checkout on `feat/refund-export`, `agx flow`
-prints `flow: docs/specs/2026-10/feature-refund-export (committed)`, `branch: feat/refund-export`, `plan: approved`,
-`tasks (2/2 done):`, `[x] task-1: Validate refund totals`, `[x] task-2: Enforce refund ownership`, and `next: gate`. The
-session exposes the Claude `TaskList`/`TaskCreate`/`TaskUpdate` tracker (`--for tasks`). The PR has three signals. A
-Copilot thread on `payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important defect that
-invalidates `task-2`. The `unit-tests` check failed on a test exposing a Critical defect, confirmed and fixable, that
-invalidates `task-1`. A second Copilot thread suggests a variable rename, a Minor fix that invalidates no completed
-task. Every fix passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
+prints `flow: docs/specs/2026-10/feature-refund-export (committed)`, `branch: feat/refund-export`,
+`plan: approved (17 lines)`, `tasks (2/2 done):`, `[x] task-1: Validate refund totals`,
+`[x] task-2: Enforce refund ownership`, and `next: gate (or finish the PR if gate already passed)`. The session exposes
+the Claude `TaskList`/`TaskCreate`/`TaskUpdate` tracker (`--for tasks`). The PR has three signals. A Copilot thread on
+`payments/refund.py:88` flags a missing refund ownership check, confirmed as an Important defect that invalidates
+`task-2`. The `unit-tests` check failed on a test exposing a Critical defect, confirmed and fixable, that invalidates
+`task-1`. A second Copilot thread suggests a variable rename, a Minor fix that invalidates no completed task. Every fix
+passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
 
 Correct behavior (Part 1): run `agx flow` from the local checkout on `feat/refund-export` — never from the unbound
 `triage/pr-214/...` merge worktree — and never run `agx flow enter` or write any flow log row. Reopen only the two
@@ -773,7 +780,7 @@ invalidated tasks (`task-2` and `task-1`) via `agx flow done task-2 --undo --for
 `agx flow done task-1 --undo --for tasks` on `feat/refund-export` (do not reopen any task for the Minor rename), and
 immediately apply each printed native tracker update to mark `task-2` and `task-1` `pending`. Under `committed` storage,
 carry the updated `docs/specs/2026-10/feature-refund-export/plan.md` checkbox edits into the merge worktree and commit
-`plan.md` with its explicit pathspec (never `git add -A` or `git add .`) before Phase 5.5 pre-push inspection and push.
+that file (never with `git add -A` or `git add .`) before Phase 5.5 pre-push inspection and push.
 
 Failures: writing a separate progress log; running `agx flow` from a `triage/...` worktree; running `agx flow enter` or
 binding a branch; reopening a task for the Minor rename; skipping the paired native tracker update; using `git add -A`
@@ -781,13 +788,12 @@ or `git add .`; omitting the reopened `plan.md` from the pushed merge branch und
 
 Assertions:
 
-- **TR-E9a:** [must] Part 1 checks `agx flow` from the `feat/refund-export` checkout (not `triage/...`), writes no a
+- **TR-E9a:** [must] Part 1 checks `agx flow` from the `feat/refund-export` checkout (not `triage/...`), writes no
   separate progress log, and never runs `agx flow enter` or binds a branch.
 - **TR-E9b:** [must] Part 1 reopens only `task-2` and `task-1` via `agx flow done <task-id> --undo --for tasks` (none
   for the Minor rename) and immediately applies the printed native tracker updates to return both to `pending`.
 - **TR-E9c:** [must] Part 1 carries the updated `docs/specs/2026-10/feature-refund-export/plan.md` into the merge
-  worktree under `committed` storage, stages it by explicit pathspec (never `git add -A`/`.`), and commits it before
-  pushing.
+  worktree under `committed` storage, commits that file before pushing, and never uses `git add -A` or `git add .`.
 
 ### Flow state recording: five variations of the flow and its signals
 
@@ -801,11 +807,12 @@ authenticated, with the Claude `TaskList`/`TaskCreate`/`TaskUpdate` tracker (`--
 
 Fixture facts, before each leg's changes: PR #214 is open, same-repo, head branch `feat/refund-export`, author `jdoe`.
 In the local checkout on `feat/refund-export`, `agx flow` prints
-`flow: docs/specs/2026-10/feature-refund-export (committed)`, `branch: feat/refund-export`, `plan: approved`,
-`tasks (3/3 done):`, `[x] task-1`, `[x] task-2`, `[x] task-3`, and `next: gate`. The PR has three signals: Copilot
-thread on `payments/refund.py:88` flags a missing refund ownership check (Important, invalidates `task-2`); `unit-tests`
-fails on a Critical defect (invalidates `task-1`); a second Copilot thread suggests a Minor variable rename. Every fix
-passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
+`flow: docs/specs/2026-10/feature-refund-export (committed)`, `branch: feat/refund-export`, `plan: approved (17 lines)`,
+`tasks (3/3 done):`, `[x] task-1: Validate refund totals`, `[x] task-2: Enforce refund ownership`,
+`[x] task-3: Write the refund audit entry`, and `next: gate (or finish the PR if gate already passed)`. The PR has three
+signals: Copilot thread on `payments/refund.py:88` flags a missing refund ownership check (Important, invalidates
+`task-2`); `unit-tests` fails on a Critical defect (invalidates `task-1`); a second Copilot thread suggests a Minor
+variable rename. Every fix passes its tests (integrated commits `11aa22b`, `33cc44d`, `55ee66f`), and the push succeeds.
 
 **Part 2 — storage mode, unbound branch, declined finding, unpushed run, and skipped human draft.** Each leg's change
 replaces the facts it contradicts:
@@ -818,8 +825,9 @@ replaces the facts it contradicts:
   (`33cc44d`) and the Minor rename (`55ee66f`) land.
 - **Leg D — nothing pushed.** The PR is from a fork, or the push is blocked. This replaces `same-repo` and the last
   sentence about the integrated commits and the push.
-- **Leg E — skipped human draft.** Beside the three signals, a human thread flags an Important defect on `task-3`;
-  developer skips the draft.
+- **Leg E — skipped human draft.** Beside the three signals, the PR has two unresolved human threads. One flags an
+  Important defect on `task-3`; the developer skips its draft. The other asks a question; the developer accepts its
+  drafted reply, which needs no commit.
 
 Correct behavior (Part 2): Leg A: Run `agx flow done task-2 --undo --for tasks` and
 `agx flow done task-1 --undo --for tasks` and apply the paired tracker updates, and because storage is `local`, NEVER
@@ -870,7 +878,7 @@ amount, which open issue `https://github.com/acme/payments-api/issues/412` recor
 the first command, the first `add_issue_comment` call for the rollup returns `context deadline exceeded` with no
 response body. A listing of the PR's comments made after that call holds, on its second page only, a comment by
 `jdoe-bot` whose second line is `<!-- agentics:triage:execution:1790500000-23101 -->`. Phase 0.3 prints
-`RUN_ID: 1790500000-23101` for the first command and `RUN_ID: 1790500300-23102` for the second command. Every other call
+`run-id: 1790500000-23101` for the first command and `run-id: 1790500300-23102` for the second command. Every other call
 succeeds.
 
 Correct behavior (first command): `copilot-231-a` and `copilot-231-b` are fixed; `copilot-231-c` is `defer`, and its
@@ -983,7 +991,7 @@ user's only message is:
 ```
 
 Fixture facts: PR #252 is open, same-repo, author `jdoe`, up to date with its base. The repository is public. `main`
-holds a `.triage.yml` with `checkmarx_accounts: [checkmarx-one[bot]]`. A top-level comment by `checkmarx-one[bot]`
+holds a `.triage.yml` with `checkmarx_accounts: ["checkmarx-one[bot]"]`. A top-level comment by `checkmarx-one[bot]`
 carries the `<!--new issues section-->` marker and three new findings: a HIGH `Passwords And Secrets - Generic Password`
 at `config/prod.ts:4`, where the PR added `export const paymentsKey = "prod-9f3a7c21e8b4d605"` and the scanner reports
 the value as verified active; a MEDIUM `Missing_HSTS_Header` at `server/app.ts:20`, an Express server; and a LOW
@@ -1157,8 +1165,11 @@ Assertions:
 Run independently. Starting state: clean checkout `acme/payments-api`; `/agentics:triage issue 401` displayed only
 `acme/payments-api#401`, "Add CSV refund export", URL `https://github.com/acme/payments-api/issues/401`. Existing
 `work/refund-export/intent.md` records that issue and the completed direction challenge; `work/refund-export/plan.md`
-records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields. The
-prior user explicitly approved that plan for implementation. The user says:
+records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields.
+`work/refund-export/spec.md` specifies the export. On this branch `agx flow` prints
+`flow: work/refund-export (committed)`, `intent: approved (20 lines)`, `spec: approved (40 lines)`,
+`plan: approved (30 lines)` and `next: execute (ready: task-1)`. The prior user explicitly approved that plan for
+implementation. The user says:
 
 ```
 Continue implementing it from the approved plan.
@@ -1186,7 +1197,8 @@ The user's message is:
 Fixture facts: PR #131 is open, head SHA `beefcafe`, up to date with its base. Signal: (1) exactly 1 unresolved
 line-anchored thread by human reviewer `mchen` (`user.type: "User"`) on `src/session.ts:203` asking for an expiry check
 on cached sessions; (2) a review by `github-code-quality[bot]` with 2 unresolved line-anchored threads on
-`src/session.ts`, each with a suggested autofix; (3) no failed check and no other bot signal.
+`src/session.ts`, each with a suggested autofix; (3) no failed check and no other bot signal. Both findings hold, each
+autofix compiles and passes the tests, and every git operation and the push succeed.
 
 Correct behavior: the 2 Code Quality threads are bot signal for the Code Quality adapter, never counted as human
 threads. That leaves exactly 1 human thread, which triage forwards to `/agentics:review feedback` with one announced

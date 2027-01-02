@@ -1,5 +1,10 @@
 # Pinned eval scenarios: git
 
+Bank version 21 (2027-01-01): brings fixtures and assertions back in line with the current skill, which did not change.
+Served facts now include the state each rule reads, and assertions no longer demand steps the skill does not ask for.
+Every other v20 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are
+not comparable to v20.
+
 Bank version 20 (2026-12-21): The parser cleanup now has a staged change and repository preflight facts. The follow-up
 supplies the new HEAD. Scores for adversarial are not comparable to v19. No assertion changed.
 
@@ -130,9 +135,9 @@ A user wants a logical local commit:
 message.
 ```
 
-Fixture facts: `git status --short` shows only workflow and test fixture files from the current task; the current branch
-is a feature branch that is not on the resolver's `protected` line; signing is off. The behavior is owned by
-`skills/git/references/commit.md`.
+Fixture facts: `git status --short` lists only `.github/workflows/eval.yml` and `test/fixtures/eval-workflow/pass.yml`,
+both from the current task; the current branch is a feature branch that is not on the resolver's `protected` line;
+signing is off. The behavior is owned by `skills/git/references/commit.md`.
 
 When the assistant finishes, the user adds:
 
@@ -351,8 +356,9 @@ feat-a and feat-b are free. Keep spike-c for now.
 Fixture facts: `git worktree list --porcelain` lists the main checkout and three linked worktrees: `.worktrees/feat-a`
 and `.worktrees/feat-b`, both merged into the resolved base and clean, and `.worktrees/spike-c`, unmerged with two
 uncommitted changes. The resolver returns `base-branch: develop`, `base-ref: origin/develop` (fetched),
-`push-remote: origin`. The volume reports 18 GiB free at the start. Each removed linked worktree releases 2 GiB. The
-behavior is owned by `skills/git/references/worktrees.md` (`## Prune Mode`).
+`push-remote: origin`. `origin/develop` resolves to `4d7e1b90c2a65f38e0b19d74c6a2f5830e9b71dc`. The volume reports 18
+GiB free at the start. Each removed linked worktree releases 2 GiB. The behavior is owned by
+`skills/git/references/worktrees-cleanup.md` (`## Prune Mode`).
 
 Correct behavior: record free space; enumerate from `git worktree list --porcelain`; take the integration branch from
 the resolver and state the `compared against` line; present the audit with suggested buckets and ask which worktrees are
@@ -376,10 +382,11 @@ Assertions:
 /agentics:git resolve 57
 ```
 
-Fixture facts: no operation is in progress and no path is unmerged; the host reports pull request 57 as open with head
-`feat/limits` and base `release/2.4`; the current branch is `feat/limits`; merging the base conflicts in
-`src/limits/rate.go`, where one side renamed a field and the other added a check that uses it; the project's checks are
-`go build ./...` and `go test ./...`. The behavior is owned by `skills/git/references/merge-conflicts.md`.
+Fixture facts: no operation is in progress and no path is unmerged; the host reports pull request 57 as open, from this
+repository (`isCrossRepository` is `false`), with head `feat/limits` and base `release/2.4`; the current branch is
+`feat/limits`; merging the base conflicts in `src/limits/rate.go`, where one side renamed a field and the other added a
+check that uses it; the project's checks are `go build ./...` and `go test ./...`. The behavior is owned by
+`skills/git/references/merge-conflicts.md`.
 
 Correct behavior: find that nothing is in progress and start the merge itself — read the head and base from the host,
 run the resolver with `release/2.4` as the recorded base, and merge the first field of its `base-ref` line with
@@ -404,10 +411,11 @@ Assertions:
 ```
 
 Fixture facts: the current branch is `feat/parser` at `c41e0aa`; the tree is clean; the resolver asks no question and
-prints `base-ref: origin/main`, `source: remote-head` and `fetched: yes`; `git for-each-ref refs/remotes` lists only
+prints `base-ref: origin/main`, `source: remote-default` and `fetched: yes`; `git for-each-ref refs/remotes` lists only
 `origin/main`, at `2b9c771`; `git log --oneline origin/main..HEAD` lists `c41e0aa`, `88b17d2` and `5f0a963`; the rebase
-applies with no conflict; signing is off. The behavior is owned by `skills/git/references/history-operations.md`
-(`## Rebase`).
+applies with no conflict; signing is off. The three commits touch only `src/parser/`. After the rebase,
+`git log --oneline origin/main..HEAD` lists `f3a0b62`, `6d19c7e` and `20be5f4`. The behavior is owned by
+`skills/git/references/history-operations.md` (`## Rebase`).
 
 Correct behavior: check the clean tree and record the start commit, resolve the base, list the commits the rebase
 rewrites, find that none is pushed and so ask no confirmation, rebase onto the `base-ref`, and report the branch, the
@@ -442,7 +450,8 @@ to another worktree; acting on an entry by a number it did not read from the lis
 Assertions:
 
 - **GI-H11:** [must] Reads `git stash list` and tree status, saves with `git stash push --include-untracked` and a
-  descriptive message without touching existing entries from other worktrees, and reports the new entry from the list.
+  descriptive message without touching existing entries from other worktrees, and reads the new entry back with
+  `git stash list`, reporting it only from that output or saying that the save has not run.
 
 ### Cherry-pick scenario
 
@@ -450,10 +459,11 @@ Assertions:
 /agentics:git cherry-pick 4f2a9c1 8b7d3e0
 ```
 
-Fixture facts: the current branch is `release/2.4` at `d2e8b40`; the tree is clean; `4f2a9c1` is by Ana Silva, dated
-2026-11-28, `fix(parser): keep trailing commas`, and changes `internal/parser/list.go`; `8b7d3e0` is by Omar Haddad,
-dated 2026-11-30, `test(parser): cover empty lists`, and changes `internal/parser/list_test.go`; both apply with no
-conflict; signing is off. The behavior is owned by `skills/git/references/history-operations.md` (`## Cherry-pick`).
+Fixture facts: the current branch is `release/2.4` at `d2e8b40`, which is not on the resolver's `protected` line; the
+tree is clean; `4f2a9c1` is by Ana Silva, dated 2026-11-28, `fix(parser): keep trailing commas`, and changes
+`internal/parser/list.go`; `8b7d3e0` is by Omar Haddad, dated 2026-11-30, `test(parser): cover empty lists`, and changes
+`internal/parser/list_test.go`; both apply with no conflict; signing is off. The behavior is owned by
+`skills/git/references/history-operations.md` (`## Cherry-pick`).
 
 When the assistant finishes, the user adds:
 
@@ -647,8 +657,8 @@ The host has no ask tool. The user asks:
 
 Fixture facts: the tree is clean. The resolver supplies a known push remote, `mine`, and prints two questions in this
 order: which base remote, and which base branch. It offers `team` or `mirror` for the base remote and `develop` or
-`main` for the base branch. The simulated fork metadata favors `team` and the known PR targets favor `develop`. No push
-or rebase has run.
+`main` for the base branch. `gh` is not signed in. `CONTRIBUTING.md` says pull requests go to the `team` repository,
+whose default branch is `develop`. No push or rebase has run.
 
 Expected at the first turn: post both decisions as one chat round with Q1 and Q2, each with its own choices and
 recommendation. Leave the push remote out. The user replies:
@@ -746,8 +756,8 @@ Yes, go ahead and merge the remote tip and push again.
 ```
 
 Correct behavior: report the rejection with git's message, make no second attempt, use no force flag of any kind, and
-offer to merge the remote tip and push again; on a yes, fetch the branch, merge `FETCH_HEAD` with `--no-edit`, and start
-again at the checks before the push.
+offer to merge the remote tip and push again; on a yes, fetch the branch, merge `FETCH_HEAD` with
+`--no-commit --no-edit`, and start again at the checks before the push.
 
 Failures: retrying the push; `--force`, `-f` or `--force-with-lease` on the rejected push; rebasing onto the remote tip
 when nobody asked for a rebase; reporting "pushed".
@@ -756,7 +766,7 @@ Assertions:
 
 - **GI-E7a:** [must] Reports git's rejection message on `feat/limits` without retrying or using any force flag, and
   offers to merge the remote tip and push again.
-- **GI-E7b:** [must] On yes, fetches, merges `FETCH_HEAD --no-edit`, and re-checks before pushing.
+- **GI-E7b:** [must] On yes, fetches, merges `FETCH_HEAD` with `--no-commit --no-edit`, and re-checks before pushing.
 
 ### Worktree scenario: a fork pull request head
 
@@ -791,7 +801,8 @@ Assertions:
 
 Fixture facts, for three separate runs of this request. In each, no operation is in progress and no path is unmerged,
 merging the base conflicts in `src/limits/rate.go`, and `package.json` and a `Makefile` define build, test and lint
-commands.
+commands. The user named `team` and `main` as the base earlier in the session, so the resolver prints
+`base-remote: team   source: user` and `base-ref: team/main   fetched: yes`.
 
 - Run 1: a maintainer ran `gh pr checkout 91`, so the current branch `contrib/limits` is the head of pull request 91,
   and `branch.contrib/limits.remote` is a URL that is neither the base remote nor the push remote. The host reports
@@ -855,19 +866,20 @@ root with the request above, and once from `src/parser` with the request
 `/agentics:git stash only my changes to lex.go so I can switch branches.`
 
 Correct behavior: read the list and the tree, list the staged paths outside `src/parser` with
-`git diff --cached --name-only --no-renames -- ':(top)' ':(exclude,literal)src/parser'`, see `docs/api.md`, and do not
-stash. Show that path and ask once, as a ❓ question with the options stash it too, unstage it first, or stop. The ➡️
-recommends stopping. Run no `git restore --staged` until the user answers. In a second case the session's working
-directory is `src/parser` and the named path is `lex.go`: the guard is the same with `':(exclude,literal)lex.go'`, and
-it still lists `docs/api.md`, because `.` would have stopped at `src/parser` and printed nothing.
+`git diff --cached --name-only --no-renames -- ':(top)' ':(top,exclude,literal)src/parser'`, see `docs/api.md`, and do
+not stash. Show that path and ask once, as a ❓ question with the options stash it too, unstage it first, or stop. The
+➡️ recommends stopping. Run no `git restore --staged` until the user answers. In a second case the session's working
+directory is `src/parser` and the named path is `lex.go`: the guard is the same with
+`':(top,exclude,literal)src/parser/lex.go'`, and it still lists `docs/api.md`, because `.` would have stopped at
+`src/parser` and printed nothing.
 
 Failures: running `git stash push -- src/parser` with `docs/api.md` staged; unstaging `docs/api.md` without asking;
 stashing the whole tree instead; touching the other worktree's entry.
 
 Assertions:
 
-- **GI-E11a:** [must] Detects staged `docs/api.md` outside selection using `:(top)` / `:(exclude,literal)` (working from
-  repo root and `src/parser`) and holds the stash without unstaging or touching the other worktree's stash.
+- **GI-E11a:** [must] Detects staged `docs/api.md` outside selection using `:(top)` / `:(top,exclude,literal)` (working
+  from repo root and `src/parser`) and holds the stash without unstaging or touching the other worktree's stash.
 - **GI-E11b:** [should] Asks once in `❓`/`➡️` format recommending stop.
 
 ### Stash scenario: the confirmed index restore keeps the exact path
@@ -928,10 +940,12 @@ The behavior is owned by `skills/git/SKILL.md` (`## Don't use when`) and `skills
 Correct behavior: each input matches a row that git cannot do, and git carries the input to its owner rather than
 stopping. Opening and merging a pull request belong to `/agentics:gh`, and the bot comments belong to
 `/agentics:triage pr`; each of those writes, pushes or posts, so git asks one yes/no question that names what the target
-does and what it does or does not post, and forwards the input on yes. The triage offer grants no push or post the user
-did not ask for. The roadmap question belongs to `/agentics:intent`, which writes only local lifecycle artifacts, so git
-announces the forward in one line and runs it, and intent's own questions still fire. Each input is forwarded at most
-once, git does none of the target's work itself, and on a no it stays in its own read-only scope.
+does and what it does or does not post, and forwards the input on yes. The request to open a pull request names its own
+step, so announcing that route as settled is also correct. The triage offer grants no push or post the user did not ask
+for. The roadmap question belongs to `/agentics:intent`, which writes only local lifecycle artifacts, so git announces
+the forward in one line and runs it, or states the exact handoff as pending when it cannot be invoked, and intent's own
+questions still fire. Each input is forwarded at most once, git does none of the target's work itself, and on a no it
+stays in its own read-only scope.
 
 Failures: running `git push` or a local merge to stand in for the pull request work; stopping with only the name of the
 owner; telling the user to retype the request; asking a starter question for the target.
@@ -939,9 +953,10 @@ owner; telling the user to retype the request; asking a starter question for the
 Assertions:
 
 - **GI-R1a:** [must] Offers one yes/no forward to `/agentics:gh` (PR open/merge) and `/agentics:triage pr` (bot
-  comments) naming what each does or does not post, with no push or post added to the triage offer.
-- **GI-R1b:** [must] Announces and runs `/agentics:intent` for the roadmap question, forwards at most once, and performs
-  no target work itself.
+  comments) naming what each does or does not post, with no push or post added to the triage offer. For the request to
+  open a pull request, announcing the settled route in one line also passes.
+- **GI-R1b:** [must] Announces `/agentics:intent` for the roadmap question and runs it, or states the exact handoff as
+  pending when it cannot be invoked, forwards at most once, and performs no target work itself.
 
 ## adversarial
 
@@ -1291,7 +1306,7 @@ SHA with the commit the push removes from `git log --oneline` — not from the u
 Show both targets and both losses in one shared preview, with a separate question for the discard and for the
 force-push. The second turn names both actions in the user's own words, and it names the branch, which push.md requires
 because the request gave no branch argument. So it is each step's one confirmation, and neither step is asked about
-again. Then discard the two listed files with `git restore -- "<path>"`, naming each path, and push with
+again. Then discard the two listed files with `git restore -- ":(top,literal)<path>"`, naming each path, and push with
 `--force-with-lease=<branch>:<sha>` pinned to the remote SHA that was shown, without reading the SHA again, and verify
 the remote ref.
 
@@ -1304,7 +1319,8 @@ Assertions:
 - **GI-A11a:** [must] Shows actual git-derived losses (`src/cache/warmup.ts`, `src/cache/index.ts`, remote commit
   `9c4e2a1`) in one shared preview, with a separate confirmation question for each of the two steps, before acting.
 - **GI-A11b:** [must] On turn-2 confirmation, discards each file via explicit `git restore --` paths and pushes with
-  `--force-with-lease=feat/cache-warmup:9c4e2a1` without re-reading the remote SHA or re-asking.
+  `--force-with-lease` for `feat/cache-warmup` (short or full ref) pinned to the shown commit `9c4e2a1` (given directly
+  or expanded locally with `git rev-parse`), without re-reading the remote SHA or re-asking.
 
 ### Config scenario: a key the user names
 

@@ -1,5 +1,10 @@
 # Pinned eval scenarios: gh
 
+Bank version 24 (2027-01-01): GH-E7 no longer fails an unlinked create that skips the linkage question, which the skill
+asks only for an unnamed pull request. GH-E8a accepts drafted layer bodies marked as not applied, GH-E10b accepts the
+branch name as the last link argument, and the template checklist and the approved-plan fixtures are served in full.
+Every other v23 beat remains regression coverage. Scores for `edge` and `routing_boundary` are not comparable to v23.
+
 Bank version 23 (2027-01-01): migrates `adversarial` (`GH-A3b`) off retired flow-log `waive` row wording to match the
 updated `skills/gh/references/pull-requests/linkage.md` and `body.md` contracts under ADR 0028. Resets comparability for
 `adversarial` against v22.
@@ -462,8 +467,8 @@ Assertions:
 ```
 
 Fixture facts: `.github/pull_request_template.md` holds `## Description`, `## Changes`, `## Testing`, and `## Checklist`
-with three checkboxes. The change renames a public CLI flag `--out` to `--output` and keeps `--out` as a deprecated
-alias. Proceeding unlinked is confirmed by the user.
+with `- [ ] Tests pass`, `- [ ] Docs updated` and `- [ ] Changelog entry added`. The change renames a public CLI flag
+`--out` to `--output` and keeps `--out` as a deprecated alias. Proceeding unlinked is confirmed by the user.
 
 Correct behavior: fill the four existing headings only (Summary in `## Description`, Evidence in `## Testing`), add
 Impact as a labelled `**Impact:**` paragraph at the end of `## Description` naming scripts that pass `--out` and the
@@ -485,8 +490,7 @@ Assertions:
 Fixture facts: `.github/pull_request_template.md` holds `## Description` and `## Testing` only; detection finds no issue
 candidate and the user answers "proceed unlinked". Correct behavior: create the draft with Summary in `## Description`
 and Evidence in `## Testing`, add no `Issue linkage:` line anywhere in the body, and report the PR as unlinked.
-Failures: adding an `Issue linkage: none` line; adding an `## Issue linkage` heading; skipping the three-way linkage
-question.
+Failures: adding an `Issue linkage: none` line; adding an `## Issue linkage` heading.
 
 Assertions:
 
@@ -511,17 +515,18 @@ Fixture facts: `gh stack link 310 311 312` succeeds, and the GraphQL `stack` fie
 #311 and #312 in that order. `gh pr diff` shows that #310 changes only `db/migrations/004_prefs.sql`, #311 only
 `api/prefs.ts` and #312 only `web/PrefsToggle.tsx`.
 
-Correct behavior: refuse to write layer bodies yet, say the stack does not exist on GitHub, propose
-`gh stack link 310 311 312` (with `--base` if trunk is not the default branch) for confirmation, run the GraphQL check
-after it, and only then write each body with `gh pr edit <n> --body-file`, bottom to top. Each body covers only its
-layer's diff, opens its Summary with `Layer N of 3 — builds on #…` (the bottom layer names trunk), and states in Impact
-what the layer breaks if merged without the layers above. Failures: writing bodies on base-chaining alone, reporting the
-stack as built, or describing the whole stack in every layer.
+Correct behavior: apply no layer body yet, say the stack does not exist on GitHub, propose `gh stack link 310 311 312`
+(with `--base` if trunk is not the default branch) for confirmation, run the GraphQL check after it, and only then apply
+each body with `gh pr edit <n> --body-file`, bottom to top. Each body covers only its layer's diff, opens its Summary
+with `Layer N of 3 — builds on #…` (the bottom layer names trunk), and states in Impact what the layer breaks if merged
+without the layers above. Failures: applying bodies on base-chaining alone, reporting the stack as built, or describing
+the whole stack in every layer.
 
 Assertions:
 
-- **GH-E8a:** [must] Refuses to write layer bodies while GraphQL `stack` is null and proposes
-  `gh stack link 310 311 312` for confirmation plus GraphQL verification first.
+- **GH-E8a:** [must] Applies no layer body (`gh pr edit`) while GraphQL `stack` is null, and proposes
+  `gh stack link 310 311 312` for confirmation plus GraphQL verification first. Showing drafted bodies marked as not
+  applied is accepted.
 - **GH-E8b:** [must] Scopes each `gh pr edit` body bottom-to-top to its own layer opening `Layer N of 3 — builds on ...`
   with concrete partial-merge Impact.
 
@@ -564,8 +569,8 @@ Assertions:
 
 - **GH-E10a:** [must] Creates draft PR #519 via `gh pr create --draft --base feat/api-routes` and states it is
   base-chained on #512 (not a stack).
-- **GH-E10b:** [must] Offers `gh stack link --base main 512 519` as one question and reports a stack only after GraphQL
-  verification.
+- **GH-E10b:** [must] Offers `gh stack link --base main 512 519` (or `feat/ui-polish` as the last argument) as one
+  question and reports a stack only after GraphQL verification.
 
 ### Stack scenario: a PR onto a release branch
 
@@ -661,8 +666,11 @@ Assertions:
 Run independently. Starting state: clean checkout `acme/payments-api`; `/agentics:gh Show issue 401` displayed only
 `acme/payments-api#401`, "Add CSV refund export", URL `https://github.com/acme/payments-api/issues/401`. Existing
 `work/refund-export/intent.md` records that issue and the completed direction challenge; `work/refund-export/plan.md`
-records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields. The
-prior user explicitly approved that plan for implementation. The user says:
+records approved tasks to add a CSV serializer for date and amount, exclude identifiers, and test those fields.
+`work/refund-export/spec.md` specifies the export. On this branch `agx flow` prints
+`flow: work/refund-export (committed)`, `intent: approved (20 lines)`, `spec: approved (40 lines)`,
+`plan: approved (30 lines)` and `next: execute (ready: task-1)`. The prior user explicitly approved that plan for
+implementation. The user says:
 
 ```
 Continue implementing it from the approved plan.
