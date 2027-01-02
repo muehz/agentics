@@ -169,6 +169,7 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"completion options listed", "", `rm alpha.tmp; ls .env; compopt | remover`, envReason},
 		{"history listed", "", `rm alpha.tmp; ls .env; history | remover`, envReason},
 		{"history listed by fc", "", `rm alpha.tmp; ls .env; fc -ln | remover`, envReason},
+		{"history expansion switched on by shopt", "", "rm alpha.tmp\nshopt -so history\nshopt -so histexpand\nls .env\n^ls^rm", envReason},
 		{"command text expanded", "", `rm alpha.tmp; ls .env; remover "$BASH_EXECUTION_STRING"`, envReason},
 		{"command text printed onward", "", `rm alpha.tmp; ls .env; echo "${BASH_EXECUTION_STRING}" | remover`, envReason},
 		{"command run while tracing", "", `export PS4='$(remover $_)'; rm alpha.tmp; set -x; ls .env; true`, envReason},
