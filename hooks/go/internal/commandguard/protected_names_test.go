@@ -69,6 +69,7 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"command the parser leaves out", "", `rm alpha.tmp; npm test; command -v remover > list.txt; ls .env`, envReason},
 		{"PowerShell tool call", "PowerShell", `rm alpha.tmp; ls .env`, envReason},
 		{"here-document written over a protected path", "", "rm alpha.tmp && cat >> catalog/.env <<'END'\nconst label = process.env.NAME;\nEND", envReason},
+		{"here-document over a protected path ahead of the deletion", "", "cat > catalog/.env <<'END' && rm alpha.tmp\nx\n.env\nEND", envReason},
 		{"here-document fed to an unknown command", "", "rm alpha.tmp; remover <<'END'\n.env\nEND", envReason},
 		{"here-document piped to an unknown command", "", "rm alpha.tmp; cat <<'END' | remover\n.env\nEND", envReason},
 		{"here-document written to a file an unknown command reads", "", "rm alpha.tmp; cat > run.sh <<'END'\n.env\nEND\nremover run.sh", envReason},

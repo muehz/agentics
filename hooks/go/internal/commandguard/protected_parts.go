@@ -80,7 +80,7 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 				holdsName = holdsName || hasFoldedEnvOrGit(command[body.start:body.end])
 			}
 		}
-		// A line ending in a pipe may leave the edge to the part after the bodies.
+		// The pipe edge and the next separator are two readings of one pipe.
 		piped := n+1 < len(invocations) && invocations[n+1].Before == shellwords.Pipe
 		nameGoesOnward = nameGoesOnward || holdsName && (piped || passesOnward(inv))
 		if harmless && !maskProtectedNames(masked, start, inv) {
