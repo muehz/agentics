@@ -1728,3 +1728,15 @@ and pull request.
 - **User-environment effects:** Paid model usage on the user's Claude login, only after authorization. Local headless
   sessions in disposable repositories. Docker Desktop's WSL integration, which the user turns on. No installed plugin,
   profile or global setting changes.
+
+### D3: the current-result rule is also stated in triage and gate
+
+2027-01-02. Affects task-3 and task-4. `spec.md` says that triage keeps no copy of the read, and task-4 says the same of
+gate. In evaluation, the conversations that failed current-check cases never opened `pr-state.md`. Triage's `SKILL.md`
+and gate's `watch.md` now state the short rule and link to the read, which still decides every case.
+
+### D4: evaluation accepted without a second run
+
+2027-01-02. Affects task-5, task-23 and task-29. Some new cases failed in the one authorized run of each bank. The
+causes were fixed afterwards where the skill was at fault, and GI-E13c fails because of its fixture. The user accepted
+the results and declined another run. Each pull request lists the failed cases and says which fixes were not evaluated.
