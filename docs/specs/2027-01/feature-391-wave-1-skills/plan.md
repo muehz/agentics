@@ -1740,3 +1740,8 @@ and gate's `watch.md` now state the short rule and link to the read, which still
 2027-01-02. Affects task-5, task-23 and task-29. Some new cases failed in the one authorized run of each bank. The
 causes were fixed afterwards where the skill was at fault, and GI-E13c fails because of its fixture. The user accepted
 the results and declined another run. Each pull request lists the failed cases and says which fixes were not evaluated.
+
+### D5: a worktree from a named remote start tracks no remote
+
+2027-01-02. Affects task-28. Git now receives the recorded commit instead of a name such as `origin/main`, so the new
+branch does not track that remote branch. The skill tells the user.
