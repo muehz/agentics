@@ -127,9 +127,11 @@ Check the version of your tool, because the guards depend on it:
 
 - **Claude Code 2.1.295 or later**, on every operating system. Older versions do not support `onFailure`, the setting
   that blocks a call when the guard cannot run.
-- **Copilot CLI**: tested with 1.0.129.
-- **VS Code Copilot Chat**: the Copilot harness. The hooks are not supported on the deprecated
-  [Local harness](../surfaces/vscode.md#harnesses).
+- **Copilot CLI 1.0.115 or later.** Older versions do not expand `${COPILOT_PLUGIN_ROOT}` in the guard's path, so the
+  guard cannot start and every guarded call is blocked. Tested with 1.0.129.
+- **VS Code Copilot Chat**: the Copilot harness. According to the vendors' docs, which we have not tested, the guards
+  may not run on the deprecated [Local harness](../surfaces/vscode.md#harnesses) or on the
+  [Copilot cloud agent](../surfaces/copilot-cli.md#known-limits).
 
 The [Cursor plugin](../surfaces/cursor.md) was removed.
 

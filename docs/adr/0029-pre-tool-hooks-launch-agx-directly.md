@@ -19,12 +19,12 @@ The guard is missing on Windows when there is no `bin/agx.exe`, and on macOS and
 guard and cannot download one. An outdated guard is a `bin/agx.exe` that does not match the installed plugin, which can
 only happen on Windows.
 
-| Tool        | Guard missing                                                      | Guard outdated                                             |
-| ----------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
-| Claude Code | Blocks, through `onFailure: block`                                 | Blocks, through `onFailure: block`                         |
-| Copilot CLI | Blocks, because it treats a failing hook as a denial               | Blocks, for the same reason                                |
-| Antigravity | Falls back to the dispatcher, and denies if that fails too         | Falls back to the dispatcher, and denies if that fails too |
-| Codex       | The dispatcher finds or downloads the guard, or blocks with exit 2 | Not affected: the dispatcher never starts `bin/agx.exe`    |
+| Tool        | Guard missing                                                      | Guard outdated                                          |
+| ----------- | ------------------------------------------------------------------ | ------------------------------------------------------- |
+| Claude Code | Blocks, through `onFailure: block`                                 | Blocks, through `onFailure: block`                      |
+| Copilot CLI | Blocks, because it treats a failing hook as a denial               | Blocks, for the same reason                             |
+| Antigravity | Falls back to the dispatcher, and denies if that fails too         | The same, except for a [damaged file](#accepted-limits) |
+| Codex       | The dispatcher finds or downloads the guard, or blocks with exit 2 | Not affected: the dispatcher never starts `bin/agx.exe` |
 
 ## Why
 
@@ -65,6 +65,14 @@ A faster launch for Codex would need a guard outside the plugin folder. This rec
 - **A read-only plugin folder on Windows.** Session start cannot save the guard. Antigravity uses the slower dispatcher.
   Claude Code and Copilot CLI block, unless the launcher from the release archive is at `bin/agx.exe`. That launcher
   finds and verifies the guard itself.
+- **A damaged guard on Windows.** When `bin/agx.exe` is cut short, `cmd.exe` shows the dialog "This app can't run on
+  your PC" and waits. The Antigravity fallback then does not run, the hook times out, and the call goes through. Claude
+  Code and Copilot CLI fail at once on such a file and block. Session start checks the digest before it moves a file
+  into place, and the next session start replaces a damaged file, unless the folder is read-only or no verified guard is
+  available.
+- **A download host that does not respond.** On Windows, if the release archive's launcher is at `bin/agx.exe` and no
+  guard is cached, Antigravity tries the download twice: once through the launcher and once through the dispatcher. That
+  took about 18 seconds when measured, and the hook times out after 25.
 - **An old launcher.** A separate launcher from before the release that added the self-check, if it stays at
   `bin/agx.exe`, is not the guard and does not run this self-check.
 

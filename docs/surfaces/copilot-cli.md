@@ -65,8 +65,10 @@ which Agentics already uses (`agentics@muehz`). See the
 - **Skills** and two hooks: a `preToolUse` guard and a `sessionStart` startup hint. See
   [how hooks run](../../hooks/REFERENCE.md#event-routing-and-failures) and
   [settings](../../hooks/REFERENCE.md#settings).
-- **Guard launch:** Copilot CLI starts `bin/agx` directly through the hook's `exec` field, without a shell. A missing or
-  outdated guard blocks the call, because a failing `preToolUse` hook is a denial. See
+- **Guard launch:** Copilot CLI starts `bin/agx` directly through the hook's `exec` field, without a shell. This needs
+  1.0.115 or later, which
+  [fixed `${COPILOT_PLUGIN_ROOT}` in a hook's executable path](https://github.com/github/copilot-cli/releases/tag/v1.0.115).
+  A missing or outdated guard blocks the call, because a failing `preToolUse` hook is a denial. See
   [how each tool starts the guard](../../hooks/REFERENCE.md#how-each-tool-starts-the-guard).
 - **`agx`:** the plugin's `bin/` is not on `PATH` (checked on 1.0.109, Windows 11 x64). Skills use the
   [launcher fallback](../../skills/execute/references/flow.md#launcher-fallback), for example
@@ -176,6 +178,11 @@ is in the output matrices for the [command](../../hooks/REFERENCE.md#command-gua
   for each inner tool call the program makes.
 
 ## Known limits
+
+**The guards may not run on the Copilot cloud agent.** GitHub's
+[hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) says that `exec` is only supported in
+Copilot CLI. It also says that the cloud agent honors only `bash` and the `command` fallback, and has no installed
+plugins by default. This is documented, not tested.
 
 `view` refuses a whole-file read over 20,480 bytes unless given `view_range` or `forceReadLargeFiles: true`. The `skill`
 tool loaded Agentics's largest skill in full. See [ADR 0025](../adr/0025-skill-files-are-capped-in-bytes.md).

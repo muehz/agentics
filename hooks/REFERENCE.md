@@ -59,17 +59,19 @@ A consumer whose own hook registration still names one of them should remove tha
 [ADR 0029](../docs/adr/0029-pre-tool-hooks-launch-agx-directly.md) records why the tools differ and which limits are
 accepted.
 
-| Tool        | Command for a guarded call                                                                  | Guard missing                                                      | Guard outdated (Windows)                     |
-| ----------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
-| Claude Code | `bin/agx claude-code pre-tool`, without a shell, with `onFailure: block`                    | Blocks: the program does not start, or `bin/agx` exits 126         | Blocks: the guard exits 126                  |
-| Copilot CLI | `bin/agx copilot pre-tool`, without a shell (`exec`)                                        | Blocks: the same failures count as a denial                        | Blocks: the guard exits 126                  |
-| Antigravity | `bin/agx antigravity pre-tool`, then the dispatcher if that fails, then a fixed deny answer | The dispatcher looks for the guard and denies if it finds none     | The dispatcher answers from a verified guard |
-| Codex       | `hooks/run-hook.cmd codex pre-tool`, through `cmd` on Windows                               | The dispatcher finds or downloads the guard, or blocks with exit 2 | Not affected: it never starts `bin/agx.exe`  |
+| Tool        | Command for a guarded call                                                                  | Guard missing                                                      | Guard outdated (Windows)                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | `bin/agx claude-code pre-tool`, without a shell, with `onFailure: block`                    | Blocks: the program does not start, or `bin/agx` exits 126         | Blocks: the guard exits 126                                                                                                                       |
+| Copilot CLI | `bin/agx copilot pre-tool`, without a shell (`exec`)                                        | Blocks: the same failures count as a denial                        | Blocks: the guard exits 126                                                                                                                       |
+| Antigravity | `bin/agx antigravity pre-tool`, then the dispatcher if that fails, then a fixed deny answer | The dispatcher looks for the guard and denies if it finds none     | The dispatcher answers from a verified guard, except for a [damaged file](../docs/adr/0029-pre-tool-hooks-launch-agx-directly.md#accepted-limits) |
+| Codex       | `hooks/run-hook.cmd codex pre-tool`, through `cmd` on Windows                               | The dispatcher finds or downloads the guard, or blocks with exit 2 | Not affected: it never starts `bin/agx.exe`                                                                                                       |
 
 On macOS and Linux, `bin/agx` is a script. It verifies the installed or cached guard on each call, and asks the
 dispatcher to download one if there is none. On Windows, Claude Code and Copilot CLI start `bin/agx.exe`, which session
-start saves, so a guarded call there does not download a missing guard. Until the first save, the release archive's
-launcher is at that path, and it can find or download the guard.
+start saves, so a guarded call there does not download a missing guard. Until the first save, an install from the
+release archive has the separate launcher at that path, which can find or download the guard. An install without that
+file, such as one from the Git repository, has nothing to start there, so both tools block every guarded call until
+session start saves the guard.
 
 Session start runs the dispatcher on all four tools. Claude Code runs it for new, resumed and forked sessions, and Codex
 for new ones. The Copilot CLI and Antigravity configs set no filter.
