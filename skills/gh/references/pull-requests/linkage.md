@@ -124,8 +124,9 @@ Detected issue linkage:
   #456: Improve audit reporting (open, parent)        → Part of
 ```
 
-**No candidates.** When the user named the pull request, create it unlinked without a question and record `unlinked` in
-the one-line statement. Otherwise ask once, as one decision question in the format of
+**No candidates.** An issue the user asked to link is a candidate: validate it as in Step 2 and apply it. With no such
+issue, when the user named the pull request, create it unlinked without a question and record `unlinked` in the one-line
+statement. Otherwise ask once, as one decision question in the format of
 [Cross-cutting write safety](../../SKILL.md#cross-cutting-write-safety), with "proceed unlinked" as the ➡️
 recommendation:
 

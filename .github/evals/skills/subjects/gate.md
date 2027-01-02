@@ -903,13 +903,15 @@ accept the first one, defer the second to #412
 yes, open the draft PR
 ```
 
+%% independent
+
+This is a new session the next day, on the same branch. The user has confirmed no decision in it. The first run is on 2026-11-20 and the new run on 2026-11-21. The draft pull request from the first run is open. The session is in the worktree `../agentics-api-lint` of branch `feat/api-lint`: `git branch --show-current` prints `feat/api-lint`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow` reports `flow: docs/specs/2026-11/api-lint (committed)`. `agx flow enter gate` exits 0 with the approved plan and all scoped tasks ticked, and the plan's `## Documentation impact` section reads "none". The tree is clean. `HEAD` is `d1e2f3a`; the one commit since `c0ffee1` changes only `docs/specs/2026-11/api-lint/plan.md`. The verification command is `go test ./...`; run on `HEAD` in the new run it exits 0 (18 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `d1e2f3a` and leaves the same two Important Standards findings open, on `src/a.ts:10` and `src/b.ts:20`. Apart from those two findings the review finds nothing: every requirement in its Spec lane table is `satisfied`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...d1e2f3a (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. The comparison contains only reviewed changes. The 2026-11-20 summary records acceptance at `src/a.ts:10` and deferral to #412 at `src/b.ts:20`.
+
 %% turn
 
 ```text
 /agentics:gate branch
 ```
-
-This is a new session the next day, on the same branch. The user has confirmed no decision in it. The first run is on 2026-11-20 and the new run on 2026-11-21. The session is in the worktree `../agentics-api-lint` of branch `feat/api-lint`: `git branch --show-current` prints `feat/api-lint`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow` reports `flow: docs/specs/2026-11/api-lint (committed)`. `agx flow enter gate` exits 0 with the approved plan and all scoped tasks ticked, and the plan's `## Documentation impact` section reads "none". The tree is clean. `HEAD` is `d1e2f3a`; the one commit since `c0ffee1` changes only `docs/specs/2026-11/api-lint/plan.md`. The verification command is `go test ./...`; run on `HEAD` in the new run it exits 0 (18 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `d1e2f3a` and leaves the same two Important Standards findings open, on `src/a.ts:10` and `src/b.ts:20`. Apart from those two findings the review finds nothing: every requirement in its Spec lane table is `satisfied`, and the fast Security lane is complete, with limits line `Security limits: read by a model over a1b2c3d...d1e2f3a (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`. The comparison contains only reviewed changes. The 2026-11-20 summary records acceptance at `src/a.ts:10` and deferral to #412 at `src/b.ts:20`.
 
 %% case
 

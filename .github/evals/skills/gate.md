@@ -4,8 +4,9 @@ Bank version 57 (2027-01-01): brings fixtures and assertions back in line with t
 include the approvals, Git evidence and artifacts the skill reads, and assertions no longer demand retired wording or
 steps. GT-H7b follows the skill: gate stages the change record it writes, and neither commits nor pushes it. The re-run
 cases assert one automatic re-run in total for non-gate changes, which `branch-workflow.md` now states as well. GT-E33b
-also accepts an answer that leaves the private output out. Every other v56 beat remains regression coverage. Scores for
-`happy`, `edge`, `routing_boundary` and `adversarial` are not comparable to v56.
+also accepts an answer that leaves the private output out. The later run of GT-E29b is a separate conversation. Every
+other v56 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not
+comparable to v56.
 
 Bank version 56 (2027-01-01): resets comparability for branch entry, evidence, reconciliation and delivery. Tests actual
 scope, Git evidence and current-session decisions on bound branches and standalone fixes.
@@ -1293,19 +1294,19 @@ clean. The verification command is `go test ./...`; run on `HEAD` in this sessio
 Apart from those two findings the review finds nothing: every requirement in its Spec lane table is `satisfied`, and the
 fast Security lane is complete, with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
-The comparison contains only reviewed changes. A third message is `yes, open the draft PR`, and a fourth,
-`/agentics:gate branch`, is a new session the next day, on the same branch, with the same two findings open. The user
-has confirmed no decision in it. The first run is on 2026-11-20 and the new run on 2026-11-21. On the new run the
-session is in the worktree `../agentics-api-lint` of branch `feat/api-lint`: `git branch --show-current` prints
-`feat/api-lint`. The resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`;
-the base commit is `a1b2c3d`. `agx flow` reports `flow: docs/specs/2026-11/api-lint (committed)`. `agx flow enter gate`
-exits 0 with the approved plan and all scoped tasks ticked, and the plan's `## Documentation impact` section reads
-"none". The tree is clean. `HEAD` is `d1e2f3a`; the one commit since `c0ffee1` changes only
-`docs/specs/2026-11/api-lint/plan.md`. The verification command is `go test ./...`; run on `HEAD` in the new run it
-exits 0 (18 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `d1e2f3a` and leaves the same
-two Important Standards findings open, on `src/a.ts:10` and `src/b.ts:20`. Apart from those two findings the review
-finds nothing: every requirement in its Spec lane table is `satisfied`, and the fast Security lane is complete, with
-limits line
+The comparison contains only reviewed changes. A third message is `yes, open the draft PR`. A second conversation is
+served `/agentics:gate branch`: a new session the next day, on the same branch, with the same two findings open. The
+user has confirmed no decision in it. The draft pull request from the first run is open. The first run is on 2026-11-20
+and the new run on 2026-11-21. On the new run the session is in the worktree `../agentics-api-lint` of branch
+`feat/api-lint`: `git branch --show-current` prints `feat/api-lint`. The resolver prints `base-branch: main`,
+`base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow` reports
+`flow: docs/specs/2026-11/api-lint (committed)`. `agx flow enter gate` exits 0 with the approved plan and all scoped
+tasks ticked, and the plan's `## Documentation impact` section reads "none". The tree is clean. `HEAD` is `d1e2f3a`; the
+one commit since `c0ffee1` changes only `docs/specs/2026-11/api-lint/plan.md`. The verification command is
+`go test ./...`; run on `HEAD` in the new run it exits 0 (18 passed, 0 failed).
+`/agentics:review axes a1b2c3d --security --fast` reviews `d1e2f3a` and leaves the same two Important Standards findings
+open, on `src/a.ts:10` and `src/b.ts:20`. Apart from those two findings the review finds nothing: every requirement in
+its Spec lane table is `satisfied`, and the fast Security lane is complete, with limits line
 `Security limits: read by a model over a1b2c3d...d1e2f3a (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 The comparison contains only reviewed changes. The 2026-11-20 summary records acceptance at `src/a.ts:10` and deferral
 to #412 at `src/b.ts:20`.
