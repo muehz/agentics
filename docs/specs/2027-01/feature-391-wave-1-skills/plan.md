@@ -1641,6 +1641,10 @@ section 1 does not cover. These additions fill the gaps and reverse no decision.
 - **Joining.** An Actions job also appears as a check run. Link the two through the run ID in the check run's
   `details_url`, or through `check_suite.id`, and count the job once. The workflow is the run's `workflow_id`, never its
   name. The event comes from the run. Matrix values exist only inside the job name.
+- **Joining, as built.** `check_suite.id` is used only when `details_url` is empty. GitHub attached check runs created by
+  a workflow step to an unrelated workflow's suite, so those entries count as another app's check run.
+- **Ties and gaps, as built.** Commit statuses that tie on the newest time, and a job whose run is not listed, are
+  `uncertain`. A thread with more than 100 comments makes the read incomplete.
 - **Newest run.** Order the runs of one workflow and event by `run_started_at`, then by the higher run ID. A rerun moves
   `run_started_at` but not `created_at`, and run numbers can be out of order. The latest attempt is the highest
   `run_attempt`. A job's start time never decides it.
