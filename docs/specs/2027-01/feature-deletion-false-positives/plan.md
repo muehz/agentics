@@ -155,7 +155,7 @@ A failed task blocks every task after it.
 
 ### Task 1: Plain-chain check
 
-- [ ] Complete task-1
+- [x] Complete task-1
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Deep **Role:** outcome **Packet review:** yes —
 decides which commands may use a looser safety check **Covers:** `spec.md Success Criteria 4`,
@@ -263,7 +263,7 @@ Run: `go test -C hooks/go ./internal/commandguard -run TestPlainProtectedChain -
 
 ### Task 2: Disregard names in already-understood parts
 
-- [ ] Complete task-2
+- [x] Complete task-2
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Deep **Role:** outcome **Packet review:** yes —
 first change to what the guard allows **Covers:** `spec.md Success Criteria 1`, `spec.md Success Criteria 2`,
@@ -307,7 +307,7 @@ first change to what the guard allows **Covers:** `spec.md Success Criteria 1`, 
 - Each refused case in step 1 fails when the condition it covers is disabled, and the task report records that failure.
   Controls are exempt: the `rm catalog/.env` rows and the `for ...; do echo .env` row. The assignment row is recorded
   with the assignment and first-source-word conditions both disabled, and the wrapper row with the wrapper and
-  unaccounted-text conditions both disabled.
+  unaccounted-text conditions both disabled. The `Then` and `-x` rows need the plain-chain condition disabled as well.
 - `go test -C hooks/go ./internal/commandguard -count=1` prints `ok` with no existing expectation changed.
 
 **Steps:**
@@ -335,11 +335,11 @@ first change to what the guard allows **Covers:** `spec.md Success Criteria 1`, 
 - `rm alpha.tmp; npm test; grep -n x catalog # keep .env`
 - `rm alpha.tmp; echo x | tee ./{.env,y}`, `rm alpha.tmp; echo x | tee "${D}.env"` and
   `rm alpha.tmp; echo x > "${D}.env"`, the last covering redirect targets
-- `rm alpha.tmp; Then cat .env`
+- `rm alpha.tmp; npm test; Then cat .env`
 - `ls rm.git; remover .env`
 - `rm alpha.tmp; npm test; docker run --rm --mount type=bind,source=/srv/.git,target=/x alpine mkdir out`
 - an unknown option (`rm alpha.tmp; ls --bogus .env`), an assignment (`rm alpha.tmp; X=1 ls .env`), a wrapper
-  (`rm alpha.tmp; nice ls .env`), unaccounted text (`rm alpha.tmp; ls .env | -x`), and `rm alpha.tmp; ls .env` sent as a
+  (`rm alpha.tmp; nice ls .env`), unaccounted text (`rm alpha.tmp; npm test; ls .env | -x`), and `rm alpha.tmp; ls .env` sent as a
   PowerShell tool call
 
 **Step 2: Run test to verify it fails**
@@ -382,7 +382,7 @@ Run: `go test -C hooks/go ./internal/commandguard -count=1` Expected: `ok`
 
 ### Task 3: Here-document bodies
 
-- [ ] Complete task-3
+- [x] Complete task-3
 
 **ID:** task-3 **Dependencies:** task-2 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:** yes
 — decides when body text is data **Covers:** `spec.md Success Criteria 1`, `spec.md Success Criteria 3`,
@@ -444,7 +444,7 @@ Run: `go test -C hooks/go ./internal/commandguard -count=1` Expected: `ok`
 
 ### Task 4: Read commands and `rg` without `--no-config`
 
-- [ ] Complete task-4
+- [x] Complete task-4
 
 **ID:** task-4 **Dependencies:** task-3 **Parallel group:** D **Tier:** Standard **Role:** outcome **Packet review:** yes
 — new option lists that the guard trusts **Covers:** `spec.md Success Criteria 1`, `spec.md Success Criteria 3`,
@@ -515,7 +515,7 @@ Run: `go test -C hooks/go ./internal/commandguard -count=1` Expected: `ok`
 
 ### Task 5: `git log` and `git status`
 
-- [ ] Complete task-5
+- [x] Complete task-5
 
 **ID:** task-5 **Dependencies:** task-4 **Parallel group:** E **Tier:** Standard **Role:** outcome **Packet review:** yes
 — git can hand output to a pager **Covers:** `spec.md Success Criteria 1`, `spec.md Success Criteria 3`,
@@ -583,7 +583,7 @@ Run: `go test -C hooks/go ./internal/commandguard -count=1` Expected: `ok`
 
 ### Task 6: `docker run` with a read-only mount
 
-- [ ] Complete task-6
+- [x] Complete task-6
 
 **ID:** task-6 **Dependencies:** task-5 **Parallel group:** F **Tier:** Standard **Role:** outcome **Packet review:** yes
 — judges a child command inside a container **Covers:** `spec.md Success Criteria 1`, `spec.md Success Criteria 3`,
@@ -640,7 +640,7 @@ Run: `go test -C hooks/go ./internal/commandguard -count=1` Expected: `ok`. Run 
 
 ### Task 7: Adapter regression tests
 
-- [ ] Complete task-7
+- [x] Complete task-7
 
 **ID:** task-7 **Dependencies:** task-6 **Parallel group:** G **Tier:** Standard **Role:** outcome **Packet review:** yes
 — proof across four provider payload shapes **Covers:** `spec.md Success Criteria 1`, `spec.md Success Criteria 2`,
@@ -689,7 +689,7 @@ Expected: `ok` for both packages
 
 ### Task 8: Rewrite the reference paragraph
 
-- [ ] Complete task-8
+- [x] Complete task-8
 
 **ID:** task-8 **Dependencies:** task-7 **Parallel group:** H **Tier:** Standard **Role:** support **Packet review:** no
 **Covers:** `spec.md Documentation`
