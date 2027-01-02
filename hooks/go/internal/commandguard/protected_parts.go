@@ -45,18 +45,18 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 	}
 	// Invocations carry no here-document bodies, so the parts are located in a
 	// copy of the same length with the bodies blanked.
+	bodies := hereBodies(command)
 	text := []byte(command)
-	bodyHoldsName := false
-	for _, body := range shellwords.ScanHeredocs(command).Extents {
-		bodyHoldsName = bodyHoldsName || hasFoldedEnvOrGit(command[body.BodyStart:body.BodyEnd])
-		for i := body.BodyStart; i < body.BodyEnd; i++ {
+	for _, body := range bodies {
+		for i := body.start; i < body.end; i++ {
 			text[i] = ' '
 		}
 	}
 	rest := string(text)
 	masked := []byte(command)
 	allUnderstood, nameGoesOnward := true, false
-	for _, inv := range shellwords.Parse(command, shellwords.POSIX).Invocations {
+	invocations := shellwords.Parse(command, shellwords.POSIX).Invocations
+	for n, inv := range invocations {
 		understood := understoodPart(inv)
 		before := partPrefix
 		if understood {
@@ -70,10 +70,28 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 		rest = rest[at+len(inv.Raw):]
 
 		allUnderstood = allUnderstood && understood
-		holdsName := hasFoldedEnvOrGit(inv.Raw) || bodyHoldsName && strings.Contains(inv.Raw, "<<")
-		nameGoesOnward = nameGoesOnward || holdsName && passesOnward(inv)
-		if understood && !writesOrEntersProtectedPath(inv) && !maskProtectedNames(masked, start, inv) {
+		harmless := understood && !writesOrEntersProtectedPath(inv)
+		holdsName := hasFoldedEnvOrGit(inv.Raw)
+		for i := range bodies {
+			body := &bodies[i]
+			if start < body.lineEnd && start+len(inv.Raw) > body.lineStart {
+				body.refused = body.refused || !harmless
+				body.read = body.read || readsHereDocument(inv)
+				holdsName = holdsName || hasFoldedEnvOrGit(command[body.start:body.end])
+			}
+		}
+		// A line ending in a pipe may leave the edge to the part after the bodies.
+		piped := n+1 < len(invocations) && invocations[n+1].Before == shellwords.Pipe
+		nameGoesOnward = nameGoesOnward || holdsName && (piped || passesOnward(inv))
+		if harmless && !maskProtectedNames(masked, start, inv) {
 			return 0
+		}
+	}
+	// A body is data only when a part reads it and every part on its line is
+	// understood, because any of them may be handed the text.
+	for _, body := range bodies {
+		if body.terminated && body.read && !body.refused {
+			maskSpan(masked, body.start, body.end)
 		}
 	}
 	// An unknown part may run what it reads, so a name that reaches a pipe or a
@@ -93,9 +111,52 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 	return rows
 }
 
-// maskProtectedNames replaces the letter after the dot of each protected name
-// in the words and redirect targets of inv, whose text starts at start. The
-// replacement is a word character, so no pattern gains a word boundary.
+// hereBody is a here-document body, with the line that introduces it and what
+// the parts on that line allow.
+type hereBody struct {
+	lineStart, lineEnd int
+	start, end         int
+	terminated         bool
+	read, refused      bool
+}
+
+func hereBodies(command string) []hereBody {
+	extents := shellwords.ScanHeredocs(command).Extents
+	lines := strings.SplitAfter(command, "\n")
+	offsets := make([]int, len(lines)+1)
+	for i, line := range lines {
+		offsets[i+1] = offsets[i] + len(line)
+	}
+	bodies := make([]hereBody, len(extents))
+	for i, e := range extents {
+		bodies[i] = hereBody{
+			lineStart: offsets[e.IntroLine], lineEnd: offsets[e.IntroLine+1],
+			start: e.BodyStart, end: e.BodyEnd, terminated: e.Terminated,
+		}
+	}
+	return bodies
+}
+
+func readsHereDocument(inv shellwords.Invocation) bool {
+	redirects, _ := inv.OwnRedirects()
+	return slices.ContainsFunc(redirects, func(r shellwords.Redirection) bool {
+		return r.Operator == "<<" || r.Operator == "<<-"
+	})
+}
+
+// maskSpan replaces the letter after the dot of each protected name in
+// masked[start:end]. The replacement is a word character, so no pattern gains a
+// word boundary.
+func maskSpan(masked []byte, start, end int) {
+	for i := start; i+4 <= end; i++ {
+		if masked[i] == '.' && hasFoldedEnvOrGit(string(masked[i:i+4])) {
+			masked[i+1] = '_'
+		}
+	}
+}
+
+// maskProtectedNames masks the protected names in the words and redirect targets
+// of inv, whose text starts at start.
 func maskProtectedNames(masked []byte, start int, inv shellwords.Invocation) bool {
 	redirects, _ := inv.OwnRedirects()
 	targets := make([]shellwords.Word, len(redirects))
@@ -108,11 +169,7 @@ func maskProtectedNames(masked []byte, start int, inv shellwords.Invocation) boo
 			return false
 		}
 		for _, span := range spans {
-			for i := span[0]; i+4 <= span[1]; i++ {
-				if masked[i] == '.' && hasFoldedEnvOrGit(string(masked[i:i+4])) {
-					masked[i+1] = '_'
-				}
-			}
+			maskSpan(masked, span[0], span[1])
 		}
 	}
 	return true
