@@ -1,15 +1,15 @@
 //go:build windows
 
-package main
+package runtimefile
 
 import (
 	"os"
 	"syscall"
 )
 
-// isSafeDir reports whether path exists as a real directory and is neither a
+// IsSafeDir reports whether path exists as a real directory and is neither a
 // symlink nor a Windows reparse point.
-func isSafeDir(path string) bool {
+func IsSafeDir(path string) bool {
 	info, err := os.Lstat(path)
 	if err != nil || info.Mode().Type() != os.ModeDir {
 		return false
@@ -25,12 +25,12 @@ func isSafeDir(path string) bool {
 	return attrs&syscall.FILE_ATTRIBUTE_DIRECTORY != 0 && attrs&syscall.FILE_ATTRIBUTE_REPARSE_POINT == 0
 }
 
-// openSafeRegularFile opens path for reading only when it is a regular
+// OpenSafeRegularFile opens path for reading only when it is a regular
 // non-reparse file. Opening with FILE_SHARE_READ | FILE_SHARE_DELETE matches
 // hooks/fetch-hook.ps1 so an exclusively locked preseed fails gracefully and
 // falls through to the user cache, and FILE_FLAG_OPEN_REPARSE_POINT closes the
 // leaf swap race between Lstat and CreateFile.
-func openSafeRegularFile(path string) (*os.File, error) {
+func OpenSafeRegularFile(path string) (*os.File, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, os.ErrInvalid

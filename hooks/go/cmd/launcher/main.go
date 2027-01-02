@@ -8,9 +8,12 @@
 //
 // With AGX_SOURCE_DIGEST set to exactly 1 it prints its source digest and the
 // Go toolchain that built it, one per line, and exits 0 without running the
-// binary.
+// binary. A hook call, which has two or more arguments and does not start with
+// flow, ignores the variable and runs the binary. cmd/hook applies the same
+// rule to its own print.
 //
-// The launcher imports only the standard library so it stays a small,
+// Beyond the standard library the launcher imports only internal/runtimefile,
+// which itself uses only the standard library, so it stays a small,
 // self-contained executable.
 package main
 
@@ -34,7 +37,9 @@ import (
 var sourceDigest = "agentics-src-unset"
 
 // printDigestEnv must equal exactly "1" so a stray empty or "0" value never
-// turns an ordinary invocation into a provenance print.
+// turns an ordinary invocation into a provenance print. A hook call ignores it,
+// because a value left in a session's environment would otherwise replace the
+// guard's answer.
 const printDigestEnv = "AGX_SOURCE_DIGEST"
 
 // unavailableExit is the shell convention for "found but cannot execute";
@@ -86,7 +91,8 @@ func binaryName(goos, goarch string, getenv func(string) string) (string, error)
 }
 
 func run(l launch) int {
-	if l.getenv(printDigestEnv) == "1" {
+	hookCall := len(l.args) >= 2 && l.args[0] != "flow"
+	if !hookCall && l.getenv(printDigestEnv) == "1" {
 		fmt.Fprintln(l.stdout, sourceDigest)
 		fmt.Fprintln(l.stdout, "built-by "+runtime.Version())
 		return 0

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -439,9 +440,18 @@ func TestSchemaRejectsRemovedHookNames(t *testing.T) {
 
 // TestWalkCommandsAgreesWithRegistrations keeps the audit reader, which stays
 // separate from the test-support reader, from drifting: both must find the
-// same number of dispatcher commands in the shipped configs.
+// same number of hook commands in the shipped configs and the direct ones.
 func TestWalkCommandsAgreesWithRegistrations(t *testing.T) {
-	checkout := hosttest.Checkout(t)
+	t.Run("shipped", func(t *testing.T) {
+		checkWalkedCommands(t, hosttest.Checkout(t), map[string]int{"pre-tool": 6, "startup": 6})
+	})
+	t.Run("direct", func(t *testing.T) {
+		checkWalkedCommands(t, writeDirectRepo(t, "", nil), map[string]int{"pre-tool": 5, "startup": 6})
+	})
+}
+
+func checkWalkedCommands(t *testing.T, checkout string, want map[string]int) {
+	t.Helper()
 	hooksDir := filepath.Join(checkout, "hooks")
 	walked := map[string]int{}
 	for _, rel := range []string{"hooks/hooks.claude.json", "hooks/hooks.copilot.json", "hooks/hooks.codex.json", "hooks.json"} {
@@ -454,8 +464,8 @@ func TestWalkCommandsAgreesWithRegistrations(t *testing.T) {
 			t.Fatalf("%s: %v", rel, err)
 		}
 		for _, command := range walkCommands(cfg) {
-			if match := routePattern.FindStringSubmatch(command); match != nil {
-				walked[match[2]]++
+			if _, hook, ok := command.route(); ok {
+				walked[hook]++
 			}
 		}
 	}
@@ -467,8 +477,218 @@ func TestWalkCommandsAgreesWithRegistrations(t *testing.T) {
 	for _, r := range registrations {
 		read[r.Hook]++
 	}
-	want := map[string]int{"pre-tool": 6, "startup": 6}
 	if !maps.Equal(walked, want) || !maps.Equal(read, want) {
 		t.Fatalf("walkCommands found %v, hosttest.Registrations found %v, want %v", walked, read, want)
+	}
+}
+
+// The direct launch texts are written out rather than taken from the checks,
+// so an edit to a text the checks accept fails here.
+const (
+	formClaudeStart = `echo --% >/dev/null;: ' | out-null
+<#'
+"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd" claude-code startup
+exit
+#>
+& "$env:CLAUDE_PLUGIN_ROOT\hooks\run-hook.cmd" claude-code startup`
+	formCodexGuard       = `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; if (-not $?) { & "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex pre-tool; if (-not $?) { exit 2 } }; exit 0`
+	formCodexStart       = `& "$env:PLUGIN_ROOT\hooks\run-hook.cmd" codex startup`
+	formAntigravityGuard = `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool || command printf '{"decision":"deny","reason":"agx: guard unavailable - failing closed"}' || echo {"decision":"deny","reason":"agx: guard unavailable - failing closed"}`
+	formStartMatcher     = "startup|resume|fork"
+)
+
+// directConfig returns the complete direct-form config document for provider.
+func directConfig(provider string) map[string]any {
+	group := func(matcher string, handler map[string]any) []any {
+		return []any{map[string]any{"matcher": matcher, "hooks": []any{handler}}}
+	}
+	switch provider {
+	case "claude-code":
+		return map[string]any{"hooks": map[string]any{
+			"PreToolUse": group(`^(?:Read|Grep|Glob|NotebookRead|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|mcp__.*)$`, map[string]any{
+				"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/agx", "args": []any{"claude-code", "pre-tool"}, "onFailure": "block", "timeout": 25,
+			}),
+			"SessionStart": group(formStartMatcher, map[string]any{"type": "command", "command": formClaudeStart, "timeout": 25}),
+		}}
+	case "copilot":
+		return map[string]any{"version": 1, "hooks": map[string]any{
+			"preToolUse": []any{map[string]any{
+				"type": "command", "matcher": ".*", "exec": "${COPILOT_PLUGIN_ROOT}/bin/agx", "args": []any{"copilot", "pre-tool"}, "timeoutSec": 25,
+			}},
+			"sessionStart": []any{map[string]any{
+				"type": "command", "bash": `"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd" copilot startup`,
+				"powershell": `& "$env:COPILOT_PLUGIN_ROOT\hooks\run-hook.cmd" copilot startup`, "timeoutSec": 25,
+			}},
+		}}
+	case "codex":
+		return map[string]any{"hooks": map[string]any{
+			"PreToolUse": group("*", map[string]any{
+				"type": "command", "command": `"${PLUGIN_ROOT}/hooks/run-hook.cmd" codex pre-tool`, "commandWindows": formCodexGuard, "timeout": 25,
+			}),
+			"SessionStart": group(formStartMatcher, map[string]any{
+				"type": "command", "command": `"${PLUGIN_ROOT}/hooks/run-hook.cmd" codex startup`, "commandWindows": formCodexStart, "timeout": 25,
+			}),
+		}}
+	}
+	return map[string]any{"agentics": map[string]any{
+		"PreToolUse":   group("*", map[string]any{"type": "command", "command": formAntigravityGuard, "timeout": 25}),
+		"SessionStart": []any{map[string]any{"type": "command", "command": `"./hooks/run-hook.cmd" antigravity startup`, "timeout": 25}},
+	}}
+}
+
+// configEntries returns the guarded and session-start entries of a config
+// document with their handlers. An entry without a group is its own handler.
+func configEntries(doc map[string]any) (guardGroup, guard, startGroup, start map[string]any) {
+	events, ok := doc["hooks"].(map[string]any)
+	if !ok {
+		events = doc["agentics"].(map[string]any)
+	}
+	entry := func(names ...string) (map[string]any, map[string]any) {
+		for _, name := range names {
+			if entries, ok := events[name].([]any); ok {
+				group := entries[0].(map[string]any)
+				if handlers, ok := group["hooks"].([]any); ok {
+					return group, handlers[0].(map[string]any)
+				}
+				return group, group
+			}
+		}
+		panic("config document has no such event")
+	}
+	guardGroup, guard = entry("PreToolUse", "preToolUse")
+	startGroup, start = entry("SessionStart", "sessionStart")
+	return guardGroup, guard, startGroup, start
+}
+
+// writeDirectRepo writes the four direct-form configs and applies edit to
+// provider's document when edit is set.
+func writeDirectRepo(t *testing.T, provider string, edit func(doc map[string]any)) string {
+	t.Helper()
+	return writeConfigRepo(t, func(id, _ string) string {
+		doc := directConfig(id)
+		if edit != nil && id == provider {
+			edit(doc)
+		}
+		raw, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	})
+}
+
+func TestSchemaPassesOnDirectConfigs(t *testing.T) {
+	failures, err := RunSchema(writeDirectRepo(t, "", nil))
+	assertGreen(t, failures, err)
+}
+
+// Tools can move to the direct form one file at a time.
+func TestSchemaPassesOnOneDirectConfig(t *testing.T) {
+	for direct := range configSpecs {
+		t.Run(direct, func(t *testing.T) {
+			root := writeConfigRepo(t, func(provider, content string) string {
+				if provider != direct {
+					return content
+				}
+				raw, err := json.Marshal(directConfig(provider))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(raw)
+			})
+			failures, err := RunSchema(root)
+			assertGreen(t, failures, err)
+		})
+	}
+}
+
+// The exact rule list shows that a file is compared with the set it is meant
+// to be, and want is text from that set or the offending value.
+func TestSchemaRejectsPartialDirectConfigs(t *testing.T) {
+	const routing = "config-schema-dispatch-routing"
+	guardFields := func(change func(guard map[string]any)) func(map[string]any) {
+		return func(doc map[string]any) {
+			_, guard, _, _ := configEntries(doc)
+			change(guard)
+		}
+	}
+	set := func(field string, value any) func(map[string]any) {
+		return guardFields(func(guard map[string]any) { guard[field] = value })
+	}
+	startMatcher := func(value any) func(map[string]any) {
+		return func(doc map[string]any) {
+			_, _, group, _ := configEntries(doc)
+			group["matcher"] = value
+		}
+	}
+	startField := func(field, value string) func(map[string]any) {
+		return func(doc map[string]any) {
+			_, _, _, start := configEntries(doc)
+			start[field] = value
+		}
+	}
+	const claudeToday = `"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd" claude-code `
+	for _, tc := range []struct {
+		name, provider string
+		edit           func(doc map[string]any)
+		want           string
+		rules          []string
+	}{
+		{"claude old start matcher", "claude-code", startMatcher("startup"), formStartMatcher, []string{"config-schema-claude-startup"}},
+		{"codex old start matcher", "codex", startMatcher("startup"), formStartMatcher, []string{"config-schema-codex-startup"}},
+		{"copilot start matcher", "copilot", startMatcher(formStartMatcher), formStartMatcher, []string{"config-schema-copilot-startup"}},
+		{"antigravity start matcher", "antigravity", startMatcher(formStartMatcher), formStartMatcher, []string{"config-schema-antigravity-startup"}},
+		{"claude old start command", "claude-code", startField("command", claudeToday+"startup"), "want [map[hooks:[map[command:echo --%", []string{"config-schema-claude-startup"}},
+		{"codex old start command", "codex", startField("commandWindows", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex startup`), formCodexStart, []string{"config-schema-codex-startup"}},
+		{"claude old guard", "claude-code", guardFields(func(guard map[string]any) {
+			guard["command"] = claudeToday + "pre-tool"
+			delete(guard, "args")
+			delete(guard, "onFailure")
+		}), "matcher:startup]]", []string{"config-schema-claude-startup"}},
+		{"codex old guard", "codex", set("commandWindows", `cmd /c "%PLUGIN_ROOT%\hooks\run-hook.cmd" codex pre-tool`), "matcher:startup]]", []string{"config-schema-codex-startup"}},
+		{"claude old guard that blocks on failure", "claude-code", func(doc map[string]any) {
+			_, guard, group, start := configEntries(doc)
+			guard["command"], start["command"], group["matcher"] = claudeToday+"pre-tool", claudeToday+"startup", "startup"
+			delete(guard, "args")
+		}, "undocumented fields: [onFailure]", []string{"config-schema-claude-pre", "config-schema-claude-fields"}},
+		{"claude without onFailure", "claude-code", guardFields(func(guard map[string]any) { delete(guard, "onFailure") }), "onFailure:block", []string{"config-schema-claude-pre"}},
+		{"claude continue on failure", "claude-code", set("onFailure", "continue"), "onFailure:block", []string{"config-schema-claude-pre"}},
+		{"claude without args", "claude-code", guardFields(func(guard map[string]any) { delete(guard, "args") }), "args:[claude-code pre-tool]", []string{"config-schema-claude-pre", routing}},
+		{"claude extra argument", "claude-code", set("args", []any{"claude-code", "pre-tool", "--mode"}), "onFailure:block", []string{"config-schema-claude-pre", routing}},
+		{"claude arguments in one word", "claude-code", set("args", []any{"claude-code pre-tool"}), "onFailure:block", []string{"config-schema-claude-pre", routing}},
+		{"claude args as text", "claude-code", set("args", "claude-code pre-tool"), "onFailure:block", []string{"config-schema-claude-pre", routing}},
+		{"claude unknown hook", "claude-code", set("args", []any{"claude-code", "beautifier"}), `undocumented hook "beautifier"`, []string{"config-schema-claude-pre", routing}},
+		{"claude other provider", "claude-code", set("args", []any{"codex", "pre-tool"}), "onFailure:block", []string{"config-schema-claude-pre", routing}},
+		{"claude other program", "claude-code", set("command", "${CLAUDE_PLUGIN_ROOT}/bin/agx-other"), "onFailure:block", []string{"config-schema-claude-pre", routing}},
+		{"claude env beside args", "claude-code", set("env", map[string]any{}), "forbidden fields: [env]", []string{"config-schema-claude-pre", "config-schema-claude-fields", "config-schema-claude-fields"}},
+		{"copilot bash beside exec", "copilot", set("bash", `"${COPILOT_PLUGIN_ROOT}/hooks/run-hook.cmd" copilot pre-tool`), "undocumented fields: [bash]", []string{"config-schema-copilot-pre", "config-schema-copilot-fields", routing}},
+		{"copilot onFailure", "copilot", set("onFailure", "block"), "undocumented fields: [onFailure]", []string{"config-schema-copilot-pre", "config-schema-copilot-fields"}},
+		{"copilot without args", "copilot", guardFields(func(guard map[string]any) { delete(guard, "args") }), "args:[copilot pre-tool]", []string{"config-schema-copilot-pre", routing}},
+		{"codex without fallback", "codex", set("commandWindows", `& "$env:PLUGIN_ROOT\bin\agx.exe" codex pre-tool; exit 0`), formCodexGuard, []string{"config-schema-codex-pre", routing}},
+		{"antigravity without fallback", "antigravity", set("command", strings.Replace(formAntigravityGuard, ` || "./hooks/run-hook.cmd" antigravity pre-tool`, "", 1)), "command:" + formAntigravityGuard, []string{"config-schema-antigravity-pre", routing}},
+		{"antigravity without deny commands", "antigravity", set("command", `"./bin/agx" antigravity pre-tool || "./hooks/run-hook.cmd" antigravity pre-tool`), formAntigravityGuard, []string{"config-schema-antigravity-pre"}},
+		{"antigravity without cmd's deny command", "antigravity", set("command", formAntigravityGuard[:strings.LastIndex(formAntigravityGuard, " || ")]), formAntigravityGuard, []string{"config-schema-antigravity-pre"}},
+		{"claude extra top-level key", "claude-code", func(doc map[string]any) { doc["extra"] = true }, "[extra hooks]", []string{"config-schema-claude-root"}},
+		{"codex extra top-level key", "codex", func(doc map[string]any) { doc["extra"] = true }, "[extra hooks]", []string{"config-schema-codex-root"}},
+		{"copilot extra top-level key", "copilot", func(doc map[string]any) { doc["extra"] = true }, "[extra hooks version]", []string{"config-schema-copilot-root"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			failures, err := RunSchema(writeDirectRepo(t, tc.provider, tc.edit))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rules []string
+			found := false
+			for _, f := range failures {
+				if f.Path != configSpecs[tc.provider].relPath {
+					t.Errorf("failure in another file: %v", f)
+				}
+				rules = append(rules, f.Rule)
+				found = found || strings.Contains(f.Message, tc.want)
+			}
+			if !slices.Equal(rules, tc.rules) || !found {
+				t.Fatalf("got %v, want rules %v and %q", failures, tc.rules, tc.want)
+			}
+		})
 	}
 }

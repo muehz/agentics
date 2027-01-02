@@ -15,9 +15,12 @@
 //
 // Hook invocation exit codes:
 //
-//	0  the hook ran and the surface raised no objection
-//	1  usage error or a fail-closed surface's fault code
-//	2  a surface's blocking signal (the surface replays stderr to the model)
+//	0    the hook ran and the surface raised no objection
+//	1    usage error, a fail-closed surface's fault code, or an answer that could
+//	     not be written in full
+//	2    a surface's blocking signal (the surface replays stderr to the model)
+//	126  the guard's own file does not match the installed plugin, so it read no
+//	     input and gave no answer (Windows, started as bin\agx.exe)
 //
 // For hook invocations (the first argument is not flow), exit 2 is load-bearing:
 // ONLY a provider's Render mapping may produce it. Argv validation returns 1. A panic
@@ -50,6 +53,7 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/hooks"
 	"github.com/muehz/agentics/hooks/go/internal/hookspec"
 	"github.com/muehz/agentics/hooks/go/internal/provider"
+	"github.com/muehz/agentics/hooks/go/internal/runtimefile"
 	"github.com/muehz/agentics/hooks/go/internal/surface"
 )
 
@@ -65,6 +69,10 @@ const commandList = `agx: the Agentics command-line tool
 Run "agx flow --help" for the flow commands.
 `
 
+// exitSelfRefused reports a guard whose own file does not match the installed
+// plugin. The launchers use the same code for a runtime they cannot start.
+const exitSelfRefused = 126
+
 // sourceDigest is stamped at link time by hooks/go/Makefile
 // (-X main.sourceDigest=agentics-src-<hex>) with the digest cmd/sourcedigest prints
 // of the source the binaries are built from (digest-exclude names what it
@@ -79,9 +87,10 @@ var sourceDigest = "agentics-src-unset"
 
 // printDigestEnv, set to exactly "1", makes the binary print its provenance
 // and exit 0 before any dispatch: the source digest on the first line, the Go
-// toolchain that built it on the second. The exact match is deliberate: a
-// stray empty or "0" value in a real session must never hijack a hook
-// invocation.
+// toolchain that built it on the second. A hook call ignores it, because a
+// value left in a session's environment would otherwise replace the guard's
+// answer. The exact match is deliberate too: a stray empty or "0" value must
+// not replace the output of the other modes.
 //
 // The toolchain line needs no -X stamp — the linker records the version
 // itself, and runtime.Version() reads back what it wrote. The freshness check
@@ -94,6 +103,7 @@ const printDigestEnv = "AGX_SOURCE_DIGEST"
 const toolchainPrefix = "built-by "
 
 type hookDependencies struct {
+	verify    func() error
 	flow      func([]string, string, func(string) string, func() time.Time, io.Writer, io.Writer) int
 	lookup    func(string) (hookspec.Handler, bool)
 	dispatch  func(string, string, []string) (string, *provider.Rendered)
@@ -103,6 +113,7 @@ type hookDependencies struct {
 
 func productionHookDependencies() hookDependencies {
 	return hookDependencies{
+		verify:    runtimefile.VerifySelf,
 		flow:      flow.Run,
 		lookup:    hooks.Lookup,
 		dispatch:  provider.Dispatch,
@@ -140,7 +151,17 @@ func runWithDependencies(deps hookDependencies, argv []string, stdin io.Reader, 
 		}
 		return 0
 	}
-	if isDigestEnvEnabled() {
+	hookCall := len(argv) >= 2 && argv[0] != "flow"
+	if hookCall {
+		// The refusal bypasses the surface: a file that is not the installed
+		// guard must neither read the call nor answer it.
+		if err := deps.verify(); err != nil {
+			fmt.Fprintf(stderr, "agx: the guard does not match the installed plugin (%v); "+
+				"start a new session to repair it\n", err)
+			return exitSelfRefused
+		}
+	}
+	if !hookCall && isDigestEnvEnabled() {
 		fmt.Fprintln(stdout, sourceDigest)
 		fmt.Fprintln(stdout, toolchainPrefix+runtime.Version())
 		return 0
@@ -196,14 +217,21 @@ func runWithDependencies(deps hookDependencies, argv []string, stdin io.Reader, 
 // Provider rendering owns response exit codes, including recovered adapter
 // faults. Provenance output and usage failures bypass rendering with fixed
 // non-deny statuses.
+//
+// An answer that was not written in full must not read as success. A code that
+// already reports an objection or a fault is kept.
 func emit(stdout, stderr io.Writer, rendered provider.Rendered) int {
+	exit := rendered.Exit
 	if len(rendered.Stdout) > 0 {
-		_, _ = stdout.Write(rendered.Stdout)
+		n, err := stdout.Write(rendered.Stdout)
+		if exit == hookspec.ExitOK && (err != nil || n < len(rendered.Stdout)) {
+			exit = hookspec.ExitUsage
+		}
 	}
 	if len(rendered.Stderr) > 0 {
 		_, _ = stderr.Write(rendered.Stderr)
 	}
-	return rendered.Exit
+	return exit
 }
 
 // usageError reports a bad invocation. It always returns ExitUsage, never

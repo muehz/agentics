@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -17,6 +20,7 @@ import (
 	"github.com/muehz/agentics/hooks/go/internal/hookspec"
 	"github.com/muehz/agentics/hooks/go/internal/hosttest"
 	"github.com/muehz/agentics/hooks/go/internal/provider"
+	"github.com/muehz/agentics/hooks/go/internal/runtimefile"
 	"github.com/muehz/agentics/hooks/go/internal/surface"
 )
 
@@ -987,6 +991,175 @@ func TestSourceDigestEnvIgnoresOtherValues(t *testing.T) {
 			code, stdout, _ := invoke(t, "")
 			if code == 0 || strings.HasPrefix(stdout, sourceDigest+"\n") {
 				t.Errorf("%q triggered the digest print (exit=%d stdout=%q); only \"1\" may", value, code, stdout)
+			}
+		})
+	}
+}
+
+// A value left in a session's environment must not replace the answer to a
+// hook call with a provenance print that reads as success.
+func TestSourceDigestEnvDoesNotReplaceAHookAnswer(t *testing.T) {
+	deps := stubNormalize(t, productionHookDependencies())
+	deps = stubLookup(deps, func(hookspec.Request) hookspec.Outcome { return contract.Deny("dangerous command") })
+	for _, id := range surface.All() {
+		t.Run(string(id), func(t *testing.T) {
+			hook := hooks.Names()[0]
+			t.Setenv(printDigestEnv, "")
+			wantCode, wantOut, wantErr := invokeWithLegalArgsAndDependencies(t, deps, "{}", id, hook)
+			if !strings.Contains(wantOut+wantErr, "dangerous command") {
+				t.Fatalf("no deny to compare with: exit=%d stdout=%q stderr=%q", wantCode, wantOut, wantErr)
+			}
+			t.Setenv(printDigestEnv, "1")
+			code, stdout, stderr := invokeWithLegalArgsAndDependencies(t, deps, "{}", id, hook)
+			if code != wantCode || stdout != wantOut || stderr != wantErr {
+				t.Fatalf("exit=%d stdout=%q stderr=%q, want exit %d stdout %q stderr %q",
+					code, stdout, stderr, wantCode, wantOut, wantErr)
+			}
+		})
+	}
+}
+
+// selfRefusingDependencies fails the self-check and reports any stage that runs
+// after it.
+func selfRefusingDependencies(t *testing.T) hookDependencies {
+	t.Helper()
+	deps := productionHookDependencies()
+	deps.verify = func() error { return errors.New("self-check reason") }
+	deps.lookup = func(string) (hookspec.Handler, bool) {
+		t.Error("lookup ran")
+		return nil, false
+	}
+	deps.dispatch = func(string, string, []string) (string, *provider.Rendered) {
+		t.Error("dispatch ran")
+		return "", nil
+	}
+	return deps
+}
+
+func TestAFailedSelfCheckGivesNoAnswer(t *testing.T) {
+	const want = "agx: the guard does not match the installed plugin (self-check reason); " +
+		"start a new session to repair it\n"
+	for _, digest := range []string{"", "1"} {
+		for _, id := range surface.All() {
+			for _, hook := range append(hooks.Names(), "pre-tool") {
+				t.Run("digest="+digest+"/"+string(id)+"/"+hook, func(t *testing.T) {
+					t.Setenv(printDigestEnv, digest)
+					input := &eventObservedReader{}
+					var stdout, stderr bytes.Buffer
+					code := runWithDependencies(selfRefusingDependencies(t), []string{string(id), hook}, input, &stdout, &stderr)
+					if code != 126 || stdout.Len() != 0 || stderr.String() != want {
+						t.Errorf("exit=%d stdout=%q stderr=%q, want exit 126, empty stdout and %q",
+							code, stdout.String(), stderr.String(), want)
+					}
+					if input.read.Load() {
+						t.Error("the input was read")
+					}
+				})
+			}
+		}
+	}
+}
+
+// A person looks into a broken installation with these commands, so a guard
+// that does not match it must still run them.
+func TestAFailedSelfCheckLeavesFlowAndHelpWorking(t *testing.T) {
+	t.Setenv(printDigestEnv, "")
+	deps := selfRefusingDependencies(t)
+	deps.flow = func(args []string, _ string, _ func(string) string, _ func() time.Time, stdout, _ io.Writer) int {
+		fmt.Fprint(stdout, args)
+		return 5
+	}
+	if code, stdout, stderr := invokeWithDependencies(t, deps, "", "flow", "where"); code != 5 || stdout != "[where]" || stderr != "" {
+		t.Errorf("flow where: exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if code, stdout, stderr := invokeWithDependencies(t, deps, "", "help"); code != 0 || stdout != commandList || stderr != "" {
+		t.Errorf("help: exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
+func TestProductionRunsTheSelfCheck(t *testing.T) {
+	got := reflect.ValueOf(productionHookDependencies().verify).Pointer()
+	if want := reflect.ValueOf(runtimefile.VerifySelf).Pointer(); got != want {
+		t.Fatal("production does not run runtimefile.VerifySelf")
+	}
+}
+
+type limitedAnswerWriter struct {
+	limit int
+	err   error
+}
+
+func (w limitedAnswerWriter) Write(p []byte) (int, error) { return min(w.limit, len(p)), w.err }
+
+func TestAnAnswerThatIsNotWrittenInFullFails(t *testing.T) {
+	writers := map[string]io.Writer{
+		"failed write": limitedAnswerWriter{limit: 1 << 20, err: errors.New("closed pipe")},
+		"short write":  limitedAnswerWriter{limit: 1},
+	}
+	for name, stdout := range writers {
+		// A code that already reports an objection or a fault must survive.
+		for rendered, want := range map[int]int{0: 1, 1: 1, 2: 2, 3: 3} {
+			t.Run(fmt.Sprintf("%s/exit %d", name, rendered), func(t *testing.T) {
+				deps := stubNormalize(t, productionHookDependencies())
+				deps = stubLookup(deps, func(hookspec.Request) hookspec.Outcome { return contract.Pass() })
+				deps, _ = stubRender(deps, provider.Rendered{Stdout: []byte("{}\n"), Exit: rendered})
+				hook := hooks.Names()[0]
+				argv := append([]string{string(surface.Codex), hook}, legalArgs(surface.Codex, hook)...)
+				if code := runWithDependencies(deps, argv, strings.NewReader("{}"), stdout, io.Discard); code != want {
+					t.Fatalf("exit = %d, want %d", code, want)
+				}
+			})
+		}
+	}
+}
+
+// Antigravity reads its decision from the document alone, so every fault in a
+// guarded call must still print one.
+func TestAnAntigravityFaultGivesOneDenyDocument(t *testing.T) {
+	safe := func(t *testing.T) io.Reader { return bytes.NewReader(safeShellStdin(t, surface.Antigravity)) }
+	cases := []struct {
+		name  string
+		stdin func(*testing.T) io.Reader
+		fault func(*hookDependencies)
+	}{
+		{"dispatch panic", safe, func(d *hookDependencies) {
+			d.dispatch = func(string, string, []string) (string, *provider.Rendered) { panic("boom") }
+		}},
+		{"normalize panic", safe, func(d *hookDependencies) {
+			d.normalize = func(string, string, []byte) (hookspec.Event, *provider.Rendered) { panic("boom") }
+		}},
+		{"lookup panic", safe, func(d *hookDependencies) {
+			d.lookup = func(string) (hookspec.Handler, bool) { panic("boom") }
+		}},
+		{"check panic", safe, func(d *hookDependencies) {
+			d.lookup = func(string) (hookspec.Handler, bool) {
+				return func(hookspec.Request) hookspec.Outcome { panic("boom") }, true
+			}
+		}},
+		{"render panic", safe, func(d *hookDependencies) {
+			d.render = func(string, string, hookspec.Outcome, []byte) provider.Rendered { panic("boom") }
+		}},
+		{"unreadable input", func(*testing.T) io.Reader { return eventErrorReader{} }, nil},
+		{"empty input", func(*testing.T) io.Reader { return strings.NewReader("") }, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := productionHookDependencies()
+			if tc.fault != nil {
+				tc.fault(&deps)
+			}
+			var stdout, stderr bytes.Buffer
+			code := runWithDependencies(deps, []string{string(surface.Antigravity), "pre-tool"}, tc.stdin(t), &stdout, &stderr)
+			decoder := json.NewDecoder(&stdout)
+			var document struct{ Decision, Reason string }
+			if err := decoder.Decode(&document); err != nil {
+				t.Fatalf("no document: %v; exit=%d stderr=%q", err, code, stderr.String())
+			}
+			if code != 0 || document.Decision != "deny" || document.Reason == "" {
+				t.Errorf("exit=%d document=%+v, want exit 0 and a deny with a reason", code, document)
+			}
+			if err := decoder.Decode(new(any)); err != io.EOF {
+				t.Errorf("output after the document: %v", err)
 			}
 		})
 	}

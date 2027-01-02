@@ -150,6 +150,10 @@ func TestRegistrationsRejectsMalformed(t *testing.T) {
 		{"one word after the marker", "hooks.claude.json", command(`"command":"\"x/run-hook.cmd\" claude-code","timeout":1`)},
 		{"unknown surface", "hooks.claude.json", command(`"command":"\"x/run-hook.cmd\" cursor pre-tool","timeout":1`)},
 		{"surface in another letter case", "hooks.claude.json", command(`"command":"\"x/run-hook.cmd\" Claude-Code pre-tool","timeout":1`)},
+		{"direct program with a number in args", "hooks.claude.json", command(`"command":"${CLAUDE_PLUGIN_ROOT}/bin/agx","args":["claude-code","pre-tool",1],"timeout":1`)},
+		{"direct program for another provider", "hooks.copilot.json", copilot(`"exec":"${COPILOT_PLUGIN_ROOT}/bin/agx","args":["codex","pre-tool"],"timeoutSec":1`)},
+		{"direct program without a hook", "hooks.copilot.json", copilot(`"exec":"${COPILOT_PLUGIN_ROOT}/bin/agx","args":["copilot"],"timeoutSec":1`)},
+		{"exec beside bash", "hooks.copilot.json", copilot(okBash + `,"exec":"${COPILOT_PLUGIN_ROOT}/bin/agx","args":["copilot","pre-tool"],"timeoutSec":1`)},
 		{"antigravity agentics missing", "hooks.json", `{}`},
 		{"antigravity agentics empty", "hooks.json", `{"agentics":{}}`},
 		{"antigravity timeout under copilot key", "hooks.json", `{"agentics":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"\"./hooks/run-hook.cmd\" antigravity pre-tool","timeoutSec":25}]}]}}`},
@@ -328,14 +332,23 @@ func TestHostCommand(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.field+"/"+c.goos, func(t *testing.T) {
-			name, args, err := hosttest.Registration{Field: c.field, Command: command}.HostCommand(c.goos)
+			name, args, err := hosttest.Registration{Field: c.field, Command: command}.HostCommand(c.goos, "/plugin")
 			if err != nil || name != c.name || !reflect.DeepEqual(args, c.args) {
 				t.Fatalf("HostCommand = %q, %q, %v; want %q, %q", name, args, err, c.name, c.args)
 			}
 		})
 	}
+	t.Run("direct program", func(t *testing.T) {
+		r := hosttest.Registration{Field: "exec", Command: "${COPILOT_PLUGIN_ROOT}/bin/agx", ProgramArgs: []string{"copilot", "pre-tool"}}
+		for goos, want := range map[string]string{"windows": "/plugin/bin/agx.exe", "linux": "/plugin/bin/agx"} {
+			name, args, err := r.HostCommand(goos, "/plugin")
+			if err != nil || name != want || !reflect.DeepEqual(args, r.ProgramArgs) {
+				t.Fatalf("HostCommand on %s = %q, %q, %v; want %q, %q", goos, name, args, err, want, r.ProgramArgs)
+			}
+		}
+	})
 	for _, r := range []hosttest.Registration{{Field: "shell", Command: command}, {Field: "", Command: command}, {Field: "command"}} {
-		if name, args, err := r.HostCommand("linux"); err == nil {
+		if name, args, err := r.HostCommand("linux", "/plugin"); err == nil {
 			t.Fatalf("HostCommand(%+v) = %q, %q; want an error", r, name, args)
 		}
 	}
