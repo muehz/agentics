@@ -683,6 +683,12 @@ func denyMovingNewFiles(t *testing.T, bin, existing string) {
 	icacls(existing, "/inheritance:d")
 	t.Cleanup(func() { icacls(bin, "/remove:d", account) })
 	icacls(bin, "/deny", account+":(DC)", account+":(OI)(IO)(DE)")
+	honorFilePermissions(t)
+	probe := filepath.Join(bin, "probe")
+	writeExecutable(t, probe, []byte("probe"))
+	if err := os.Rename(probe, probe+".moved"); err == nil {
+		t.Fatal("this account can move a file that it is denied to move")
+	}
 }
 
 func writeExecutable(t *testing.T, path string, data []byte) {
