@@ -325,7 +325,9 @@ are equal, take the higher run ID. Its latest attempt is its `run_attempt`. Neve
 a job's start time.
 
 **Find the newest check run of another app.** An unfinished entry with no `started_at` is the newest. If several entries
-share the latest `started_at`, keep each one as a separate check.
+of the same `app` and `name` share the latest `started_at`, and provider identity does not establish that they are
+independent checks, the newest entry cannot be determined: report that tied logical check as `uncertain` rather than
+treating every tied entry as a separate current check.
 
 Never merge two entries from the same attempt, even when their names match.
 
@@ -334,11 +336,11 @@ Never merge two entries from the same attempt, even when their names match.
 First compare each job's `run_attempt` with its run's `run_attempt`. If they differ, a rerun started during the read,
 and the job is `uncertain`. For every other check, the first matching row decides:
 
-| Condition                                                                                                           | State       |
-| ------------------------------------------------------------------------------------------------------------------- | ----------- |
-| The newest entry has not completed, or the newest run is unfinished and does not list the job yet                   | `pending`   |
-| The newest entry cannot be determined (its run is not in `runs`), or a finished newest run does not contain the job | `uncertain` |
-| The newest entry has completed                                                                                      | `completed` |
+| Condition                                                                                                                                                                                                                                       | State       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| The newest entry has not completed, or the newest run is unfinished and does not list the job yet                                                                                                                                               | `pending`   |
+| The newest entry cannot be determined (its run is not in `runs`, or entries of the same `app` and `name` tie on the latest `started_at` without provider identity establishing independence), or a finished newest run does not contain the job | `uncertain` |
+| The newest entry has completed                                                                                                                                                                                                                  | `completed` |
 
 - A check run, job or run has completed only when its `status` is `completed`. A commit status has completed when its
   `state` is not `pending`.
