@@ -188,7 +188,8 @@ Then read every output file to its end.
 - **The head changed.** Discard everything and run the block once more from the start. If the head changes again, stop:
   the read is incomplete.
 - **Any other `INCOMPLETE` line.** Run the block once more, because the failure can be temporary. If a line remains, the
-  whole read is incomplete.
+  whole read is incomplete. Do not run it again after a rate limit, or when the only line is about a thread with more
+  than 100 comments.
 
 Never run the block more than twice.
 
