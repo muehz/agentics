@@ -3,6 +3,8 @@ package commandguard
 import (
 	"strings"
 	"testing"
+
+	"github.com/muehz/agentics/hooks/go/internal/shellwords"
 )
 
 // The refused rows use remover as a program the guard knows nothing about, so
@@ -89,6 +91,16 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"search input redirected from a protected path", "", `rm alpha.tmp; rg x < .env`, envReason},
 		{"search after a written script", "", "rm alpha.tmp; cat > run.sh <<'END'\n.env\nEND\nrg label catalog", envReason},
 		{"search reading a here-document", "", "rm alpha.tmp; rg label <<'END'\n.env\nEND", envReason},
+		{"search after a file written by tee", "", `rm alpha.tmp; npm test | tee notes.txt; rg '\.env' catalog`, envReason},
+		{"unlisted search option beside a protected pattern", "", `rm alpha.tmp; rg --pre=remover '\.env' catalog`, envReason},
+		{"redirect target spelled as the search pattern", "", `rm alpha.tmp; rg < .env .env catalog`, envReason},
+		{"container search without --no-config", "", `rm alpha.tmp; npm test; docker run --rm alpine rg .env catalog`, envReason},
+		{"text attached to a count option", "", `rm alpha.tmp; head -n.env catalog`, envReason},
+		{"count option without its value", "", `rm alpha.tmp; stat .env --format`, envReason},
+		{"unlisted stat option", "", `rm alpha.tmp; stat -f .env`, envReason},
+		{"count form on word count", "", `rm alpha.tmp; wc -5 .git/HEAD`, gitReason},
+		{"search named by path", "", `rm alpha.tmp; ./rg '\.env' catalog`, envReason},
+		{"assignment before the search", "", `rm alpha.tmp; LC_ALL=C rg '\.env' catalog`, envReason},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, tool: tc.tool, command: tc.command, want: "deny"}
@@ -98,6 +110,18 @@ func TestProtectedNameDisregard(t *testing.T) {
 				t.Fatalf("reason = %q, want %q", got.Outcome.Payload(), tc.reason)
 			}
 		})
+	}
+}
+
+// A word after a redirection can be located inside the redirect target. The
+// real word then stays unmasked and refuses the command anyway, so only a
+// direct call shows that the target is left alone.
+func TestMaskWordsRefusesRedirectionBetweenWords(t *testing.T) {
+	const command = `rg < .env .env catalog`
+	inv := shellwords.Parse(command, shellwords.POSIX).Invocations[0]
+	masked := []byte(command)
+	if maskWords(masked, 0, inv, []int{1}) || string(masked) != command {
+		t.Errorf("masked = %q, want the command left unmasked", masked)
 	}
 }
 

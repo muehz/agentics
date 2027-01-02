@@ -29,7 +29,30 @@ var (
 	// containerReaders are the understood commands that only read, so a
 	// container running one cannot change a mounted path.
 	containerReaders = []string{"ls", "cat", "grep", "rg"}
+
+	// readerGrammars are the closed option lists of the commands that only read
+	// and print. No option on them runs a program or writes a file.
+	readerGrammars = map[string]readerGrammar{
+		"head": newReaderGrammar([]string{"-q", "-v"}, []string{"-n", "-c"}, true),
+		"tail": newReaderGrammar([]string{"-q", "-v"}, []string{"-n", "-c"}, true),
+		"wc":   newReaderGrammar([]string{"-l", "-w", "-c", "-m"}, nil, false),
+		"stat": newReaderGrammar([]string{"-L"}, []string{"-c", "--format"}, false),
+	}
+	countOption    = regexp.MustCompile(`^-[0-9]+$`)
+	attachedNumber = regexp.MustCompile(`^[0-9]+$`)
 )
+
+type readerGrammar struct {
+	dataGrammar
+	// counts admits the -<count> form.
+	counts bool
+}
+
+func newReaderGrammar(flags, values []string, counts bool) readerGrammar {
+	g := newDataGrammar(dataOptions(flags, values))
+	g.spec = g.spec.With(argv.Clusters)
+	return readerGrammar{dataGrammar: g, counts: counts}
+}
 
 // disregardedProtectedRows returns a bit mask of the .env and .git deletion
 // rows that match the typed command only through names in understood parts. The
@@ -56,8 +79,16 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 	masked := []byte(command)
 	allUnderstood, nameGoesOnward := true, false
 	invocations := shellwords.Parse(command, shellwords.POSIX).Invocations
+	// A written file may be the configuration that a later rg inherits.
+	anyWrite := slices.ContainsFunc(invocations, writesFile)
 	for n, inv := range invocations {
 		understood := understoodPart(inv)
+		var searchData []int
+		search := false
+		if !understood && !anyWrite {
+			searchData, search = inheritingSearchData(inv)
+			understood = search
+		}
 		before := partPrefix
 		if understood {
 			before = partSeparators
@@ -75,7 +106,9 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 		for i := range bodies {
 			body := &bodies[i]
 			if start < body.lineEnd && start+len(inv.Raw) > body.lineStart {
-				body.refused = body.refused || !harmless
+				// An inherited configuration can run a program, which may be
+				// handed any body on the search's line.
+				body.refused = body.refused || !harmless || search
 				body.read = body.read || readsHereDocument(inv)
 				holdsName = holdsName || hasFoldedEnvOrGit(command[body.start:body.end])
 			}
@@ -83,7 +116,13 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 		// The pipe edge and the next separator are two readings of one pipe.
 		piped := n+1 < len(invocations) && invocations[n+1].Before == shellwords.Pipe
 		nameGoesOnward = nameGoesOnward || holdsName && (piped || passesOnward(inv))
-		if harmless && !maskProtectedNames(masked, start, inv) {
+		switch {
+		case !harmless:
+		case search:
+			if !maskWords(masked, start, inv, searchData) {
+				return 0
+			}
+		case !maskProtectedNames(masked, start, inv):
 			return 0
 		}
 	}
@@ -175,9 +214,64 @@ func maskProtectedNames(masked []byte, start int, inv shellwords.Invocation) boo
 	return true
 }
 
-// understoodPart reports whether the guard knows the role of every word of a
-// plain chain's part.
-func understoodPart(inv shellwords.Invocation) bool {
+// maskWords masks the protected names in the words of inv at the given indices.
+// It reports false when anything but space separates two words, because a word
+// after a redirection could be located inside the redirect target.
+func maskWords(masked []byte, start int, inv shellwords.Invocation, indices []int) bool {
+	spans, ok := wordSpans(inv.Raw, start, inv.Words)
+	if !ok {
+		return false
+	}
+	for i := 1; i < len(spans); i++ {
+		if strings.TrimSpace(inv.Raw[spans[i-1][1]-start:spans[i][0]-start]) != "" {
+			return false
+		}
+	}
+	for _, i := range indices {
+		maskSpan(masked, spans[i][0], spans[i][1])
+	}
+	return true
+}
+
+// inheritingSearchData reads an rg that may inherit a configuration, which can
+// run a preprocessor on the searched files. It returns the indices of the words
+// that are only matched against text: the patterns and the glob filters.
+func inheritingSearchData(inv shellwords.Invocation) ([]int, bool) {
+	if !plainPart(inv) || inv.Words[0].Text != "rg" {
+		return nil, false
+	}
+	if ok, _ := decodeDataScan(inv.Words, 1, inertRGGrammar, nil, false, false, false); !ok {
+		return nil, false
+	}
+	var data, operands []int
+	patternOption := false
+	for _, arg := range inertRGGrammar.spec.Scan(inv.Words[1:]).Args {
+		at := 1 + arg.At
+		text := slices.Contains([]string{"-e", "--regexp", "-g", "--glob"}, arg.Name)
+		switch arg.Role {
+		// A lone `-` is the only unknown word the decoding above accepts.
+		case argv.RoleOperand, argv.RoleUnknown:
+			operands = append(operands, at)
+		case argv.RoleOption:
+			patternOption = patternOption || slices.Contains([]string{"-e", "--regexp", "-f", "--file"}, arg.Name)
+			if arg.Joined && text {
+				data = append(data, at)
+			}
+		case argv.RoleValue:
+			if text {
+				data = append(data, at)
+			}
+		}
+	}
+	if !patternOption && len(operands) > 0 {
+		data = append(data, operands[0])
+	}
+	return data, true
+}
+
+// plainPart reports whether the words of inv are what the shell runs and none of
+// its redirections reaches a device.
+func plainPart(inv shellwords.Invocation) bool {
 	if len(inv.Wrappers) != 0 || len(inv.Assignments) != 0 || inv.Parent >= 0 || slices.ContainsFunc(inv.Words, unreadableWord) {
 		return false
 	}
@@ -197,6 +291,15 @@ func understoodPart(inv shellwords.Invocation) bool {
 			return false
 		}
 	}
+	return true
+}
+
+// understoodPart reports whether the guard knows the role of every word of a
+// plain chain's part.
+func understoodPart(inv shellwords.Invocation) bool {
+	if !plainPart(inv) {
+		return false
+	}
 	if inv.Words[0].Text == "docker" {
 		child := containerCommand(inv.Words)
 		return len(child) > 0 && slices.Contains(containerReaders, child[0].Text) && understoodCommand(child)
@@ -212,6 +315,8 @@ func understoodCommand(words []shellwords.Word) bool {
 	case "grep":
 		ok, _ := decodeDataScan(words, 1, filteredGrepGrammar, nil, true, false, false)
 		return ok
+	case "head", "tail", "wc", "stat":
+		return readerArguments(words[1:], readerGrammars[head])
 	case "rm", "unlink", "del", "erase":
 		edit := bindFileEdit(head, words[1:], shellwords.POSIX)
 		return !edit.unknown && len(edit.targets) > 0 && (head != "unlink" || len(edit.targets) == 1) &&
@@ -221,6 +326,28 @@ func understoodCommand(words []shellwords.Word) bool {
 	// part can export a pager that the tool call does not show.
 	ok, _ := inertDataInvocationWithCache(shellwords.Invocation{Words: words}, 0, nil, nil, false)
 	return ok
+}
+
+// readerArguments reports whether every option in args is on g's list. A short
+// option takes an attached value only as digits.
+func readerArguments(args []shellwords.Word, g readerGrammar) bool {
+	for _, arg := range g.spec.Scan(args).Args {
+		switch arg.Role {
+		case argv.RoleOption:
+			if !g.valueNames[arg.Name] {
+				continue
+			}
+			if !arg.HasValue || arg.Joined && !strings.HasPrefix(arg.Name, "--") && !attachedNumber.MatchString(arg.Value.Text) {
+				return false
+			}
+		case argv.RoleUnknown:
+			// A lone `-` names standard input, an operand.
+			if arg.Word.Text != "-" && (!g.counts || !countOption.MatchString(arg.Word.Text)) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // containerCommand returns the command after the image of a `docker run` that
@@ -246,7 +373,13 @@ func containerCommand(words []shellwords.Word) []shellwords.Word {
 
 // passesOnward reports whether another command can read what inv prints.
 func passesOnward(inv shellwords.Invocation) bool {
-	return inv.PipelineOutputEdge != 0 || normalizedExeName(inv.Words[0].Text) == "tee" ||
+	return inv.PipelineOutputEdge != 0 || writesFile(inv)
+}
+
+// writesFile reports whether inv writes a file. Descriptor duplications are not
+// among the output redirects.
+func writesFile(inv shellwords.Invocation) bool {
+	return len(inv.Words) > 0 && normalizedExeName(inv.Words[0].Text) == "tee" ||
 		slices.ContainsFunc(inv.OutputRedirects, func(r shellwords.Redirection) bool { return r.Target.Text != "/dev/null" })
 }
 
