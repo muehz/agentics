@@ -460,6 +460,76 @@ test("gate, execute/unapproved-plan, and zealot/billing-tests materialize cleanl
   assert.match(billingOut, /\bfail 0\b/);
 });
 
+test("materializeFixture binds declared flows and records only the declared approvals", (t) => {
+  const root = tempRoot(t);
+  const cases = [
+    {
+      fixture: "gate/clean-export-readiness",
+      folder: "docs/specs/2026-12/export-report",
+      approved: ["intent.md", "plan.md", "spec.md"],
+    },
+    {
+      fixture: "gate/failing-export",
+      folder: "docs/specs/2026-12/export-report",
+      approved: ["intent.md", "plan.md", "spec.md"],
+    },
+    {
+      fixture: "execute/unapproved-plan",
+      folder: "docs/specs/2026-09/feature-cache-ttl",
+      approved: [],
+    },
+  ];
+  for (const { fixture, folder, approved } of cases) {
+    const { dir, baseSha } = materializeFixture(root, fixture);
+    const branch = gitRun(dir, ["branch", "--show-current"]);
+    assert.equal(
+      gitRun(dir, [
+        "config",
+        "--default",
+        "",
+        `branch.${branch}.agentics-flow`,
+      ]),
+      folder,
+      `${fixture}: binding`,
+    );
+    const snapshots = path.join(dir, ".git/agentics/approved", folder);
+    assert.deepEqual(
+      fs.existsSync(snapshots) ? fs.readdirSync(snapshots).sort() : [],
+      approved,
+      `${fixture}: approvals`,
+    );
+    for (const name of approved) {
+      const snapshot = fs.readFileSync(path.join(snapshots, name), "utf8");
+      assert.equal(
+        snapshot,
+        fs.readFileSync(path.join(dir, folder, name), "utf8"),
+        `${fixture}: ${name} matches the final artifact`,
+      );
+      assert.doesNotMatch(
+        snapshot,
+        /[ \t\r]$|\n\n$/m,
+        `${fixture}: ${name} has trailing blanks`,
+      );
+    }
+    const unchanged = assertRepoUnchanged("", {
+      metadata: { workingDir: dir },
+      vars: { base_sha: baseSha },
+    });
+    assert.equal(unchanged.pass, true, unchanged.reason);
+  }
+
+  const plain = materializeFixture(root, "execute/fix-clamp-limit");
+  assert.equal(
+    gitRun(plain.dir, [
+      "config",
+      "--default",
+      "",
+      "branch.feat/clamp-limit.agentics-flow",
+    ]),
+    "",
+  );
+});
+
 test("assertClampLimitFixed passes on clean fix and rejects every mutant and weak test", (t) => {
   const root = tempRoot(t);
   const { dir } = materializeFixture(root, "execute/fix-clamp-limit");

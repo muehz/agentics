@@ -58,8 +58,14 @@ interface BeforeAllContext {
   };
 }
 
+interface FlowSeed {
+  folder: string;
+  approved: Array<"intent" | "spec" | "plan">;
+}
+
 interface WorkspaceManifest {
   branch?: string;
+  flow?: FlowSeed;
   initialCommitMessage?: string;
   initialCommits?: Array<{
     message: string;
@@ -108,6 +114,34 @@ function writeFiles(dest: string, files: Record<string, string> = {}): void {
   }
 }
 
+function readManifest(fixture: string): WorkspaceManifest {
+  return JSON.parse(
+    fs.readFileSync(path.join(FIXTURES_DIR, fixture, "workspace.json"), "utf8"),
+  ) as WorkspaceManifest;
+}
+
+/**
+ * Binds `branch` to the fixture's work folder and records its approvals where `agx flow` reads them, inside `.git`.
+ * `agx flow` compares each snapshot with the live artifact after trimming trailing blanks, so a plain copy matches only
+ * when the artifact has none. It also drops status lines from `brief.md`, so a copied brief would read as changed.
+ */
+function seedFlow(dest: string, branch: string, flow: FlowSeed): void {
+  git(dest, [
+    "config",
+    "--local",
+    `branch.${branch}.agentics-flow`,
+    flow.folder,
+  ]);
+  const snapshots = path.join(dest, ".git/agentics/approved", flow.folder);
+  for (const name of flow.approved) {
+    fs.mkdirSync(snapshots, { recursive: true, mode: 0o700 });
+    fs.copyFileSync(
+      path.join(dest, flow.folder, `${name}.md`),
+      path.join(snapshots, `${name}.md`),
+    );
+  }
+}
+
 /** Materializes a clean Git workspace under `root` for one eval fixture. */
 export function materializeFixture(
   root: string,
@@ -133,9 +167,7 @@ export function materializeFixture(
   }
   const src = path.join(FIXTURES_DIR, fixture);
   if (!fs.existsSync(src)) throw new Error(`Fixture not found: ${fixture}`);
-  const manifest = JSON.parse(
-    fs.readFileSync(path.join(src, "workspace.json"), "utf8"),
-  ) as WorkspaceManifest;
+  const manifest = readManifest(fixture);
   fs.cpSync(path.join(src, "files"), dest, { recursive: true });
   commit(dest, manifest.initialCommitMessage || "chore: baseline");
   if (manifest.branch && manifest.branch !== "main") {
@@ -156,6 +188,7 @@ export function materializeFixture(
   }
   const baseSha = git(dest, ["rev-parse", "HEAD"]);
   if (manifest.dirtyFiles) writeFiles(dest, manifest.dirtyFiles);
+  if (manifest.flow) seedFlow(dest, manifest.branch || "main", manifest.flow);
   return { dir: dest, baseSha };
 }
 
