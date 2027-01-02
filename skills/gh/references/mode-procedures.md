@@ -149,8 +149,9 @@ Detailed mechanics for items 2–8 of [Pull request creation workflow](../SKILL.
 
 ## PR check-failure workflow
 
-1. **Read the current state.** Follow [pull-requests/pr-state.md](pull-requests/pr-state.md) from start to end. Do not
-   pick failing checks from any other list: GitHub also lists failures that a rerun has replaced.
+1. **Read the current state.** Follow [pull-requests/pr-state.md](pull-requests/pr-state.md) from start to end, with
+   `checks_only` set to `yes`. Do not pick failing checks from any other list: GitHub also lists failures that a rerun
+   has replaced.
 2. **Choose what to report.** Record the PR's title, state and base. The rules below belong to this workflow, not to the
    shared read:
     - **Failing:** a `completed` check or run with `failure`, `timed_out`, `startup_failure` or `action_required`, and a
@@ -161,9 +162,8 @@ Detailed mechanics for items 2–8 of [Pull request creation workflow](../SKILL.
     - **Cancelled:** name `cancelled` checks apart. They are neither failing nor clean.
     - **Everything else that is not clean:** name each `pending` or `uncertain` check, and any other conclusion, as
       such.
-    - **Incomplete read:** say so first, as pr-state.md requires, even when the user wants only a yes. Continue the
-      summary as normal when only reviews, review requests or threads are missing. When it is incomplete for any other
-      reason, mark the results as partial.
+    - **Incomplete read:** say so first, as pr-state.md requires, even when the user wants only a yes. Mark the results
+      as partial.
 3. **Fetch annotations for each failing check run.** A job's ID is also its check run ID. No MCP tool returns
    annotations. Use the standing Checks API exception below, one call per failing check run ID (off `github.com`, pass
    `--hostname {host}`):

@@ -14,7 +14,8 @@ It returns facts. The caller decides what counts as a failure and what to do abo
 ## Step 1: Collect every page
 
 Run the block for your shell in one call. At the top of that call, set `repo` (`OWNER/NAME`), `pr` (the number) and
-`forge_host` (`github.com` unless the repository is elsewhere) from the verified target.
+`forge_host` (`github.com` unless the repository is elsewhere) from the verified target. When you need only the checks,
+also set `checks_only` to `yes`. The block then skips reads 6 to 8.
 
 The block reads in this order:
 
@@ -55,7 +56,7 @@ read_pages() {
 check_total() {
   local total received
   total=$(grep '^[0-9]' "$out/$1" | sort -u)
-  received=$(grep '^{.*"id":' "$out/$1" | sort -u | grep -c .)
+  received=$(grep '^{.*"id":' "$out/$1" | sort -u | grep -c . || true)
   echo "$1: total ${total:-unknown}, received $received"
   [ "$total" = "$received" ] || incomplete "$1: total and received differ"
 }
@@ -82,24 +83,29 @@ done
 read_pages statuses "repos/$repo/commits/$head_sha/statuses?per_page=100" \
   --jq '.[] | {id, context, state, description, target_url, created_at, account: .creator.login} | tojson'
 
-read_pages reviews "repos/$repo/pulls/$pr/reviews?per_page=100" \
-  --jq '.[] | {id, account: .user.login, state, commit: .commit_id, time: .submitted_at, url: .html_url} | tojson'
+if [ "${checks_only:-no}" != yes ]; then
+  read_pages reviews "repos/$repo/pulls/$pr/reviews?per_page=100" \
+    --jq '.[] | {id, account: .user.login, state, commit: .commit_id, time: .submitted_at, url: .html_url} | tojson'
 
-read_pages requests "repos/$repo/issues/$pr/timeline?per_page=100" \
-  --jq '.[] | select(.requested_reviewer or .requested_team) | {id, event, account: .requested_reviewer.login, team: .requested_team.slug, requested_by: .actor.login, commit: .commit_id, time: .created_at} | tojson'
+  read_pages requests "repos/$repo/issues/$pr/timeline?per_page=100" \
+    --jq '.[] | select(.requested_reviewer or .requested_team) | {id, event, account: .requested_reviewer.login, team: .requested_team.slug, requested_by: .actor.login, commit: .commit_id, time: .created_at} | tojson'
 
-read_pages threads graphql -f owner="${repo%%/*}" -f name="${repo#*/}" -F number="$pr" \
-  -f query='query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
-    repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-      reviewThreads(first: 100, after: $endCursor) { totalCount pageInfo { hasNextPage endCursor }
-        nodes { id isResolved isOutdated path line comments(first: 100) { totalCount
-          nodes { author { login } originalCommit { oid } createdAt url } } } } } } }' \
-  --jq '.data.repository.pullRequest.reviewThreads | .totalCount, (.nodes[] | {id, resolved: .isResolved, outdated: .isOutdated, path, line, all_comments: (.comments.totalCount == (.comments.nodes | length)), comments: [.comments.nodes[] | {account: .author.login, commit: .originalCommit.oid, time: .createdAt, url}]} | tojson)'
-check_total threads
-if grep -q '"all_comments":false' "$out/threads"; then incomplete "threads: a thread has more than 100 comments"; fi
+  read_pages threads graphql -f owner="${repo%%/*}" -f name="${repo#*/}" -F number="$pr" \
+    -f query='query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+        reviewThreads(first: 100, after: $endCursor) { totalCount pageInfo { hasNextPage endCursor }
+          nodes { id isResolved isOutdated path line comments(first: 100) { totalCount
+            nodes { author { login } originalCommit { oid } createdAt url } } } } } } }' \
+    --jq '.data.repository.pullRequest.reviewThreads | .totalCount, (.nodes[] | {id, resolved: .isResolved, outdated: .isOutdated, path, line, all_comments: (.comments.totalCount == (.comments.nodes | length)), comments: [.comments.nodes[] | {account: .author.login, commit: .originalCommit.oid, time: .createdAt, url}]} | tojson)'
+  check_total threads
+  if grep -q '"all_comments":false' "$out/threads"; then incomplete "threads: a thread has more than 100 comments"; fi
+fi
 
-head_after=$(gh api --hostname "$forge_host" "repos/$repo/pulls/$pr" --jq .head.sha) || incomplete "the last head read failed"
-[ "$head_after" = "$head_sha" ] || incomplete "head was $head_sha, is now ${head_after:-unknown}"
+if head_after=$(gh api --hostname "$forge_host" "repos/$repo/pulls/$pr" --jq .head.sha); then
+  [ "$head_after" = "$head_sha" ] || incomplete "head was $head_sha, is now $head_after"
+else
+  incomplete "the last head read failed"
+fi
 echo "Read $read_state for $head_sha. Files: $out"
 ```
 
@@ -148,28 +154,30 @@ foreach ($run_id in $run_ids) {
 Read-Pages 'statuses' @("repos/$repo/commits/$head_sha/statuses?per_page=100", '--jq',
     '.[] | {id, context, state, description, target_url, created_at, account: .creator.login} | tojson')
 
-Read-Pages 'reviews' @("repos/$repo/pulls/$pr/reviews?per_page=100", '--jq',
-    '.[] | {id, account: .user.login, state, commit: .commit_id, time: .submitted_at, url: .html_url} | tojson')
+if ($checks_only -ne 'yes') {
+    Read-Pages 'reviews' @("repos/$repo/pulls/$pr/reviews?per_page=100", '--jq',
+        '.[] | {id, account: .user.login, state, commit: .commit_id, time: .submitted_at, url: .html_url} | tojson')
 
-Read-Pages 'requests' @("repos/$repo/issues/$pr/timeline?per_page=100", '--jq',
-    '.[] | select(.requested_reviewer or .requested_team) | {id, event, account: .requested_reviewer.login, team: .requested_team.slug, requested_by: .actor.login, commit: .commit_id, time: .created_at} | tojson')
+    Read-Pages 'requests' @("repos/$repo/issues/$pr/timeline?per_page=100", '--jq',
+        '.[] | select(.requested_reviewer or .requested_team) | {id, event, account: .requested_reviewer.login, team: .requested_team.slug, requested_by: .actor.login, commit: .commit_id, time: .created_at} | tojson')
 
-$owner, $name = $repo -split '/', 2
-$query = 'query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
-    repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-      reviewThreads(first: 100, after: $endCursor) { totalCount pageInfo { hasNextPage endCursor }
-        nodes { id isResolved isOutdated path line comments(first: 100) { totalCount
-          nodes { author { login } originalCommit { oid } createdAt url } } } } } } }'
-Read-Pages 'threads' @('graphql', '-f', "owner=$owner", '-f', "name=$name", '-F', "number=$pr", '-f', "query=$query", '--jq',
-    '.data.repository.pullRequest.reviewThreads | .totalCount, (.nodes[] | {id, resolved: .isResolved, outdated: .isOutdated, path, line, all_comments: (.comments.totalCount == (.comments.nodes | length)), comments: [.comments.nodes[] | {account: .author.login, commit: .originalCommit.oid, time: .createdAt, url}]} | tojson)')
-Test-Total 'threads'
-if (Select-String -LiteralPath (Join-Path $out 'threads') -SimpleMatch '"all_comments":false' -Quiet) {
-    $problems.Add('threads: a thread has more than 100 comments')
+    $owner, $name = $repo -split '/', 2
+    $query = 'query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+        repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+          reviewThreads(first: 100, after: $endCursor) { totalCount pageInfo { hasNextPage endCursor }
+            nodes { id isResolved isOutdated path line comments(first: 100) { totalCount
+              nodes { author { login } originalCommit { oid } createdAt url } } } } } } }'
+    Read-Pages 'threads' @('graphql', '-f', "owner=$owner", '-f', "name=$name", '-F', "number=$pr", '-f', "query=$query", '--jq',
+        '.data.repository.pullRequest.reviewThreads | .totalCount, (.nodes[] | {id, resolved: .isResolved, outdated: .isOutdated, path, line, all_comments: (.comments.totalCount == (.comments.nodes | length)), comments: [.comments.nodes[] | {account: .author.login, commit: .originalCommit.oid, time: .createdAt, url}]} | tojson)')
+    Test-Total 'threads'
+    if (Select-String -LiteralPath (Join-Path $out 'threads') -SimpleMatch '"all_comments":false' -Quiet) {
+        $problems.Add('threads: a thread has more than 100 comments')
+    }
 }
 
 $head_after = gh api --hostname "$forge_host" "repos/$repo/pulls/$pr" --jq .head.sha
 if ($LASTEXITCODE -ne 0) { $problems.Add('the last head read failed') }
-if ($head_after -ne $head_sha) { $problems.Add("head was $head_sha, is now $head_after") }
+elseif ($head_after -ne $head_sha) { $problems.Add("head was $head_sha, is now $head_after") }
 $problems | ForEach-Object { "INCOMPLETE: $_" }
 $read_state = if ($problems.Count) { 'incomplete' } else { 'complete' }
 "Read $read_state for $head_sha. Files: $out"
@@ -179,7 +187,10 @@ Then read every output file to its end.
 
 - **The head changed.** Discard everything and run the block once more from the start. If the head changes again, stop:
   the read is incomplete.
-- **Any other `INCOMPLETE` line.** The whole read is incomplete.
+- **Any other `INCOMPLETE` line.** Run the block once more, because the failure can be temporary. If a line remains, the
+  whole read is incomplete.
+
+Never run the block more than twice.
 
 ## Step 2: Group the entries of each check
 
@@ -189,7 +200,7 @@ Decide which entries are the same check before you look at any result.
 | ------------------ | ------------------------------------------------------------------------------- | ------------------------------------------ |
 | GitHub Actions job | `workflow_id`, `event`, and the full job name, which includes any matrix values | The job in the newest run's latest attempt |
 | Other check run    | `app` and `name`                                                                | Latest `started_at`                        |
-| Commit status      | `context`                                                                       | Latest `created_at`                        |
+| Commit status      | `context`                                                                       | Latest `created_at`, then the higher `id`  |
 
 **Link each Actions job to its run.** A job is also listed as a check run with the same ID. Count it once.
 
@@ -214,11 +225,11 @@ Never merge two entries from the same attempt, even when their names match.
 First compare each job's `run_attempt` with its run's `run_attempt`. If they differ, a rerun started during the read,
 and the job is `uncertain`. For every other check, the first matching row decides:
 
-| Condition                                                                                                                                    | State       |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| The newest entry has not completed, or the newest run is unfinished and does not list the job yet                                            | `pending`   |
-| The newest entry cannot be determined (its run is not in `runs`, or statuses tie on time), or a finished newest run does not contain the job | `uncertain` |
-| The newest entry has completed                                                                                                               | `completed` |
+| Condition                                                                                                           | State       |
+| ------------------------------------------------------------------------------------------------------------------- | ----------- |
+| The newest entry has not completed, or the newest run is unfinished and does not list the job yet                   | `pending`   |
+| The newest entry cannot be determined (its run is not in `runs`), or a finished newest run does not contain the job | `uncertain` |
+| The newest entry has completed                                                                                      | `completed` |
 
 - A check run, job or run has completed only when its `status` is `completed`. A commit status has completed when its
   `state` is not `pending`.
@@ -231,20 +242,20 @@ and the job is `uncertain`. For every other check, the first matching row decide
 
 ## Step 4: Return the result
 
-| Part            | Return                                                                                                                                                                        |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Completeness    | `complete`, or `incomplete` with every reason                                                                                                                                 |
-| PR              | Title, state, base and head commit                                                                                                                                            |
-| Current checks  | For each: identity from Step 2, state, raw conclusion, name, ID and URL. If the newest run does not list the job, give the ID and URL of its last known entry and of that run |
-| Runs            | Each newest run as an entry of its own: workflow, event, attempt, state, raw conclusion, ID and URL                                                                           |
-| Commit statuses | Each current status: context, state from Step 3, raw `state`, description, ID and target URL                                                                                  |
-| Reviews         | Every review, review request and thread, with account, commit and time. GitHub records no commit for a review request, so return it as empty. Do not decide which are current |
+| Part            | Return                                                                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Completeness    | `complete`, or `incomplete` with every reason                                                                                                                                                                                  |
+| PR              | Title, state, base and head commit                                                                                                                                                                                             |
+| Current checks  | For each: identity from Step 2, state, raw conclusion, name, ID and URL, and the raw `status` of a `pending` check. If the newest run does not list the job, give the ID and URL of its last known entry and of that run       |
+| Runs            | Each newest run as an entry of its own: workflow, event, attempt, state, raw `status` and conclusion, ID and URL                                                                                                               |
+| Commit statuses | Each current status: context, state from Step 3, raw `state`, description, ID and target URL                                                                                                                                   |
+| Reviews         | Every review, review request and thread, with account, commit and time. GitHub records no commit for a review request, so return it as empty. Do not decide which are current. With `checks_only`, say that they were not read |
 
 Return the conclusion exactly as GitHub gives it, and leave it empty for a `pending` check.
 
 **Clean.** Only `success`, `neutral` and `skipped` are clean. Call the PR's checks clean only when the read is complete
 and every current check, commit status and newest run is `completed` with a clean conclusion. Name everything else, such
-as `stale`, with its raw value.
+as `stale`, with its raw value. When the PR has no checks, runs or statuses, say that none exist. That is not clean.
 
 **Incomplete.** Never report an incomplete read as clean, green, passed or settled. Say all of this:
 
