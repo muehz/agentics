@@ -460,42 +460,31 @@ function runEnv(root: string, values: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   };
 }
 
-test("offline eval contract launcher forwards the fork PR identity to Skills and fails closed on missing inputs", (t) => {
-  const root = temporary(t);
-  const event = {
-    pull_request: {
-      base: { sha: "b".repeat(40) },
-      head: { sha: "d".repeat(40), repo: { fork: true } },
-    },
-  };
-  const eventPath = join(root, "event.json");
-  writeFileSync(eventPath, JSON.stringify(event));
-  const env = runEnv(root, {
-    AGX_CONFORMANCE_DOMAIN: "skills",
-    GITHUB_EVENT_NAME: "pull_request",
-    GITHUB_EVENT_PATH: eventPath,
-    GITHUB_SHA: "a".repeat(40),
-    AGX_EVAL_PR_BASE: event.pull_request.base.sha,
-    AGX_EVAL_BASE: "c".repeat(40),
-  });
-  const calls: ToolCall[] = [];
-  const spawn: Spawn = (call) => {
-    calls.push(call);
-    return { status: 0, stdout: "" };
-  };
-  assert.equal(run({ env, spawn }), 0);
-  const cli = calls.find((call) => call.tool === "node")!;
-  assert.equal(cli.args[1], "skills");
-  assert.equal(cli.env.GITHUB_EVENT_NAME, "pull_request");
-  assert.equal(cli.env.GITHUB_SHA, env.GITHUB_SHA);
-  assert.equal(cli.env.AGX_EVAL_PR_BASE, env.AGX_EVAL_PR_BASE);
-  for (const key of ["AGX_EVAL_PR_BASE", "GITHUB_SHA"]) {
-    const { lines, report } = reporter();
-    calls.length = 0;
-    assert.equal(run({ env: { ...env, [key]: "" }, spawn, report }), 1);
-    assert.deepEqual(lines, ["eval history: missing PR base or merge"]);
-    assert.deepEqual(calls, []);
-  }
+test("run audits skills on a pull request without eval history inputs", async (t) => {
+  for (const domain of ["skills", "all"])
+    await t.test(domain, (t) => {
+      const calls: ToolCall[] = [],
+        { lines, report } = reporter();
+      // Exit 4 differs from the 1 a refused input returns, so it can only come from the CLI.
+      const status = run({
+        env: runEnv(temporary(t), {
+          AGX_CONFORMANCE_DOMAIN: domain,
+          GITHUB_EVENT_NAME: "pull_request",
+        }),
+        spawn: (call) => {
+          calls.push(call);
+          return { status: call.tool === "node" ? 4 : 0, stdout: "" };
+        },
+        report,
+      });
+      assert.equal(status, 4, lines.join("\n"));
+      assert.deepEqual(lines, []);
+      assert.deepEqual(
+        calls.map((call) => call.tool),
+        ["go", "node"],
+      );
+      assert.equal(calls[1]!.args[1], domain);
+    });
 });
 
 test("run validates its inputs before anything starts", async (t) => {
