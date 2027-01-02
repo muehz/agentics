@@ -185,6 +185,7 @@ const cases = [
   [[r("2024-02-28", "2024-02-28"), r("2024-02-29", "2024-02-29"), r("2024-03-01", "2024-03-01")], [r("2024-02-28", "2024-03-01")]],
   [[r("2026-02-28", "2026-02-28"), r("2026-03-01", "2026-03-01")], [r("2026-02-28", "2026-03-01")]],
   [[r("2026-01-30", "2026-01-30"), r("2026-02-01", "2026-02-01")], [r("2026-01-30", "2026-01-30"), r("2026-02-01", "2026-02-01")]],
+  [[r("2026-02-01", "2026-02-01"), r("2026-01-30", "2026-01-30")], [r("2026-01-30", "2026-01-30"), r("2026-02-01", "2026-02-01")]],
 ];
 for (const [input, expected] of cases) assert.deepEqual(mergeRanges(input), expected);
 const raw = [r("2026-03-05", "2026-03-06"), r("2026-03-01", "2026-03-05")];
@@ -220,6 +221,9 @@ import { createRateLimiter } from "./src/limiter.mjs";
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, \`expected \${a} ≈ \${b}\`);
 for (const bad of [{ capacity: 0, refillPerSecond: 1, now: () => 0 }, { capacity: 1, refillPerSecond: -1, now: () => 0 }, { capacity: Infinity, refillPerSecond: 1, now: () => 0 }, { capacity: 1, refillPerSecond: 1, now: null }])
   assert.throws(() => createRateLimiter(bad), RangeError);
+const fresh = createRateLimiter({ capacity: 2, refillPerSecond: 1, now: () => 0 });
+const def = fresh.take();
+assert.equal(def.allowed, true); near(def.remaining, 1); assert.equal(def.retryAfterMs, 0);
 let t = 1000;
 const lim = createRateLimiter({ capacity: 2, refillPerSecond: 1, now: () => t });
 for (const bad of [0, -1, Infinity, 3]) assert.throws(() => lim.take(bad), RangeError);

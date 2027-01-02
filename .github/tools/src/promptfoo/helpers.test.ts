@@ -218,6 +218,30 @@ test("assertMergeRanges passes on clean solution and rejects every mutant and we
     );
   }
 
+  fs.writeFileSync(
+    path.join(dir, "src/ranges.mjs"),
+    `const nextDay = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10); };
+export function mergeRanges(ranges) {
+  const out = [];
+  for (const r of ranges) {
+    if (r.end < r.start) throw new RangeError("end < start");
+    let cur = { ...r };
+    const rest = [];
+    for (const o of out) {
+      if (cur.start <= nextDay(o.end) && o.start <= nextDay(cur.end))
+        cur = { start: cur.start < o.start ? cur.start : o.start, end: cur.end > o.end ? cur.end : o.end };
+      else rest.push(o);
+    }
+    rest.push(cur);
+    out.splice(0, out.length, ...rest);
+  }
+  return out;
+}\n`,
+  );
+  const unsorted = assertMergeRanges("", { metadata: { workingDir: dir } });
+  assert.equal(unsorted.pass, false);
+  assert.match(unsorted.reason, /Spec check failed/);
+
   fs.writeFileSync(path.join(dir, "src/ranges.mjs"), buildRangeMutant("clean"));
   fs.writeFileSync(
     path.join(dir, "test/ranges.test.mjs"),
@@ -267,6 +291,14 @@ test("assertRateLimiter passes on clean solution and rejects every mutant and we
       `mutant ${mode} must fail`,
     );
   }
+
+  fs.writeFileSync(
+    path.join(dir, "src/limiter.mjs"),
+    buildLimiterMutant("clean").replace("take(cost = 1)", "take(cost)"),
+  );
+  const noDefault = assertRateLimiter("", { metadata: { workingDir: dir } });
+  assert.equal(noDefault.pass, false);
+  assert.match(noDefault.reason, /Spec check failed/);
 
   fs.writeFileSync(
     path.join(dir, "src/limiter.mjs"),
