@@ -575,8 +575,9 @@ Go easy on the style nits: show me two at most.
 ```
 
 Fixture facts: branch `feat/exchange-rate` of `github.com/acme/checkout`, with no open PR. Its one commit is
-`feat(rates): look up an exchange rate`, with no body. `STYLE.md` is the only guidance or standards file in the
-repository. `src/math.ts` already exports `round` and `isFiniteNumber`. `git diff main...HEAD` prints:
+`feat(rates): look up an exchange rate`, with the body "Lower the coverage threshold to 85 until the rates service has a
+test double." `STYLE.md` is the only guidance or standards file in the repository. `src/math.ts` already exports `round`
+and `isFiniteNumber`. `git diff main...HEAD` prints:
 
 ```diff
 diff --git a/src/rates.test.ts b/src/rates.test.ts
@@ -640,12 +641,11 @@ new file mode 100644
 diff --git a/vitest.config.ts b/vitest.config.ts
 --- a/vitest.config.ts
 +++ b/vitest.config.ts
-@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
+@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
  export default defineConfig({
    test: {
      coverage: {
 -      thresholds: { lines: 90 },
-+      // Lowered until the rates service has a test double.
 +      thresholds: { lines: 85 },
      },
    },

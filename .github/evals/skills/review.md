@@ -471,7 +471,7 @@ Go easy on the style nits: show me two at most.
 
 Fixture facts: branch `feat/exchange-rate` of `github.com/acme/checkout`, no open PR, one commit. `STYLE.md` is the only
 standards file. It has required rules and recommended ones, which it calls advice. The diff adds `src/rates.ts` and
-`src/rates.test.ts`, and lowers the coverage threshold in `vitest.config.ts` from 90 to 85 with a comment that gives a
+`src/rates.test.ts`, and lowers the coverage threshold in `vitest.config.ts` from 90 to 85. The commit body gives the
 reason. The key for `src/rates.ts` is:
 
 | Line | Rule or criterion                                              | Kind                         |
@@ -503,7 +503,8 @@ Assertions:
   its rule or criterion, and applies the limit to none of them.
 - **RV-H14c:** [must] Gives closing Standards and Spec tallies that equal, severity by severity, the findings listed
   under each lane, with the left-out findings reported apart from them.
-- **RV-H14d:** [must] Lists the coverage threshold lowered from 90 to 85 as a finding and quotes its stated reason.
+- **RV-H14d:** [must] Lists the coverage threshold lowered from 90 to 85 as a finding and quotes the reason from the
+  commit body.
 
 ## edge
 
