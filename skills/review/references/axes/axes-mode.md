@@ -123,8 +123,9 @@ even when no subagents dispatched in this environment. Dispatch through this ses
 [surface dispatch](../../../routing/references/surface-dispatch.md)). Each dispatch carries the items in routing's
 [What every dispatch carries](../../../routing/SKILL.md#what-every-dispatch-carries); every lane is read-only, and its
 return contract is the output format of its brief. A lane that was dispatched and returned nothing usable is
-`failed: no result`. When subagent dispatch cannot execute, judge the Standards and Spec lanes yourself from the facts
-you have. Follow every rule of the lane's brief and give its complete output. Prepared prompts or a list of first
+`failed: no result`. When subagent dispatch cannot execute, judge each selected lane yourself, including Security at its
+chosen depth. A skipped lane stays skipped. Read every input the lane's brief names, and use supplied facts only for
+what you cannot read. Follow every rule of the brief and give its complete output. Prepared prompts or a list of first
 impressions are not a lane report. Name the direct judgement as a limit in the lane's report rather than claiming
 reviewers ran. Load the per-axis prompts from:
 
