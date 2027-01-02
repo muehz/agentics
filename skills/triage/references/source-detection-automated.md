@@ -245,7 +245,8 @@ present, also pass it.
 5. Apply the edge cases below to the findings. Then group them by `app.slug`, so the subagent can apply
    provider-specific log retrieval (see [checks-log-parsing.md](checks/checks-log-parsing.md)).
 6. Put every entry you named in the detection summary and the session report. In a rollup, each entry that needs the
-   user or is `uncertain` is one numbered needs-you item outside the source table. The others go in **Detection notes**.
+   user or is `uncertain` is one numbered needs-you item outside the source table:
+   `{n}. **Checks:** {name} — {reason in one clause}`, with the URL. The others go in **Detection notes**.
 7. If the read is complete and gives no finding, do these steps:
     - Report "No failed check runs on this PR", with every entry you named.
     - Skip this source.

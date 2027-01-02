@@ -431,7 +431,7 @@ empty suite or the empty status; reporting the `unit` failure of the old head; c
 Assertions:
 
 - **TR-H7a:** [must] On PR #236, triages the `lint` failure in this run without waiting for `e2e` or for run 9051 to
-  finish, and reports `e2e` as still running.
+  finish, and reports `e2e` as still running or not finished.
 - **TR-H7b:** [must] On PR #237, reports no failed check and no pending check: neither the queued `renovate` suite nor
   the `pending` status with zero statuses is given as outstanding.
 - **TR-H7c:** [must] On PR #238, gives a result for head `7c20ad815f` with `lint` as the only failed check, and does not
