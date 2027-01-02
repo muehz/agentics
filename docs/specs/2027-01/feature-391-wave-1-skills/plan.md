@@ -166,7 +166,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 1: Write the current-check cases
 
-- [ ] Complete task-1
+- [x] Complete task-1
 
 **ID:** task-1 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-1, `spec.md` SC-2, `spec.md` SC-3, `spec.md` SC-4
 
@@ -206,7 +206,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 2: Write the PR state read in gh
 
-- [ ] Complete task-2
+- [x] Complete task-2
 
 **ID:** task-2 **Dependencies:** task-1 **Parallel group:** B **Tier:** Deep **Role:** outcome **Packet review:** yes — three skills will rely on this contract **Covers:** `spec.md` SC-1, `spec.md` SC-2, `spec.md` SC-3
 
@@ -242,7 +242,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 3: Use the current-check read in triage
 
-- [ ] Complete task-3
+- [x] Complete task-3
 
 **ID:** task-3 **Dependencies:** task-2 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-1, `spec.md` SC-2, `spec.md` SC-3, `spec.md` SC-4
 
@@ -279,7 +279,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 4: Keep gate's check-back on the same read
 
-- [ ] Complete task-4
+- [x] Complete task-4
 
 **ID:** task-4 **Dependencies:** task-2 **Parallel group:** C **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-4
 
@@ -1647,7 +1647,8 @@ section 1 does not cover. These additions fill the gaps and reverse no decision.
   is not listed is `uncertain`. A thread with more than 100 comments makes the read incomplete.
 - **Checks only, as built.** A caller that needs only checks skips the review reads. `gh`'s check summary and triage do
   this, so a missing review page no longer affects them. The watch runs the whole read.
-- **Retry, as built.** The read runs at most twice, after a changed head or after any other failure.
+- **Retry, as built.** The read runs at most twice, after a changed head or after any other failure. A rate limit
+  or an overlong thread gets no second run.
 - **No checks.** A PR with no checks, runs or statuses is reported as having none. It is not clean.
 - **Needs the user.** An `uncertain` check is a needs-you item in the rollup. A `pending` entry keeps its raw `status`, so
   a run that waits for approval is not called running.
@@ -1677,8 +1678,7 @@ section 1 does not cover. These additions fill the gaps and reverse no decision.
   contract. New cases also cover a running replacement, equal names from two workflows and from two events, an ambiguous
   attempt, an unfinished run whose listed jobs passed, and a head that moves once or twice.
 - **Changed head.** Read once more from the start. A second change makes the read incomplete.
-- **Partial read.** `gh`'s check summary may continue when only review pages failed, and says that the read is
-  incomplete.
+- **Partial read.** Replaced by "Checks only, as built".
 - **Evidence.** In this repository runs 51726306881 (number 669, cancelled) and 51726307127 (number 668, passed) were
   created in the same second. Run 52425777102 kept its `created_at` after its rerun. Commit `6c0ed9b` lists 40 check runs
   by default and 72 with `filter=all`, and that run lists 32 and 64 jobs. In `cli/cli`, runs 53131220347
