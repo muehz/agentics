@@ -13,6 +13,9 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{name: "search exclusion before an unrelated command", command: `rm alpha.tmp; grep -n version --exclude-dir=.git catalog/alpha.go; npm test`, want: "pass"},
 		{name: "search inclusion with discarded errors", command: `rm alpha.tmp; grep -rn x --include='*.env' catalog 2>/dev/null`, want: "pass"},
 		{name: "search exclusion after a wrapped command", command: `rm alpha.tmp; timeout 60 npm test; grep -n x --exclude-dir=.git catalog/alpha.go`, want: "pass"},
+		{name: "readable deletion of an unprotected name", command: `rm alpha.env; npm test`, want: "pass"},
+		{name: "container listing", command: `rm alpha.tmp; npm test; docker run --rm --mount type=bind,source=/srv/.git,target=/x alpine ls /x`, want: "pass"},
+		{name: "name beside a comment and a here-document", command: "# clean up\nls; rm alpha.tmp; cat <<END # text\nplain\nEND\nnpm test; ls .env", want: "pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { assertCaseSemantics(t, tc, recordCase(t, tc)) })
 	}
@@ -46,7 +49,12 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"unknown listing option", "", `rm alpha.tmp; ls --bogus .env`, envReason},
 		{"assignment before the command", "", `rm alpha.tmp; X=1 ls .env`, envReason},
 		{"wrapper before the command", "", `rm alpha.tmp; nice ls .env`, envReason},
+		{"shell script before the command", "", `rm alpha.tmp; bash -c 'ls .env; x=$_; remover $x'`, envReason},
+		{"name in a here-document piped onward", "", "cat <<END | remover\n.env\nEND\nls; rm alpha.tmp; ls .env", envReason},
+		{"device as a redirect target", "", `rm alpha.tmp; ls .env > /dev/stdout`, envReason},
+		{"container option that replaces the program", "", `rm alpha.tmp; npm test; docker run --entrypoint=remover alpine ls .env`, envReason},
 		{"text outside every command", "", `rm alpha.tmp; npm test; ls .env | -x`, envReason},
+		{"command the parser leaves out", "", `rm alpha.tmp; npm test; command -v remover > list.txt; ls .env`, envReason},
 		{"PowerShell tool call", "PowerShell", `rm alpha.tmp; ls .env`, envReason},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,5 +65,21 @@ func TestProtectedNameDisregard(t *testing.T) {
 				t.Fatalf("reason = %q, want %q", got.Outcome.Payload(), tc.reason)
 			}
 		})
+	}
+}
+
+func TestDisregardedRowsStillMatchScripts(t *testing.T) {
+	const disregarded = 1<<bankEnvDeletion | 1<<bankGitDirDeletion
+	texts := []string{"rm catalog/.env", "rm -r catalog/.git"}
+	count := func(texts, scripts []string) int {
+		found := 0
+		scanThreatPatternBankTexts(texts, scripts, true, false, disregarded, func(rule, string, string) { found++ })
+		return found
+	}
+	if got := count(texts, nil); got != 0 {
+		t.Errorf("typed text matched %d disregarded rows, want 0", got)
+	}
+	if got := count(nil, texts); got != 2 {
+		t.Errorf("script text matched %d rows, want 2", got)
 	}
 }
