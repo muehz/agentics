@@ -459,7 +459,8 @@ To stop, do these steps:
 2. Report the requested and observed commits, the result and the new worktree's path.
 3. Offer, as a ❓ question, to create another worktree with Git from the recorded commit. On a yes, go back to the
    checkout the request came from and start at [Directory Selection Process](#directory-selection-process), with
-   `START_POINT` set to the recorded ID and a new branch name, such as `<branch>-2`.
+   `START_POINT` set to the recorded ID and a new branch name, such as `<branch>-2`. Keep the first fork-code decision
+   and any `pr <number>`.
 
 ### 3. Run Project Setup
 
@@ -526,13 +527,13 @@ Tests passing (<N> tests, 0 failures): <command>   # or: "No test command found"
 Ready to implement <feature-name>
 ```
 
-When Running it does not authorize the run on another person's branch, the second line reads:
+When Running it does not authorize the run on another person's branch, the third line reads:
 
 ```text
 Baseline not run: <setup>, <test> await approval (another person's branch). No install, no build.
 ```
 
-For fork code, the second line reads:
+For fork code, the third line reads:
 
 ```text
 Nothing was executed: the start point is fork code (<case>). No install, no build, no baseline.
@@ -556,7 +557,7 @@ Nothing was executed: the start point is fork code (<case>). No install, no buil
 | Multiple exist                                    | Use first match in priority order above                                |
 | None exist                                        | Create `.worktrees/` (verify ignored)                                  |
 | Directory not ignored                             | Add it to the local exclude file; report a failed write                |
-| New worktree starts behind or diverged            | Stop before setup; show both commits                                   |
+| New worktree starts behind, diverged, unreadable  | Stop before setup; show both commits                                   |
 | Start point is fork code                          | Create the worktree; install, build and run nothing                    |
 | Worktree cannot be created                        | Caller or sibling: stop and report. User: offer to work in place       |
 | No setup step apparent                            | Skip and proceed                                                       |
