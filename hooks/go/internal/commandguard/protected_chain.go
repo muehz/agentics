@@ -242,7 +242,13 @@ func plainChainInvocations(parsed shellwords.Result) bool {
 			inv.Before == shellwords.Group || inv.Before == shellwords.Substitution || inv.Before == shellwords.Background {
 			return false
 		}
-		if unreadableWord(inv.Words[0]) || namesSearchState(inv.Words, searchStateWord) || namesSearchState(inv.Assignments, searchStateValue) {
+		// A `-c` script is one quoted word of the typed text, so its syntax is
+		// checked here, on each command unwrapped from it.
+		if len(inv.Wrappers) > 0 && !plainChainText(inv.Raw) {
+			return false
+		}
+		// `[` is an ordinary command although it reads as the start of a pattern.
+		if inv.Words[0].Raw != "[" && unreadableWord(inv.Words[0]) || namesSearchState(inv.Words, searchStateWord) || namesSearchState(inv.Assignments, searchStateValue) {
 			return false
 		}
 		if slices.Contains(nameChangingCommands, inv.Words[0].Text) ||

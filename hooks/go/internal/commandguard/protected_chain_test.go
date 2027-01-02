@@ -24,6 +24,7 @@ func TestPlainProtectedChain(t *testing.T) {
 			`echo a#b; echo a{b,c}`,
 			`X=1 ls; Y=$HOME/bin:$PATH; echo "$X" "${X}" $_x ${_x} $?`,
 			`bash -c 'npm test'; env X=1 npm test`,
+			`[ -f x ] && ls`,
 		}},
 		{"syntax characters held as data", true, []string{
 			`echo '$(ls) (a) { b; } for if & $_ ${x:-y} <<< exec'; ls`,
@@ -91,6 +92,20 @@ func TestPlainProtectedChain(t *testing.T) {
 			`ls } x`,
 			`ls { x`,
 			"ls\n}",
+		}},
+		{"inside a shell -c script", false, []string{
+			`bash -c 'ls; remover "$_"'`,
+			`bash -c 'for i in 1; do ls; done'`,
+			`bash -c 'if true; then ls; fi'`,
+			`bash -c '! ls'`,
+			`bash -c 'case x in x) ls;; esac'`,
+			`bash -c 'echo ${x:-a}'`,
+			`bash -c 'cat <<< x'`,
+			`bash -lc 'ls | while read f; do remover $f; done'`,
+		}},
+		{"operators the parser splits", false, []string{
+			`ls <&3`,
+			`ls>|x`,
 		}},
 		{"background", false, []string{
 			`ls &`,
