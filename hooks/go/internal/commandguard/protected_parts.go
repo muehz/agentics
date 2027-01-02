@@ -28,8 +28,9 @@ var (
 	}()
 
 	// containerReaders are the understood commands that only read, so a
-	// container running one cannot change a mounted path.
-	containerReaders = []string{"ls", "cat", "grep", "rg"}
+	// container running one cannot change a mounted path. git is not listed
+	// because only its reading verbs qualify.
+	containerReaders = []string{"ls", "cat", "grep", "rg", "head", "tail", "wc", "stat"}
 
 	// readerGrammars are the closed option lists of the commands that only read
 	// and print. No option on them runs a program or writes a file.
@@ -388,7 +389,15 @@ func understoodPart(inv shellwords.Invocation) bool {
 	}
 	if inv.Words[0].Text == "docker" {
 		child := containerCommand(inv.Words)
-		return len(child) > 0 && slices.Contains(containerReaders, child[0].Text) && understoodCommand(child)
+		if len(child) == 0 {
+			return false
+		}
+		// The pager condition on git does not apply inside the container, where
+		// neither another part nor the tool call chooses the pager.
+		if child[0].Text == "git" {
+			return gitReading(child)
+		}
+		return slices.Contains(containerReaders, child[0].Text) && understoodCommand(child)
 	}
 	return understoodCommand(inv.Words)
 }
@@ -445,8 +454,8 @@ func readerArguments(args []shellwords.Word, g readerGrammar) bool {
 }
 
 // containerCommand returns the command after the image of a `docker run` that
-// uses only --rm and --mount, or nil. Other options can replace the program
-// that runs, and an image alone runs its own.
+// uses only --rm, --mount and read-only -v or --volume, or nil. Other options
+// can replace the program that runs, and an image alone runs its own.
 func containerCommand(words []shellwords.Word) []shellwords.Word {
 	if len(words) < 2 || words[1].Text != "run" {
 		return nil
@@ -456,6 +465,11 @@ func containerCommand(words []shellwords.Word) []shellwords.Word {
 		case text == "--rm":
 		case text == "--mount":
 			i++
+		case text == "-v" || text == "--volume":
+			i++
+			if i == len(words) || !strings.HasSuffix(words[i].Text, ":ro") {
+				return nil
+			}
 		case strings.HasPrefix(text, "-"):
 			return nil
 		default:

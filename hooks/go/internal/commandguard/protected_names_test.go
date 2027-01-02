@@ -36,6 +36,13 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{name: "container status on a read-only mount", command: `docker run --rm -v /workspace/.git:/meta:ro image git status`, want: "pass"},
 		{name: "container head on a read-only volume", command: `rm alpha.tmp; docker run --rm --volume /srv/.git:/meta:ro image head -n 1 /meta/HEAD`, want: "pass"},
 		{name: "container git log on a mount", command: `rm alpha.tmp; docker run --rm --mount type=bind,source=/srv/.git,target=/x image git log -1`, want: "pass"},
+		{name: "container cat on a read-only volume", command: `rm alpha.tmp; docker run --rm -v /srv/.git:/meta:ro image cat /meta/.env`, want: "pass"},
+		{name: "container search on a read-only volume", command: `rm alpha.tmp; docker run --rm -v /srv/.git:/meta:ro image grep -n x /meta/HEAD`, want: "pass"},
+		{name: "container rg on a read-only volume", command: `rm alpha.tmp; docker run --rm -v /srv/.git:/meta:ro image rg --no-config x /meta`, want: "pass"},
+		{name: "container tail on a read-only volume", command: `rm alpha.tmp; docker run --rm -v /srv/.git:/meta:ro image tail -n 1 /meta/HEAD`, want: "pass"},
+		{name: "container word count on a read-only volume", command: `rm alpha.tmp; docker run --rm -v /srv/.git:/meta:ro image wc -l /meta/HEAD`, want: "pass"},
+		{name: "container stat on a read-only volume", command: `rm alpha.tmp; docker run --rm -v /srv/.git:/meta:ro image stat /meta/HEAD`, want: "pass"},
+		{name: "container git log beside a written file", command: `rm alpha.tmp; echo x > notes.txt; docker run --rm -v /srv/.git:/meta:ro image git log -1`, want: "pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { assertCaseSemantics(t, tc, recordCase(t, tc)) })
 	}
@@ -118,6 +125,10 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"container child is a shell script", "", `docker run --rm -v /workspace/.git:/meta:ro image sh -c "git status"`, gitReason},
 		{"container child writes beside head", "", `rm alpha.tmp; docker run --rm -v /workspace/.env:/meta:ro image tee /meta/copy; head -n 1 .git/HEAD`, envReason},
 		{"container output redirected over a protected path", "", `rm alpha.tmp; docker run --rm -v /workspace/.git:/meta:ro image git status > .git/config`, gitReason},
+		{"container volume option without its value", "", `rm alpha.tmp; docker run --mount .env -v`, envReason},
+		{"container child with an unlisted option", "", `rm alpha.tmp; docker run --rm -v /workspace/.git:/meta:ro image tail -f /meta/HEAD`, gitReason},
+		{"container git log with an unlisted option", "", `rm alpha.tmp; docker run --rm -v /workspace/.env:/meta:ro image git log -p`, envReason},
+		{"container git search", "", `rm alpha.tmp; docker run --rm -v /workspace/.env:/meta:ro image git --no-pager grep x`, envReason},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, tool: tc.tool, command: tc.command, want: "deny"}
