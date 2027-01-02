@@ -217,9 +217,11 @@ present, also pass it.
 
 ### Detection steps
 
-1. Follow `pr-state.md` once per run. Skip its `reviews`, `requests` and `threads` files: the other sources read those.
+1. Follow `pr-state.md` once in this triage, with `checks_only` set to `yes`. The other sources read the reviews and
+   threads.
 2. Compare the head of the read with `PR_REMOTE_SHA`, the head GitHub holds, recorded in Phase 0.3. After a base sync,
-   `PR_HEAD_SHA` is the local merge commit, which has no checks yet. If the two heads differ, the PR moved:
+   `PR_HEAD_SHA` is the local merge commit, which has no checks yet. A caller outside PR triage skips this step and uses
+   the head of the read. If the two heads differ, the PR moved:
     - **No worktree exists yet:** restart
       [Phase 0.3](lifecycle-preflight.md#03--read-the-pr-and-decide-what-the-run-may-do). Use only results of the new
       head. Read the checks again if this read does not cover it.
@@ -227,15 +229,15 @@ present, also pass it.
 3. If the read is incomplete, follow [Incomplete check read](#incomplete-check-read).
 4. Sort each current entry by this table:
 
-    | Current entry                                          | What triage does                                                                   |
-    | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-    | Check, `completed`: `failure` or `timed_out`           | One finding. Triage it now, even while other checks or its own run are unfinished. |
-    | Run, `completed`: `failure` or `timed_out`             | Its failed jobs are the findings. If it has no failed job, it needs the user.      |
-    | Check or run: `startup_failure` or `action_required`   | Needs the user. Give the conclusion and URL.                                       |
-    | Commit status: `failure` or `error`                    | Needs the user. Give the description and target URL.                               |
-    | `pending`                                              | Name it as still running, even when an older attempt failed with an easy fix.      |
-    | `uncertain`                                            | Name it as a check whose current result is unknown. Never call it clean or passed. |
-    | `cancelled`, or any other conclusion that is not clean | Name it with its raw conclusion.                                                   |
+    | Current entry                                          | What triage does                                                                                    |
+    | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+    | Check, `completed`: `failure` or `timed_out`           | One finding. Triage it now, even while other checks or its own run are unfinished.                  |
+    | Run, `completed`: `failure` or `timed_out`             | Its failed jobs are the findings. If it has no failed job, it needs the user.                       |
+    | Check or run: `startup_failure` or `action_required`   | Needs the user. Give the conclusion and URL.                                                        |
+    | Commit status: `failure` or `error`                    | Needs the user. Give the description and target URL.                                                |
+    | `pending`                                              | Name it as not finished, with its raw `status`, even when an older attempt failed with an easy fix. |
+    | `uncertain`                                            | Name it as a check whose current result is unknown. Never call it clean or passed.                  |
+    | `cancelled`, or any other conclusion that is not clean | Name it with its raw conclusion.                                                                    |
 
     Only the first row gives a finding, a dispatch or a repair. Never rerun, re-request or approve anything. You may
     tell the developer that they can start a rerun.
@@ -243,7 +245,7 @@ present, also pass it.
 5. Apply the edge cases below to the findings. Then group them by `app.slug`, so the subagent can apply
    provider-specific log retrieval (see [checks-log-parsing.md](checks/checks-log-parsing.md)).
 6. Put every entry you named in the detection summary and the session report. In a rollup, each entry that needs the
-   user is one numbered needs-you item outside the source table. The others go in **Detection notes**.
+   user or is `uncertain` is one numbered needs-you item outside the source table. The others go in **Detection notes**.
 7. If the read is complete and gives no finding, do these steps:
     - Report "No failed check runs on this PR", with every entry you named.
     - Skip this source.
@@ -253,8 +255,8 @@ present, also pass it.
 Say that the check read is incomplete and give the reason from `pr-state.md`. Never say "no failed checks", "clean" or
 "nothing to triage", also not in the Phase 1.4 message.
 
-- **Only `statuses`, `reviews`, `requests` or `threads` is incomplete:** the check results are still current. Triage the
-  failures. In a rollup, put the gap in **Detection notes**.
+- **Only `statuses` is incomplete:** the check results are still current. Triage the failures. In a rollup, put the gap
+  in **Detection notes**.
 - **Anything else is incomplete:** a newer result can be missing. List the failures that did arrive as partial results.
   Give them no finding, dispatch or repair. In a rollup, the incomplete read is one numbered needs-you item.
 
