@@ -43,6 +43,7 @@ func TestProtectedNameProviderRegression(t *testing.T) {
 			{"redirect over a protected path", `rm alpha.tmp; echo x > .env`, "deny"},
 			{"unknown command holds the name", `rm alpha.tmp; remover .env`, "deny"},
 			{"name stored in the shell", `printf -v F %s .env; rm alpha.tmp; ls .env; remover "$F"`, "deny"},
+			{"last argument declared", `rm alpha.tmp; ls .env; declare -p _ | remover`, "deny"},
 			{"protected search beside a written file", `rm alpha.tmp; echo x > notes.txt; rg -n 'process\.env' catalog`, "deny"},
 
 			{"deletion alone", `rm catalog/.env`, "deny"},

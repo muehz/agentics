@@ -48,6 +48,19 @@ var (
 	}
 	countOption    = regexp.MustCompile(`^-[0-9]+$`)
 	attachedNumber = regexp.MustCompile(`^[0-9]+$`)
+
+	// commandTextSource matches what hands a later step the command's own words:
+	// a BASH variable holds them, and bash runs a command held in PS4 when it
+	// traces.
+	commandTextSource = regexp.MustCompile(`\$\{?BASH|\bPS4\+?=`)
+	// stateCommands can list what the shell holds, or evaluate it again.
+	stateCommands = append([]string{"compgen", "complete", "compopt", "history", "fc"}, assigningCommands...)
+	// errorHandlingWord is a word of a set that only changes error handling and
+	// tracing.
+	errorHandlingWord = regexp.MustCompile(`^(?:[-+][euxo]+|pipefail|errexit|nounset|xtrace)$`)
+	// declaredWord is a name, alone or with a value that holds no array
+	// subscript. Bash runs a command written in a subscript when it evaluates it.
+	declaredWord = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:$|=[^\[]*$)`)
 )
 
 type readerGrammar struct {
@@ -86,7 +99,7 @@ func newReaderGrammar(flags, values []string, counts bool) readerGrammar {
 // and its invocations then no longer follow that text.
 func disregardedProtectedRows(fields normalizedFields) uint64 {
 	command := fields.command
-	if !hasFoldedEnvOrGit(command) || !bashDataDialect(fields.call) || !plainProtectedChain(command) {
+	if !hasFoldedEnvOrGit(command) || !bashDataDialect(fields.call) || commandTextSource.MatchString(command) || !plainProtectedChain(command) {
 		return 0
 	}
 	// Invocations carry no here-document bodies, so the parts are located in a
@@ -110,7 +123,8 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 			before = partSeparators
 		}
 		at := strings.Index(rest, inv.Raw)
-		if at < 0 || !before.MatchString(rest[:at]) {
+		// A name can also reach a part from the shell instead of from a word.
+		if at < 0 || !before.MatchString(rest[:at]) || readsShellState(inv) {
 			return 0
 		}
 		start := len(command) - len(rest) + at
@@ -481,23 +495,40 @@ func containerCommand(words []shellwords.Word) []shellwords.Word {
 	return nil
 }
 
+// readsShellState reports whether inv can list or evaluate again what the shell
+// holds. The forms that ordinary chains use are let through.
+func readsShellState(inv shellwords.Invocation) bool {
+	switch head, args := inv.Words[0].Text, inv.Words[1:]; head {
+	case "set", "export", "unset":
+		allowed := declaredWord
+		if head == "set" {
+			allowed = errorHandlingWord
+		}
+		// With no word these list the shell's state.
+		return len(args) == 0 || slices.ContainsFunc(args, func(w shellwords.Word) bool { return !allowed.MatchString(w.Text) })
+	case "test", "[":
+		// A subscript counts because a variable can supply the -v before it.
+		return slices.ContainsFunc(args, func(w shellwords.Word) bool {
+			return w.Text == "-v" || w.Text == "-R" || strings.Contains(w.Text, "[")
+		})
+	case "printf":
+		// The chain check already refuses an unreadable first word.
+		return len(args) > 0 && strings.HasPrefix(args[0].Text, "-v")
+	default:
+		return slices.Contains(stateCommands, head)
+	}
+}
+
 // passesOnward reports whether another command can read what inv prints or
 // what it leaves in the shell.
 func passesOnward(inv shellwords.Invocation) bool {
 	if inv.PipelineOutputEdge != 0 || writesFile(inv) || len(inv.Assignments) != 0 {
 		return true
 	}
-	switch head, args := inv.Words[0].Text, inv.Words[1:]; head {
-	case "set", "compgen":
-		return true
-	case "printf":
-		return len(args) > 0 && strings.HasPrefix(args[0].Text, "-v")
-	case "cd", "pushd":
-		// The working directory carries a path as a variable does.
-		return slices.ContainsFunc(args, protectedPathWord)
-	default:
-		return slices.Contains(assigningCommands, head)
-	}
+	// export is the one builtin readsShellState lets through that stores a name.
+	// The working directory carries a path as a variable does.
+	head := inv.Words[0].Text
+	return head == "export" || (head == "cd" || head == "pushd") && slices.ContainsFunc(inv.Words[1:], protectedPathWord)
 }
 
 // writesFile reports whether inv writes a file. Descriptor duplications are not
