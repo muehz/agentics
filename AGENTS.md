@@ -39,21 +39,20 @@ Run `npm ci --ignore-scripts` from the repository root.
 - Run `npm run plugin:validate:fast` during development. It runs conformance, type checking, and area checks and skips
   the Go and TypeScript test suites.
 
-Both commands print a timing summary and run the in-repo eval conformance rules through
-[`.github/tools/src/evals/`](.github/evals/README.md#the-in-repo-eval-engine). See
-[host-specific failures](CONTRIBUTING.md#known-host-traps) and [healthy output](CONTRIBUTING.md#healthy-output) for
-troubleshooting.
+Both commands print a timing summary. See [host-specific failures](CONTRIBUTING.md#known-host-traps) and
+[healthy output](CONTRIBUTING.md#healthy-output) for troubleshooting.
 
 ### Skill changes need evaluation
 
-Evaluate new skills and behavior changes with the [in-repo eval engine](.github/tools/src/evals/README.md), the coding
+Evaluate new skills and behavior changes with the [Promptfoo eval suites](.github/evals/promptfoo/README.md), the coding
 tool's eval runner, or both. Report the results in the pull request's `## Verification`.
 [Evaluate a proposed skill change](CONTRIBUTING.md#evaluate-a-proposed-skill-change) defines what counts.
 
 - Respect `skill-file-size` (`24,000` B `SKILL.md`, `30,000` B references, shrink-only allowlist; re-check after
   Prettier) and `skill-repo-independence` ([Skill conformance traps](CONTRIBUTING.md#skill-conformance-traps)).
-- Keep `.github/evals/skills/*.md` frozen during skill-improvement iterations. A pull request that changes what a skill
-  does updates its bank in the same pull request, or states that the bank doesn't assert the change.
+- Keep eval suites and fixtures under `.github/evals/promptfoo/` and `.github/evals/fixtures/` frozen during
+  skill-improvement iterations. A pull request that changes what a skill does updates its eval suite in the same pull
+  request, or states that the suite doesn't assert the change.
 - Never read or modify `.github/evals/holdout/*.md`.
 
 ## Code comments
@@ -78,10 +77,8 @@ Run commands from the repository root.
 | Install this checkout into local CLIs               | `npm run plugin:setup`                                                                                           |
 | List installed plugins and marketplaces             | `npm run plugin:status`                                                                                          |
 | Remove local plugins and restore remote ones        | `npm run plugin:teardown`                                                                                        |
-| Run the in-repo eval engine                         | `node .github/tools/src/evals/cli/main.ts <verb>`                                                                |
 | Test hooks                                          | `npm run test:hooks`                                                                                             |
 | Test the TypeScript tools                           | `npm run test:tools`                                                                                             |
-| Test the eval engine                                | `npm run test:evals`                                                                                             |
 | Check TypeScript types                              | `npm run test:typecheck`                                                                                         |
 | Check area boundaries                               | `npm run test:boundaries`                                                                                        |
 | Format the repository                               | `npm run format`                                                                                                 |

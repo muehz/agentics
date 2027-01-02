@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import type { Failure, RunOptions } from "../../check.ts";
-import { evalsCheck } from "../../testing/skills-repo.ts";
 import { writeFile } from "../../testing/files.ts";
 import type { Tracked } from "../repo/walk.ts";
 import { FAMILY, INBOUND_ANCHOR_RULE } from "./inbound-anchor.ts";
@@ -52,7 +51,6 @@ async function audit(
     const tracked: Tracked = { files: new Set(listed), dirs };
     const result = await run(root, options, {
       families: [FAMILY],
-      evalsCheck,
       tracked: () => tracked,
     });
     assert.equal(result.error, undefined);

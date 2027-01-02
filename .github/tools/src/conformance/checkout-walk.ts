@@ -170,11 +170,7 @@ function directoryScope(
       break;
     case "skills-tree":
     case "manifests":
-      if (
-        walk.mode === "skills-tree" &&
-        (rel === ".github/evals" || rel === ".github/tools/src/evals")
-      )
-        return "skip";
+      if (walk.mode === "skills-tree" && rel === ".github/evals") return "skip";
       if (walk.skipDirs.has(name)) return "skip";
       if (name === WORKTREES_DIR) return "tracked";
       break;

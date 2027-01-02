@@ -707,12 +707,8 @@ test("an unknown identifier in .github/evals/README.md", async () => {
   await assertUnknownInFixedFile(".github/evals/README.md");
 });
 
-test("an unknown identifier in .github/evals/REFERENCE.md", async () => {
-  await assertUnknownInFixedFile(".github/evals/REFERENCE.md");
-});
-
-test("an unknown identifier in .github/evals/skills.yaml", async () => {
-  await assertUnknownInFixedFile(".github/evals/skills.yaml");
+test("an unknown identifier in .github/evals/promptfoo/providers.yaml", async () => {
+  await assertUnknownInFixedFile(".github/evals/promptfoo/providers.yaml");
 });
 
 test("an unknown identifier in .github/workflows/release.md", async () => {

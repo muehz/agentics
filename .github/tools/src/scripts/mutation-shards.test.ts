@@ -115,7 +115,7 @@ test("strykerShardArea returns undefined for commands, unknown, and excluded fil
     undefined,
   );
   assert.equal(
-    strykerShardArea(".github/tools/src/evals/digest/digest.ts"),
+    strykerShardArea(".github/tools/src/scripts/mutation-config.ts"),
     undefined,
   );
   assert.throws(

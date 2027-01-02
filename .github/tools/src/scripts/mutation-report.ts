@@ -3,7 +3,7 @@
 // Turns mutation results into the job summary.
 //   node .github/tools/src/scripts/mutation-report.ts --scope <scope.json> [--stryker <stryker.json> ...] [--gremlins <gremlins.json> ...]
 //   node .github/tools/src/scripts/mutation-report.ts --dir <folder> --full [--expect <entries>]
-//   node .github/tools/src/scripts/mutation-report.ts --weekly --dir <folder> --record <record.json> [--ledger <file>] [--matrix-result <result>] [--download-outcome <outcome>] [--roster evals [--rehearsal]]
+//   node .github/tools/src/scripts/mutation-report.ts --weekly --dir <folder> --record <record.json> [--ledger <file>] [--matrix-result <result>] [--download-outcome <outcome>]
 
 import fs from "node:fs";
 import path from "node:path";
@@ -516,8 +516,8 @@ function entriesMarkdown(entries: readonly MatrixEntry[], expected: number) {
 
 const SUMMARY_ROWS = 30;
 
-function weeklyHeading({ heading }: Roster, rehearsal: boolean) {
-  return rehearsal ? `${heading} (rehearsal)` : heading;
+function weeklyHeading({ heading }: Roster) {
+  return heading;
 }
 
 function summaryText(value: string) {
@@ -593,7 +593,6 @@ function weeklyMarkdown(
   ledger: ReturnType<typeof readWeeklyLedger>,
   history: MutationHistory,
   roster: Roster = defaultRoster,
-  rehearsal = false,
 ) {
   const counts = current.counts;
   const prior = "baseline" in history ? history.baseline : undefined;
@@ -601,14 +600,8 @@ function weeklyMarkdown(
     ? classifyWeeklySurvivors(current, ledger, prior)
     : undefined;
   const parts = [
-    weeklyHeading(roster, rehearsal),
+    weeklyHeading(roster),
     "",
-    ...(rehearsal
-      ? [
-          "Rehearsal from a manual dispatch. This record is not published and never becomes a baseline.",
-          "",
-        ]
-      : []),
     `Current ${runIdentity(current)}.`,
     "",
     current.complete
@@ -718,13 +711,6 @@ function weeklyMarkdown(
 
 function weekly(argv: string[]) {
   let roster = defaultRoster;
-  let rehearsal = false;
-  // Only the engine roster reports whether its record may be published; the default roster's outputs stay as they were.
-  const publishable = (value: boolean) => {
-    const output = process.env.GITHUB_OUTPUT;
-    if (roster.name === "evals" && output)
-      fs.appendFileSync(output, `publishable=${value}\n`);
-  };
   try {
     const option = (flag: string) => {
       const at = argv.indexOf(flag);
@@ -739,10 +725,7 @@ function weekly(argv: string[]) {
       return value;
     };
     roster = rosterNamed(option("--roster"));
-    if (argv.includes("--rehearsal") && roster.name !== "evals")
-      throw new Error("--rehearsal requires --roster evals");
-    rehearsal = argv.includes("--rehearsal");
-    const options = { roster, rehearsal };
+    const options = { roster };
     const dir = option("--dir");
     const file = option("--record");
     if (!dir || !file) throw new Error("--weekly requires --dir and --record");
@@ -770,17 +753,15 @@ function weekly(argv: string[]) {
     const history = record.complete
       ? lookupHistory(record, process.env, undefined, options)
       : { reason: "incomplete current result" };
-    const markdown = weeklyMarkdown(record, ledger, history, roster, rehearsal);
-    publishable(record.complete && record.event === "schedule");
+    const markdown = weeklyMarkdown(record, ledger, history, roster);
     process.stdout.write(markdown);
     return record.complete ? 0 : 1;
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "weekly report failed";
-    publishable(false);
     process.stderr.write(`${summaryText(message)}\n`);
     process.stdout.write(
-      `${weeklyHeading(roster, rehearsal)}\n\nWeekly report failed: ${summaryText(message)}. Survivor classification unavailable.\n`,
+      `${weeklyHeading(roster)}\n\nWeekly report failed: ${summaryText(message)}. Survivor classification unavailable.\n`,
     );
     return 1;
   }

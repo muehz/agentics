@@ -4,16 +4,13 @@ import path from "node:path";
 import { test } from "node:test";
 import type { RunOptions } from "../../check.ts";
 import {
-  evalsCheck as cleanEvalsCheck,
   skillMD,
   withSkillsRepo,
   writeFile,
 } from "../../testing/skills-repo.ts";
 import { writeStandardsBaseline } from "../../testing/standards-baseline.ts";
 import { BASELINE_DIR, BASELINE_STALE_RULE } from "./baseline.ts";
-import { FAMILY as BANK_FIXTURE_FAMILY } from "./bank-fixture-completeness.ts";
 import { DUPLICATE_RULE } from "./duplication.ts";
-import { FAMILY as EVAL_CHECK_FAMILY } from "./eval-check.ts";
 import { KEY_RULE, VALUE_RULE } from "./frontmatter-std.ts";
 import {
   DOMAIN_FAMILIES,
@@ -56,7 +53,6 @@ const options: RunOptions = {
 
 const context: ResolvedSkillsContext = {
   families: DOMAIN_FAMILIES,
-  evalsCheck: cleanEvalsCheck,
 };
 
 /** The core family names in `FAMILIES` order; question-format is not core, so it is not here. */
@@ -78,7 +74,6 @@ const CORE_NAMES = [
   "legacy-names",
   "flow-emission",
   "lean-cadence",
-  "eval-check",
 ];
 
 /**
@@ -109,7 +104,6 @@ const STANDARDS_FAMILIES_RULES: ReadonlySet<string> = new Set([
   "skill-file-size",
   "skill-file-size-stale",
   "skill-inbound-anchor",
-  "eval-bank-fixture-completeness",
 ]);
 
 /** The standards family's findings alone, through `run`, so the index's error handling is what a caller sees. */
@@ -179,7 +173,6 @@ test("the default audit's non-core rules are the question-format rule and the st
       "skill-file-size-stale",
       "skill-inbound-anchor",
       "shared-contracts",
-      "eval-bank-fixture-completeness",
     ]),
   );
   assert.equal(STANDARDS_FAMILY.name, "skill-standards");
@@ -194,35 +187,30 @@ test("a baseline may name every standards rule except the stale rule", () => {
   );
 });
 
-test("DOMAIN_FAMILIES adds question-format after independence and the other non-core families before eval-check", () => {
+test("DOMAIN_FAMILIES adds question-format after independence and the other non-core families at the end", () => {
   assert.deepEqual(
     FAMILIES.map((family) => family.name),
     CORE_NAMES,
   );
   const expected = [...CORE_NAMES];
   expected.splice(expected.indexOf("workfolder"), 0, "question-format");
-  expected.splice(
-    expected.indexOf("eval-check"),
-    0,
+  expected.push(
     "skill-standards",
     "skill-shell-data",
     "skill-file-size",
     "skill-inbound-anchor",
     "shared-contracts",
-    "eval-bank-fixture-completeness",
   );
   assert.deepEqual(
     DOMAIN_FAMILIES.map((family) => family.name),
     expected,
   );
-  assert.equal(DOMAIN_FAMILIES.length, FAMILIES.length + 7);
-  assert.equal(DOMAIN_FAMILIES.at(-1), EVAL_CHECK_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-2), BANK_FIXTURE_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-3), SHARED_CONTRACTS_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-4), INBOUND_ANCHOR_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-5), FILE_SIZE_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-6), SHELL_DATA_FAMILY);
-  assert.equal(DOMAIN_FAMILIES.at(-7), STANDARDS_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.length, FAMILIES.length + 6);
+  assert.equal(DOMAIN_FAMILIES.at(-1), SHARED_CONTRACTS_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.at(-2), INBOUND_ANCHOR_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.at(-3), FILE_SIZE_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.at(-4), SHELL_DATA_FAMILY);
+  assert.equal(DOMAIN_FAMILIES.at(-5), STANDARDS_FAMILY);
   for (const family of FAMILIES) assert.ok(DOMAIN_FAMILIES.includes(family));
 });
 
@@ -234,10 +222,6 @@ test("RULE_FAMILY is the map of the core families alone, and DOMAIN_FAMILIES has
   for (const rule of STANDARDS_RULES)
     assert.equal(domainMap[rule], "skill-standards");
   assert.equal(domainMap["shared-contracts"], "shared-contracts");
-  assert.equal(
-    domainMap["eval-bank-fixture-completeness"],
-    "eval-bank-fixture-completeness",
-  );
   assert.equal(domainMap["skill-shell-data"], "skill-shell-data");
   assert.equal(domainMap["skill-shell-data-stale"], "skill-shell-data");
   assert.equal(domainMap["skill-file-size"], "skill-file-size");
@@ -482,12 +466,9 @@ test("a skill with the passing structure and valid frontmatter gives no structur
       [],
     );
     writeStandardsBaseline(root);
-    assert.deepEqual(
-      await run(root, options, { evalsCheck: cleanEvalsCheck }),
-      {
-        failures: [],
-      },
-    );
+    assert.deepEqual(await run(root, options), {
+      failures: [],
+    });
   });
 });
 
@@ -512,19 +493,14 @@ test("the stale finding names the baseline file and quotes the entry", async () 
   });
 });
 
-test("the non-core findings reach the default run in family order before eval-check", async () => {
+test("the non-core findings reach the default run in family order", async () => {
   await withSkillsRepo(async (root) => {
     writeStandardsBaseline(root);
     rewriteRouting(root, { body: "\nThen follow `gate` Step 99.\n" });
-    const runner = {
-      rule: "eval-stub",
-      path: "evals/skills.yaml",
-      message: "m",
-    };
-    const result = await run(root, options, { evalsCheck: () => [runner] });
+    const result = await run(root, options);
     assert.deepEqual(
       result.failures.map((failure) => failure.rule),
-      [STEP_RULE, "shared-contracts", "shared-contracts", "eval-stub"],
+      [STEP_RULE, "shared-contracts", "shared-contracts"],
     );
   });
 });

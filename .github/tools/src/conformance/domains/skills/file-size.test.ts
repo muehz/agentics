@@ -4,11 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-  evalsCheck,
-  withSkillsRepo,
-  writeFile,
-} from "../../testing/skills-repo.ts";
+import { withSkillsRepo, writeFile } from "../../testing/skills-repo.ts";
 import type { Tracked } from "../repo/walk.ts";
 import { BASELINE_DIR, readBaseline } from "./baseline.ts";
 import {
@@ -43,7 +39,6 @@ async function audit(
     };
     const context: ResolvedSkillsContext = {
       families: [FAMILY],
-      evalsCheck,
       tracked: () => tracked,
     };
     return await FAMILY.run(root, context);
@@ -76,7 +71,7 @@ test("the family has its own name and rules and runs after skill-shell-data", ()
 
 test("the real skills tree is within its limits and the allowlist has no stale entry", async () => {
   const root = fileURLToPath(new URL("../../../../../../", import.meta.url));
-  const context: ResolvedSkillsContext = { families: [FAMILY], evalsCheck };
+  const context: ResolvedSkillsContext = { families: [FAMILY] };
   assert.deepEqual(await FAMILY.run(root, context), []);
 });
 
@@ -265,7 +260,6 @@ test("an allowlist that is not JSON is a read error", async () => {
     writeFile(root, ALLOWLIST, "[");
     const context: ResolvedSkillsContext = {
       families: [FAMILY],
-      evalsCheck,
       tracked: () => ({ files: new Set(), dirs: new Set() }),
     };
     await assert.rejects(async () => FAMILY.run(root, context), {

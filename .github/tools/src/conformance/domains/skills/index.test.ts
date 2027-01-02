@@ -28,16 +28,12 @@ import {
   CHALLENGE,
   challengeStepThree,
   CHECKS_LINK_REASON,
-  closing,
   CONTRACT_LINK,
   crlf,
-  D0,
-  D1,
   DIR_SKILL_REASON,
   E_ACUTE,
   EMOJI,
   EMPTY_SKILL,
-  F,
   FENCE,
   FENCE4,
   full,
@@ -47,9 +43,7 @@ import {
   gitSkill,
   LINE_SEP,
   NBSP,
-  NO_CLOSING,
   NO_SKILL_ASSETS,
-  NOT_VALID,
   NUL,
   nulInEverySkillsFile,
   PLAN_TEMPLATE,
@@ -79,8 +73,6 @@ import {
 import {
   BREAKERS,
   contractFixtureMD,
-  EVAL_RECORD_PATH,
-  evalsCheck as cleanEvalsCheck,
   FOOTER,
   link,
   mkdir,
@@ -92,14 +84,12 @@ import {
 } from "../../testing/skills-repo.ts";
 import { writeStandardsBaseline } from "../../testing/standards-baseline.ts";
 import { definedEnv } from "../tools/exec.ts";
-import { EVALS_CLI_ENV, runEvalsCheck } from "./eval-check.ts";
 import { INLINE_FAMILY } from "./frontmatter.ts";
 import {
   FAMILIES,
   RULE_FAMILY,
   ruleFamilyOf,
   run,
-  type EvalsCheck,
   type Family,
   type ResolvedSkillsContext,
 } from "./index.ts";
@@ -112,8 +102,8 @@ const options: RunOptions = {
   env: process.env,
 };
 
-/** The context of a run through the core families with an evals runner that finds nothing and starts no process. */
-const CLEAN = { evalsCheck: cleanEvalsCheck, families: FAMILIES };
+/** The context of a run through the core families. */
+const CLEAN = { families: FAMILIES };
 
 const failure = (rule: string, at = ""): Failure => ({
   rule,
@@ -266,7 +256,7 @@ test("an empty list of families runs nothing", async () => {
   });
 });
 
-test("offline eval contract shares the runner and invocation inputs across families", async () => {
+test("every family receives the same resolved context", async () => {
   const seen: ResolvedSkillsContext[] = [];
   const record = (name: string): Family => ({
     name,
@@ -276,18 +266,11 @@ test("offline eval contract shares the runner and invocation inputs across famil
       return [];
     },
   });
-  const evalsCheck: EvalsCheck = () => [];
   const families = [record("one"), record("two"), record("three")];
-  const evalsInvocation = {
-    env: { AGX_FIXTURE: "1" },
-    diagnostics: assert.fail,
-  };
-  await run("/r", options, { families, evalsCheck, evalsInvocation });
+  await run("/r", options, { families });
   assert.equal(seen.length, 3);
   assert.ok(seen.every((context) => context === seen[0]));
-  assert.equal(seen[0]?.evalsCheck, evalsCheck);
   assert.equal(seen[0]?.families, families);
-  assert.equal(seen[0]?.evalsInvocation, evalsInvocation);
 });
 
 test("every family receives the repository root", async () => {
@@ -304,35 +287,12 @@ test("every family receives the repository root", async () => {
   assert.deepEqual(roots, ["/the/root", "/the/root"]);
 });
 
-test("with no runner given, every family receives the exported runEvalsCheck as the evals runner", async () => {
-  const seen: ResolvedSkillsContext[] = [];
-  const recording: Family = {
-    name: "recording",
-    rules: [],
-    run: (_root, context) => {
-      seen.push(context);
-      return [];
-    },
-  };
-  assert.deepEqual(await run("/r", options, { families: [recording] }), {
-    failures: [],
-  });
-  assert.equal(seen.length, 1);
-  assert.equal(seen[0]?.evalsCheck, runEvalsCheck);
-});
-
-test("with no families given, the run uses DOMAIN_FAMILIES: the baselined green fixture passes and the injected runner runs once, last", async () => {
+test("with no families given, the run uses DOMAIN_FAMILIES and the baselined green fixture passes", async () => {
   await withSkillsRepo(async (root) => {
     writeStandardsBaseline(root);
-    const calls: string[] = [];
-    const evalsCheck: EvalsCheck = (at) => {
-      calls.push(at);
-      return [];
-    };
-    assert.deepEqual(await run(root, options, { evalsCheck }), {
+    assert.deepEqual(await run(root, options), {
       failures: [],
     });
-    assert.deepEqual(calls, [root]);
   });
 });
 
@@ -366,7 +326,6 @@ const ROSTER = [
   "legacy-names",
   "flow-emission",
   "lean-cadence",
-  "eval-check",
 ];
 
 /** The rule ids of the core families, each with its family, in family order. */
@@ -414,12 +373,12 @@ const PINNED_RULE_FAMILY: Record<string, string> = {
 /** The core rule ids, pinned on their own so the map above cannot shrink unnoticed. */
 const RULE_IDS = Object.keys(PINNED_RULE_FAMILY);
 
-test("FAMILIES holds the 18 core families in audit order, each name once", () => {
+test("FAMILIES holds the 17 core families in audit order, each name once", () => {
   assert.deepEqual(
     FAMILIES.map((family) => family.name),
     ROSTER,
   );
-  assert.equal(new Set(FAMILIES.map((family) => family.name)).size, 18);
+  assert.equal(new Set(FAMILIES.map((family) => family.name)).size, 17);
 });
 
 test("RULE_FAMILY maps the 38 core rule ids to their families in family order", () => {
@@ -428,7 +387,7 @@ test("RULE_FAMILY maps the 38 core rule ids to their families in family order", 
   assert.deepEqual(Object.keys(RULE_FAMILY), RULE_IDS);
 });
 
-test("the rule map keys are the union of every family's rules, no rule id is in two families, and eval-check lists none", () => {
+test("the rule map keys are the union of every family's rules and no rule id is in two families", () => {
   const listed = FAMILIES.flatMap((family) => [...family.rules]);
   assert.equal(new Set(listed).size, listed.length);
   assert.deepEqual(listed, RULE_IDS);
@@ -436,8 +395,6 @@ test("the rule map keys are the union of every family's rules, no rule id is in 
   for (const family of FAMILIES)
     for (const rule of family.rules)
       assert.equal(RULE_FAMILY[rule], family.name, rule);
-  const evalCheck = FAMILIES.find((family) => family.name === "eval-check");
-  assert.deepEqual(evalCheck?.rules, []);
 });
 
 test("the rule map builder rejects a rule id owned by two families and one repeated inside a family", () => {
@@ -824,7 +781,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
     {
       rule: "eval-history-footer",
       path: "skills/prototype/SKILL.md",
-      message: `retired '## Validation history' footer found ${EM} record evals in .github/evals/skills.yaml instead`,
+      message: `retired '## Validation history' footer found ${EM} eval history does not belong in SKILL.md`,
     },
   ],
   "eval-frontmatter-clean": [
@@ -832,7 +789,7 @@ const EXPECTED: Readonly<Record<string, Failure[]>> = {
       rule: "eval-frontmatter-clean",
       path: "skills/prototype/SKILL.md",
       message:
-        "frontmatter holds metadata.eval-status; eval results belong in .github/evals/skills.yaml, not in the skill file",
+        "frontmatter holds metadata.eval-status; eval metadata does not belong in the skill file",
     },
   ],
   "orchestration-file-present": [
@@ -1083,18 +1040,11 @@ test("EXPECTED pins the breaker of every core rule, and BREAKERS adds only the q
   assert.equal(Object.keys(BREAKERS).length, 39);
 });
 
-test("the baselined clean fixture yields no failures through every family, and the injected runner is called once with the root", async () => {
+test("the baselined clean fixture yields no failures through every family", async () => {
   await withSkillsRepo(async (root) => {
     writeStandardsBaseline(root);
-    const calls: string[] = [];
-    const result = await run(root, options, {
-      evalsCheck: (at) => {
-        calls.push(at);
-        return [];
-      },
-    });
+    const result = await run(root, options);
     assert.deepEqual(result, { failures: [] });
-    assert.deepEqual(calls, [root]);
   });
 });
 
@@ -1116,196 +1066,12 @@ for (const [rule, mutate] of Object.entries(BREAKERS)) {
   });
 }
 
-// --- the eval-check seam -----------------------------------------------------------------------------------------
-
-const historyWarning =
-  "eval history: no comparison base, checking the snapshot only\n";
-
-test("offline eval contract a missing explicit engine is an audit error even with a valid snapshot", async () => {
-  await withSkillsRepo(async (root) => {
-    const lines: string[] = [];
-    const result = await run(root, options, {
-      families: FAMILIES,
-      evalsInvocation: {
-        env: { [EVALS_CLI_ENV]: path.join(root, "absent") },
-        diagnostics: (line) => lines.push(line),
-      },
-    });
-    assert.match(result.error ?? "", /evals CLI .*absent is missing/);
-    assert.deepEqual(result.failures, []);
-    assert.deepEqual(lines, [historyWarning]);
-  });
-});
-
-test("offline eval contract compares the complete skill set in both directions", async () => {
-  await withSkillsRepo(async (root) => {
-    assert.deepEqual(await run(root, options, CLEAN), { failures: [] });
-    mutateFile(root, EVAL_RECORD_PATH, "  docs:", "  retired:");
-    const result = await run(root, options, CLEAN);
-    assert.equal(result.error, undefined);
-    assert.deepEqual(pairs(result.failures), [
-      ["eval-record-entry", EVAL_RECORD_PATH],
-      ["eval-record-entry", EVAL_RECORD_PATH],
-    ]);
-    assert.match(result.failures[0]!.message, /docs/);
-    assert.match(result.failures[1]!.message, /retired/);
-  });
-});
-
-test("offline eval contract distinguishes a missing record from an unreadable one", async () => {
-  await withSkillsRepo(async (root) => {
-    remove(root, EVAL_RECORD_PATH);
-    const missing = await run(root, options, CLEAN);
-    assert.equal(missing.error, undefined);
-    assert.deepEqual(pairs(missing.failures), [
-      ["eval-record-valid", EVAL_RECORD_PATH],
-    ]);
-    mkdir(root, EVAL_RECORD_PATH);
-    const unreadable = await run(root, options, CLEAN);
-    assert.match(
-      unreadable.error ?? "",
-      /reading \.github\/evals\/skills\.yaml/,
-    );
-    assert.deepEqual(unreadable.failures, []);
-  });
-});
-
-test("offline eval contract fixture seeding preserves a bank written before its skill", async () => {
-  await withSkillsRepo(async (root) => {
-    const bank = ".github/evals/skills/new-skill.md";
-    writeFile(root, bank, "# No categories\n");
-    writeFile(root, "skills/new-skill/SKILL.md", skillMD("new-skill"));
-    const result = await run(root, options, CLEAN);
-    assert.equal(result.error, undefined);
-    assert.deepEqual(
-      pairs(result.failures),
-      Array.from({ length: 4 }, () => ["eval-bank-heading", bank]),
-    );
-  });
-});
-
-test("offline eval contract merges matching engine findings and retains distinct diagnostics", async () => {
-  await withSkillsRepo(async (root) => {
-    remove(root, EVAL_RECORD_PATH);
-    const offline = {
-      rule: "eval-record-valid",
-      path: EVAL_RECORD_PATH,
-      message: "missing; every skill's eval result is recorded here",
-    };
-    const distinct = { ...offline, message: "supplemental diagnostic" };
-    const repeated = { ...offline, rule: "engine-only" };
-    const script = path.join(root, "compare.mjs");
-    writeFile(
-      root,
-      "compare.mjs",
-      `for (const line of ${JSON.stringify([offline, distinct, repeated, repeated, { done: true, failures: 4 }])}) console.log(JSON.stringify(line));\n`,
-    );
-    const result = await run(root, options, {
-      families: FAMILIES,
-      evalsInvocation: {
-        env: { [EVALS_CLI_ENV]: script },
-        diagnostics: (line) => assert.equal(line, historyWarning),
-      },
-    });
-    assert.deepEqual(result, {
-      failures: [offline, distinct, repeated, repeated],
-    });
-  });
-});
-
-test("offline eval contract keeps the offline finding when the comparison cannot audit", async () => {
-  await withSkillsRepo(async (root) => {
-    breakAttribution(root);
-    remove(root, EVAL_RECORD_PATH);
-    writeFile(
-      root,
-      "compare.mjs",
-      'console.log(JSON.stringify({error:"fixture comparison failed"}));\n',
-    );
-    const result = await run(root, options, {
-      families: FAMILIES,
-      evalsInvocation: {
-        env: { [EVALS_CLI_ENV]: path.join(root, "compare.mjs") },
-        diagnostics: (line) => assert.equal(line, historyWarning),
-      },
-    });
-    assert.equal(
-      result.error,
-      "skills: evals check could not audit: fixture comparison failed (run: evals check exited with code 0)",
-    );
-    assert.deepEqual(pairs(result.failures), [
-      ["ai-attribution-trailer", "skills/prototype/references/commit-notes.md"],
-      ["eval-record-valid", EVAL_RECORD_PATH],
-    ]);
-  });
-});
-
-const RUNNER_FAILURE: Failure = {
-  rule: "eval-stub-rule",
-  path: "evals/skills.yaml",
-  message: "from the runner",
-};
-
-/** Applies the ai-attribution-trailer breaker: an earlier family's failure for the eval-check seam tests. */
+/** Applies the ai-attribution-trailer breaker: an earlier family's failure for error-ordering tests. */
 function breakAttribution(root: string): void {
   const breaker = BREAKERS["ai-attribution-trailer"];
   assert.ok(breaker !== undefined);
   breaker(root);
 }
-
-test("the runner's failures come once, after every earlier family's failures", async () => {
-  await withSkillsRepo(async (root) => {
-    breakAttribution(root);
-    let calls = 0;
-    const result = await run(root, options, {
-      families: FAMILIES,
-      evalsCheck: () => {
-        calls += 1;
-        return [RUNNER_FAILURE];
-      },
-    });
-    assert.equal(calls, 1);
-    assert.deepEqual(result, {
-      failures: [...(EXPECTED["ai-attribution-trailer"] ?? []), RUNNER_FAILURE],
-    });
-  });
-});
-
-test("a runner that throws gives its message as the error and keeps the earlier families' failures", async () => {
-  await withSkillsRepo(async (root) => {
-    breakAttribution(root);
-    const result = await run(root, options, {
-      families: FAMILIES,
-      evalsCheck: () => {
-        throw new Error("skills: evals check printed no closing line");
-      },
-    });
-    assert.deepEqual(result, {
-      failures: EXPECTED["ai-attribution-trailer"],
-      error: "skills: evals check printed no closing line",
-    });
-  });
-});
-
-test("an audit error in an earlier family never calls the runner", async () => {
-  await withSkillsRepo(async (root) => {
-    for (const name of referenceOwners(root))
-      remove(root, `skills/${name}/references`);
-    let calls = 0;
-    const result = await run(root, options, {
-      families: FAMILIES,
-      evalsCheck: () => {
-        calls += 1;
-        return [];
-      },
-    });
-    assert.equal(
-      result.error,
-      `skills: no reference files found ${EM} the reference-naming glob is wrong`,
-    );
-    assert.equal(calls, 0);
-  });
-});
 
 // --- a family that stops the run drops its own failures ----------------------------------------------------------
 
@@ -1400,56 +1166,16 @@ function runSkillsCli(
 }
 
 test(
-  "the registered skills domain passes this checkout with the in-repo engine and only a history warning",
+  "the registered skills domain passes this checkout with no stderr",
   { skip: DEPS_SKIP },
   () => {
     assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
     const env: Record<string, string | undefined> = { ...process.env };
-    delete env["AGX_CONFORMANCE_EVALS_CLI"];
     delete env[ENV_SHORT];
     const child = runSkillsCli(CHECKOUT, CHECKOUT, env);
     assert.equal(child.stdout, "PASS skills\n");
-    assert.equal(child.stderr, historyWarning);
+    assert.equal(child.stderr, "");
     assert.equal(child.status, 0);
-  },
-);
-
-test(
-  "the registered skills domain never runs an evals CLI planted in the audited checkout, its working directory or the retired AGX_CONFORMANCE_TOOLS variable",
-  { skip: DEPS_SKIP },
-  async () => {
-    assert.ok(HAVE_DEPS, "CI must install node_modules before this test runs");
-    await withSkillsRepo(async (root) => {
-      remove(root, EVAL_RECORD_PATH);
-      const marker = path.join(root, "planted-ran.txt");
-      for (const file of [
-        "cli/main.ts",
-        "evals/cli/main.ts",
-        ".github/tools/src/evals/cli/main.ts",
-      ]) {
-        writeFile(
-          root,
-          file,
-          `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "ran");\nprocess.stdout.write('{"done":true,"failures":0}\\n');\n`,
-        );
-      }
-      writeFile(root, ".claude-plugin/plugin.json", "{}");
-      mkdir(root, "tools/cli");
-      const env: Record<string, string | undefined> = {
-        ...process.env,
-        AGX_CONFORMANCE_TOOLS: path.join(root, "tools", "cli"),
-      };
-      delete env["AGX_CONFORMANCE_EVALS_CLI"];
-      const child = runSkillsCli(root, root, env);
-      const output = `${child.stdout}${child.stderr}`;
-      assert.match(output, /^(PASS|FAIL|ERROR) skills/m, output);
-      assert.match(
-        output,
-        /^FAIL skills \[eval-record-valid\] \.github\/evals\/skills\.yaml/m,
-        output,
-      );
-      assert.equal(existsSync(marker), false, "the planted evals CLI ran");
-    });
   },
 );
 
@@ -2371,29 +2097,6 @@ const QUESTION_FORMAT_FINDINGS: Failure[] = [
     "replace the local decision-question format with a link to skills/routing/references/contracts/question-format.md",
 }));
 
-/** The ai-attribution-trailer finding its breaker seeds, which the families before eval-check report. */
-const TRAILER_FINDING: Failure = {
-  rule: "ai-attribution-trailer",
-  path: "skills/prototype/references/commit-notes.md",
-  message:
-    "names an AI attribution trailer outside the prohibition in skills/git; commits Agentics writes carry no AI attribution",
-};
-
-/**
- * Asserts that every family, after the ai-attribution-trailer breaker and with the evals stub printing `stream`, keeps
- * that finding and stops with `reason`. The stub writes nothing to stderr, so no stderr tail follows the reason.
- */
-async function assertStreamError(
-  stream: string,
-  reason: string,
-): Promise<void> {
-  await assertAuditError(
-    auditEveryFamily(breaker("ai-attribution-trailer"), { stream }),
-    reason,
-    [TRAILER_FINDING],
-  );
-}
-
 // Every family, on the green fixture.
 
 test(
@@ -2432,112 +2135,6 @@ test(
     );
   },
 );
-
-test("an evals stream with no output at all", async () => {
-  await assertStreamError("", NO_CLOSING);
-});
-
-test("an evals stream with a line of garbage", async () => {
-  await assertStreamError(
-    "garbage\n",
-    `${NOT_VALID}line 1 is not a JSON object (run: evals check exited with code 0)`,
-  );
-});
-
-test("an evals stream with failure lines and no closing line", async () => {
-  await assertStreamError(`${F}\n${F}\n`, NO_CLOSING);
-});
-
-test("an evals stream with a count that does not match the failure lines", async () => {
-  await assertStreamError(
-    `${F}\n${closing(2)}\n`,
-    "skills: evals check closing line does not match the 1 failure lines read (run: evals check exited with code 0)",
-  );
-});
-
-test("an evals stream with a value after the closing line", async () => {
-  await assertStreamError(
-    `${D0}\n${F}\n`,
-    "skills: evals check printed a line after its closing line (run: evals check exited with code 0)",
-  );
-});
-
-test("an evals stream with an error line", async () => {
-  await assertStreamError(
-    '{"error":"nope"}\n',
-    "skills: evals check could not audit: nope (run: evals check exited with code 0)",
-  );
-});
-
-test("an evals stream with an error line carrying other fields", async () => {
-  await assertStreamError(
-    '{"error":"nope","done":true}\n',
-    "skills: evals check error line carries other fields (run: evals check exited with code 0)",
-  );
-});
-
-test("an evals stream with done false", async () => {
-  await assertStreamError(
-    '{"done":false,"failures":0}\n',
-    "skills: evals check closing line says done is false (run: evals check exited with code 0)",
-  );
-});
-
-test("an evals stream with a closing line with no count", async () => {
-  await assertStreamError(
-    '{"done":true}\n',
-    "skills: evals check closing line has no failure count (run: evals check exited with code 0)",
-  );
-});
-
-test("an evals stream with a failure with no path", async () => {
-  await assertStreamError(
-    `{"rule":"eval-stub-rule","message":"m"}\n${D1}\n`,
-    "skills: evals check failure line is missing its path or message (run: evals check exited with code 0)",
-  );
-});
-
-test("an evals stream with a failure with no rule", async () => {
-  await assertStreamError(
-    `{"path":"p.md","message":"m"}\n${D1}\n`,
-    "skills: evals check printed a failure line with no rule (run: evals check exited with code 0)",
-  );
-});
-
-test("an evals stream with an empty object", async () => {
-  await assertStreamError(
-    "{}\n",
-    "skills: evals check printed an empty object (run: evals check exited with code 0)",
-  );
-});
-
-test("an evals stream with an unknown field", async () => {
-  await assertStreamError(
-    `{"rule":"eval-stub-rule","path":"p.md","message":"m","extra":1}\n${D1}\n`,
-    `${NOT_VALID}line 1 has an unknown field "extra" (run: evals check exited with code 0)`,
-  );
-});
-
-test("an evals stream with a top-level null", async () => {
-  await assertStreamError(
-    "null\n",
-    `${NOT_VALID}line 1 is not a JSON object (run: evals check exited with code 0)`,
-  );
-});
-
-test("an evals stream with a top-level array", async () => {
-  await assertStreamError(
-    "[]\n",
-    `${NOT_VALID}line 1 is not a JSON object (run: evals check exited with code 0)`,
-  );
-});
-
-test("an evals stream with a count of 1.0", async () => {
-  await assertStreamError(
-    `${F}\n{"done":true,"failures":1.0}\n`,
-    `${NOT_VALID}line 2: field failures holds 1.0, which is not a safe integer (run: evals check exited with code 0)`,
-  );
-});
 
 test("axes-mode.md is a directory after a question-format failure and a missing spec-axis file", async () => {
   await assertAuditError(

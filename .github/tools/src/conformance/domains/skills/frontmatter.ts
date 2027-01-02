@@ -491,8 +491,6 @@ const EM_DASH = String.fromCodePoint(0x2014);
 /** The validation history heading at the text's start or after an LF, but not after the `m` flag's other breaks. */
 const HISTORY_FOOTER = /(?<![^\n])## Validation history/;
 
-const EVAL_RECORD_PATH = ".github/evals/skills.yaml";
-
 function evalMetadataRules(
   root: string,
   tree = new SkillsTreeModel(root),
@@ -515,7 +513,7 @@ function evalMetadataRules(
       failures.push({
         rule: "eval-history-footer",
         path: rel,
-        message: `retired '## Validation history' footer found ${EM_DASH} record evals in ${EVAL_RECORD_PATH} instead`,
+        message: `retired '## Validation history' footer found ${EM_DASH} eval history does not belong in SKILL.md`,
       });
   }
   return failures;
@@ -578,7 +576,7 @@ function evalFrontmatterCleanRules(
       failures.push({
         rule: "eval-frontmatter-clean",
         path: rel,
-        message: `frontmatter holds ${key}; eval results belong in ${EVAL_RECORD_PATH}, not in the skill file`,
+        message: `frontmatter holds ${key}; eval metadata does not belong in the skill file`,
       });
   }
   return failures;

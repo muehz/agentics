@@ -24,16 +24,9 @@ const plans = {
 
 type Plan = keyof typeof plans;
 
-function isExcluded(file: string): boolean {
-  return file.replaceAll("\\", "/").startsWith("src/evals/");
-}
-
 // Deals the files out in long-tail-first order, so the slowest ones land on different shards.
 export function partitionTests(plan: Plan, files: string[]): string[][] {
-  const eligible = files
-    .map((name) => name.replaceAll("\\", "/"))
-    .filter((file) => !isExcluded(file))
-    .sort();
+  const eligible = files.map((name) => name.replaceAll("\\", "/")).sort();
   const ordered = orderLongTailFirst(eligible);
   const total = plans[plan];
   const shards = Array.from({ length: total }, (_, index) =>

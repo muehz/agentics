@@ -7,7 +7,6 @@ import type { RunOptions } from "../../check.ts";
 import { mutateFile, writeFile } from "../../testing/files.ts";
 import {
   addSkill,
-  evalsCheck,
   link,
   mkdir,
   remove,
@@ -62,7 +61,7 @@ function seedContracts(root: string): void {
 async function audit(root: string) {
   const family = DOMAIN_FAMILIES.find((item) => item.name === rule);
   assert.ok(family, "the public skills audit must register shared-contracts");
-  return run(root, options, { families: [family], evalsCheck });
+  return run(root, options, { families: [family] });
 }
 
 function duplicateAt(path: string, contract: string) {
@@ -90,7 +89,7 @@ test("the registered audit reports a restored todo policy in an unknown consumer
     seedContracts(root);
     addSkill(root, "unlisted", { body: workflowCopy + "\n" });
     writeStandardsBaseline(root);
-    const result = await run(root, options, { evalsCheck });
+    const result = await run(root, options);
     assert.equal(result.error, undefined);
     assert.ok(
       result.failures.some(

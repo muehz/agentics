@@ -897,7 +897,7 @@ const evalClean = (root: string) =>
 const FOOTER_MESSAGE =
   "retired '## Validation history' footer found " +
   EM_DASH +
-  " record evals in .github/evals/skills.yaml instead";
+  " eval history does not belong in SKILL.md";
 const ZERO_ASSETS_ERROR =
   "skills: no SKILL.md assets found " + EM_DASH + " nothing to audit";
 
@@ -1644,7 +1644,7 @@ const cleanFinding = (key: string, at: string = DOCS): Failure =>
   finding(
     "eval-frontmatter-clean",
     at,
-    `frontmatter holds ${key}; eval results belong in .github/evals/skills.yaml, not in the skill file`,
+    `frontmatter holds ${key}; eval metadata does not belong in the skill file`,
   );
 
 /** Replaces the docs skill with a closed block holding the three required keys, then `extra`, and a body. */
@@ -1659,7 +1659,7 @@ function withFrontmatter(root: string, extra: string): void {
 }
 
 const CLEAN_MESSAGE =
-  /^frontmatter holds (.*); eval results belong in \.github\/evals\/skills\.yaml, not in the skill file$/s;
+  /^frontmatter holds (.*); eval metadata does not belong in the skill file$/s;
 
 /** The paths `eval-frontmatter-clean` reports for the docs skill given these frontmatter lines. */
 async function cleanPaths(extra: string): Promise<string[]> {
@@ -1953,7 +1953,7 @@ test("a skills directory whose inspection fails is an audit error naming it and 
 
 test("an audit error from a read keeps the failure that caused it as its cause", async () => {
   await withSkillsRepo(async (root) => {
-    const context = { families: [], evalsCheck: () => [] };
+    const context = { families: [] };
     const readFailure = new Error("open somewhere: permission denied");
     const readDirFailure = Object.assign(new Error("denied"), {
       code: "EACCES",
@@ -2135,10 +2135,7 @@ test(
 test("the inline family called with a context that carries no lookup still skips an untracked temp copy", async () => {
   await withSkillsRepo(async (root) => {
     copySkills(root, TEMP_COPY);
-    assert.deepEqual(
-      await INLINE_FAMILY.run(root, { families: [], evalsCheck: () => [] }),
-      [],
-    );
+    assert.deepEqual(await INLINE_FAMILY.run(root, { families: [] }), []);
   });
 });
 

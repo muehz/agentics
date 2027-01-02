@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
 import { ReleaseEngineModel } from "../../../release/engine-model.ts";
 import { repoRoot } from "../../check.ts";
 import {
@@ -88,15 +86,11 @@ const checkoutRoot = repoRoot(path.dirname(fileURLToPath(import.meta.url)));
 test("modelids defaults follow the checked-in ladder", () => {
   assert.notEqual(checkoutRoot, "", "the test locates its own checkout");
   const ladder = loadLadder(checkoutRoot);
-  const record = parse(
-    readFileSync(
-      path.join(checkoutRoot, ".github", "evals", "skills.yaml"),
-      "utf8",
-    ),
-  ) as { settings: { "copilot-model": string } };
   const row = ladder.surfaces.get("Copilot CLI and VS Code") ?? [];
-  for (const id of [record.settings["copilot-model"], ReleaseEngineModel])
-    assert.ok(row.includes(id), `${id} must be on the actual Copilot row`);
+  assert.ok(
+    row.includes(ReleaseEngineModel),
+    `${ReleaseEngineModel} must be on the actual Copilot row`,
+  );
 });
 
 test("modelids Copilot default literal is first", () => {

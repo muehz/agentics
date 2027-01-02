@@ -211,7 +211,6 @@ function download(
     ]);
     const raw = fs.readFileSync(path.join(dir, "record.json"), "utf8");
     try {
-      // A downloaded record is never a rehearsal, so a dispatched run cannot become a baseline.
       return parseWeeklyRecord(JSON.parse(raw), { roster });
     } catch {
       return undefined;
@@ -223,7 +222,7 @@ function download(
 
 /**
  * Select the latest compatible published record of the current record's roster from read-only Actions history. Only
- * scheduled runs are candidates, including for a dispatched rehearsal.
+ * scheduled runs are candidates.
  */
 export function lookupHistory(
   current: WeeklyRecord,

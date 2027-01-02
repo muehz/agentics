@@ -10,14 +10,6 @@ hooks/go/**/testdata/
 hooks/go/surfaces/*/payloads/
 # The TypeScript conformance goldens are compared byte for byte.
 .github/tools/src/conformance/testing/fixtures/
-.github/tools/src/conformance/domains/skills/eval-vectors.json
-
-# Eval engine fixtures, vectors, snapshots, and bundled artifact sources are compared byte for byte.
-.github/tools/src/evals/**/fixtures/
-.github/tools/src/evals/encoding/vectors/*.json
-.github/tools/src/evals/process/vectors/darwin-x64.json
-.github/tools/src/evals/process/vectors/darwin-arm64.json
-.github/tools/src/evals/fixtures/
 
 .github/evals/runs/
 
@@ -42,16 +34,6 @@ package-lock.json
 .github/workflows/backlog-grooming.lock.yml
 .github/aw/actions-lock.json
 
-# Frozen eval inputs. The v6 Forge bank is pinned by SHA-256 into every case,
-# scorecard, review record and pin manifest the #508 campaign produced, and the
-# fixture bytes are retained verbatim for the same reason. Formatting either
-# changes what was measured and orphans the evidence citing the old digest. The
-# other banks under .github/evals/skills/ are formatted and stay that way. Archived bank
-# versions under .github/evals/archives/ are frozen the same way when an author keeps one.
-.github/evals/skills/forge.md
-# Declared subject input is served to eval subjects byte for byte, so formatting it
-# would change what is measured.
-.github/evals/skills/subjects/
+# Eval fixtures and holdout inputs are served byte for byte, so formatting them would change what is measured.
 .github/evals/holdout/subjects/
-.github/evals/archives/
 .github/evals/fixtures/

@@ -14,12 +14,6 @@ import {
 } from "./frontmatter.ts";
 import { FAMILY as ARTIFACT_FAMILY } from "./artifacts.ts";
 import { FAMILY as ATTRIBUTION_FAMILY } from "./attribution.ts";
-import { FAMILY as BANK_FIXTURE_FAMILY } from "./bank-fixture-completeness.ts";
-import {
-  FAMILY as EVAL_CHECK_FAMILY,
-  runEvalsCheck,
-  SupplementalEvalError,
-} from "./eval-check.ts";
 import { FAMILY as FILE_SIZE_FAMILY } from "./file-size.ts";
 import { FAMILY as FLOW_EMISSION_FAMILY } from "./flow-emission.ts";
 import { FAMILY as INBOUND_ANCHOR_FAMILY } from "./inbound-anchor.ts";
@@ -52,9 +46,6 @@ import { FAMILY as WORKFOLDER_FAMILY } from "./work-folder.ts";
 // Every family module imports `Family` with `import type`, which erases at runtime, so the modules that wire the
 // families into `FAMILIES` create no import cycle with this one.
 
-/** The runner the last family calls to run the evals check; it returns the findings or throws an audit error. */
-export type EvalsCheck = (repoRoot: string) => Failure[] | Promise<Failure[]>;
-
 /** What the caller may replace. Every member is optional. */
 export type SkillsContext = {
   /**
@@ -62,12 +53,6 @@ export type SkillsContext = {
    * passes `FAMILIES`.
    */
   families?: readonly Family[];
-  /**
-   * A replacement runner for the last family. Without one, the audit uses `runEvalsCheck`.
-   */
-  evalsCheck?: EvalsCheck;
-  /** Explicit invocation inputs for the default evals runner. Direct callers may use its process defaults. */
-  evalsInvocation?: Pick<RunOptions, "env" | "diagnostics">;
   /**
    * The lazy lookup of the files git tracks, which decides what the walk checks below a work folder's `temp` or a
    * `.worktrees` directory. Defaults to one that runs git with the run's environment on first use.
@@ -81,10 +66,8 @@ export type SkillsContext = {
  * The domain gives each family the same tree and tracked lookup. Both are optional for direct family callers,
  * which can supply a partial context and let the family construct the missing resource.
  */
-export type ResolvedSkillsContext = Required<
-  Pick<SkillsContext, "families" | "evalsCheck">
-> &
-  Pick<SkillsContext, "tracked" | "evalsInvocation"> & {
+export type ResolvedSkillsContext = Required<Pick<SkillsContext, "families">> &
+  Pick<SkillsContext, "tracked"> & {
     tree?: SkillsTreeModel;
   };
 
@@ -102,10 +85,8 @@ export type Family = {
 };
 
 /**
- * The core families, in audit order: the report prints failures in this order. `eval-check` runs last because its
- * subprocess can fail for environmental reasons and the run stops at the first family that fails to run, so an earlier
- * position would drop every later family from the report. The question-format, standards, shell-data,
- * and shared-contracts families are not here; `DOMAIN_FAMILIES` adds them.
+ * The core families, in audit order: the report prints failures in this order. The question-format, standards,
+ * shell-data, file-size, inbound-anchor, and shared-contracts families are not here; `DOMAIN_FAMILIES` adds them.
  */
 export const FAMILIES: readonly Family[] = [
   INLINE_FAMILY,
@@ -125,29 +106,24 @@ export const FAMILIES: readonly Family[] = [
   LEGACY_NAMES_FAMILY,
   FLOW_EMISSION_FAMILY,
   LEAN_CADENCE_FAMILY,
-  EVAL_CHECK_FAMILY,
 ];
 
 /**
  * Every family the registered domain runs: `FAMILIES` in their order, with question-format after independence, and
- * standards, shell-data, file size, inbound anchor, shared contracts and bank fixture
- * completeness before eval-check.
+ * standards, shell-data, file size, inbound anchor, and shared contracts at the end.
  */
-export const DOMAIN_FAMILIES: readonly Family[] = FAMILIES.flatMap((family) =>
-  family === EVAL_CHECK_FAMILY
-    ? [
-        STANDARDS_FAMILY,
-        SHELL_DATA_FAMILY,
-        FILE_SIZE_FAMILY,
-        INBOUND_ANCHOR_FAMILY,
-        SHARED_CONTRACTS_FAMILY,
-        BANK_FIXTURE_FAMILY,
-        family,
-      ]
-    : family === INDEPENDENCE_FAMILY
+export const DOMAIN_FAMILIES: readonly Family[] = [
+  ...FAMILIES.flatMap((family) =>
+    family === INDEPENDENCE_FAMILY
       ? [family, QUESTION_FORMAT_FAMILY]
       : [family],
-);
+  ),
+  STANDARDS_FAMILY,
+  SHELL_DATA_FAMILY,
+  FILE_SIZE_FAMILY,
+  INBOUND_ANCHOR_FAMILY,
+  SHARED_CONTRACTS_FAMILY,
+];
 
 /**
  * Maps each rule id to the name of the one family that reports it, in the order the families list them. Throws when a
@@ -177,10 +153,9 @@ export const RULE_FAMILY: Readonly<Record<string, string>> =
 /**
  * Audits the skill layer. The families run in order and their failures are concatenated, never re-sorted. Without
  * `context.families` the run uses `DOMAIN_FAMILIES`, which the registry does. The first family that throws stops the
- * run and returns its error alongside completed findings, including offline eval findings when only the supplemental
- * comparison failed. Without `context.tracked` the run lists tracked files with `options.env`, and only
- * once a walk reaches a work folder's `temp` directory or a `.worktrees` directory; the other options are accepted for
- * the domain signature and ignored.
+ * run and returns its error alongside completed findings. Without `context.tracked` the run lists tracked files with
+ * `options.env`, and only once a walk reaches a work folder's `temp` directory or a `.worktrees` directory; the other
+ * options are accepted for the domain signature and ignored.
  */
 /** Collects non-symlink files under `roots` for best-effort Windows async preloading without changing audit errors. */
 function collectTreeFiles(
@@ -253,7 +228,6 @@ export async function run(
   options: RunOptions,
   context: SkillsContext = {},
 ): Promise<AuditResult> {
-  const { evalsInvocation } = context;
   const tree = new SkillsTreeModel(
     repoRoot,
     context.parseLines,
@@ -274,12 +248,6 @@ export async function run(
       : skillsTrackedLookup(repoRoot, options.env));
   const resolved: ResolvedSkillsContext = {
     families: context.families ?? DOMAIN_FAMILIES,
-    evalsCheck:
-      context.evalsCheck ??
-      (evalsInvocation === undefined
-        ? runEvalsCheck
-        : (root) => runEvalsCheck(root, evalsInvocation.env)),
-    evalsInvocation,
     tracked,
     tree,
   };
@@ -290,8 +258,6 @@ export async function run(
       await preloadForFamily(family, tree, tracked);
       found = await family.run(repoRoot, resolved);
     } catch (cause) {
-      if (cause instanceof SupplementalEvalError)
-        failures.push(...cause.failures);
       return { failures, error: errorMessage(cause) };
     }
     failures.push(...found);

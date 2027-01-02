@@ -25,7 +25,6 @@ import {
   staleBaseline,
 } from "../../testing/skills-seeds.ts";
 import {
-  evalsCheck,
   link,
   mkdir,
   mutateFile,
@@ -1503,8 +1502,7 @@ test("a listed references directory that does not exist is the audit error carry
           "skills: checking skills/missing/references: skills/missing/references: does not exist",
         );
         await assert.rejects(
-          async () =>
-            REFERENCE_NAMING_FAMILY.run(root, { families: [], evalsCheck }),
+          async () => REFERENCE_NAMING_FAMILY.run(root, { families: [] }),
           (error: unknown) =>
             error instanceof Error &&
             error.cause instanceof RepoFileError &&
@@ -1644,7 +1642,7 @@ test("an audit error from a walk keeps the walk's failure as its cause", async (
   await withBareRoot(async (root) => {
     writeFile(root, "skills/a/SKILL.md", "ok");
     writeFile(root, "skills/a/references/good.md", "ok");
-    const context = { families: [], evalsCheck };
+    const context = { families: [] };
     const expectWalkCause = (
       family: typeof REFERENCE_LINK_FAMILY,
       dir: string,
@@ -1720,7 +1718,7 @@ test("an audit error from a read keeps the read failure as its cause", async () 
       },
       () =>
         assert.throws(
-          () => REFERENCE_LINK_FAMILY.run(root, { families: [], evalsCheck }),
+          () => REFERENCE_LINK_FAMILY.run(root, { families: [] }),
           (error: unknown) =>
             error instanceof Error &&
             error.cause instanceof RepoFileError &&

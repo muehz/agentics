@@ -17,7 +17,6 @@ import {
   PROTOTYPE_REFS,
   put,
   ref,
-  STUB_ONE,
 } from "../../testing/skills-seeds.ts";
 import {
   addSkill,
@@ -838,22 +837,6 @@ test("ai-attribution-trailer", async () => {
   assert.deepEqual(await auditEveryFamily(breaker(RULE)), {
     failures: [stray(COMMIT_NOTES)],
   });
-});
-
-test("a stub failure after an ai-attribution-trailer failure", async () => {
-  assert.deepEqual(
-    await auditEveryFamily(breaker(RULE), { stream: STUB_ONE }),
-    {
-      failures: [
-        stray(COMMIT_NOTES),
-        {
-          rule: "eval-stub-rule",
-          path: "evals/skills.yaml",
-          message: "stub finding",
-        },
-      ],
-    },
-  );
 });
 
 test("the git skill without the prohibition", async () => {

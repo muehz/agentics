@@ -407,7 +407,7 @@ jobs:
   # `$/` is GitHub's self-repository reference: it resolves the action from this repository at the exact commit the
   # run is on, so the action source can never drift from the workflow that calls it. `$/` needs runner 2.336.0+
   # (github.com only, not GHES). The hooks leg cross-builds all six platform targets, so it runs on ubuntu-latest; the
-  # other legs fit on ubuntu-slim. On PRs Skills needs the tested merge and its first parent for eval history.
+  # other legs fit on ubuntu-slim.
   conformance:
     name: Check / ${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
@@ -429,7 +429,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: ${{ matrix.domain == 'skills' && github.event_name == 'pull_request' && 2 || 1 }}
+          fetch-depth: 1
           persist-credentials: false
 
       - name: Reject tracked hook binaries and Windows launcher
@@ -447,7 +447,6 @@ jobs:
       - uses: $/.github/actions/conformance
         id: repository
         env:
-          AGX_EVAL_PR_BASE: ${{ github.event.pull_request.base.sha }}
           AGX_NODE_SETUP: ${{ matrix.domain == 'manifests' && '26.13.1' || '' }}
         with:
           domain: ${{ matrix.domain }}
@@ -467,10 +466,6 @@ jobs:
       - name: Test the forge MCP safe-write examples
         if: matrix.domain == 'skills'
         run: node --test .github/tools/src/skill-examples/mcp-safe-write.test.ts
-
-      - name: Compare offline eval vectors with the in-repo engine
-        if: always() && matrix.domain == 'skills'
-        run: node --test .github/tools/src/conformance/domains/skills/eval-parity.test.ts
 
   # Every Go test: the hooks module tests (internal/flow, the agx launcher and the hook binary included) with the 90%
   # statement-coverage floor, the same tests under -race, and the native fuzz targets. It runs whenever a change reaches
@@ -1354,13 +1349,6 @@ jobs:
     with:
       fresh: true
 
-  # The full native eval engine matrix with its receipt inventory. Only the weekly verdict reads its result, so the
-  # Summary job list stays the same on every event.
-  evals-native:
-    name: Evals native
-    if: github.event_name == 'schedule'
-    uses: ./.github/workflows/test-evals-native.yml
-
   # Only the comparison reads previous runs. History checks the job and publication step names.
   weekly-mutation:
     name: Weekly mutation evidence
@@ -1415,62 +1403,6 @@ jobs:
         with:
           name: weekly-mutation-${{ github.run_id }}-${{ github.run_attempt }}
           path: reports/weekly/record.json
-          if-no-files-found: error
-
-  # The eval engine targets on both full events. Only the weekly verdict reads the comparison, so an engine failure
-  # never holds back the record above.
-  engine-matrix:
-    name: Mutation / Engine
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    uses: ./.github/workflows/validate-mutation.yml
-    with:
-      roster: evals
-
-  # A dispatch reports a rehearsal and publishes nothing. History checks the job and publication step names.
-  engine-mutation:
-    name: Weekly engine mutation evidence
-    needs: [engine-matrix]
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 26.13.1
-
-      - name: Download weekly engine mutation results
-        id: download
-        uses: actions/download-artifact@v8.0.2
-        with:
-          pattern: evals-mutation-${{ github.run_id }}-${{ github.run_attempt }}-*
-          path: reports/engine
-          merge-multiple: false
-
-      - name: Compare weekly engine mutation results
-        id: report
-        if: ${{ !cancelled() }}
-        env:
-          MATRIX_RESULT: ${{ needs.engine-matrix.result }}
-          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          GH_TOKEN: ${{ github.token }}
-          REHEARSAL: ${{ github.event_name == 'workflow_dispatch' && '--rehearsal' || '' }}
-        # shellcheck disable=SC2086 # REHEARSAL is one flag or nothing
-        run: node .github/tools/src/scripts/mutation-report.ts --weekly --roster evals --dir reports/engine --record reports/engine/record.json --matrix-result "$MATRIX_RESULT" --download-outcome "$DOWNLOAD_OUTCOME" $REHEARSAL >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Publish weekly engine mutation record
-        id: publish
-        if: github.event_name == 'schedule' && steps.report.outputs.publishable == 'true'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: evals-weekly-record-${{ github.run_id }}-${{ github.run_attempt }}
-          path: reports/engine/record.json
           if-no-files-found: error
 
   validation-summary:
@@ -1554,15 +1486,13 @@ jobs:
 
   weekly-verdict:
     name: Summary / Weekly verdict
-    needs: [validation-summary, weekly-mutation, evals-native, engine-mutation]
+    needs: [validation-summary, weekly-mutation]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-slim
     steps:
-      - name: Require validation, published mutation evidence, the native engine inventory and engine mutation evidence
+      - name: Require validation and published mutation evidence
         env:
           SUMMARY: ${{ needs.validation-summary.result }}
           MUTATION: ${{ needs.weekly-mutation.result }}
           PUBLISHED: ${{ needs.weekly-mutation.outputs.published }}
-          ENGINE: ${{ needs.evals-native.result }}
-          ENGINE_MUTATION: ${{ needs.engine-mutation.result }}
-        run: test "$SUMMARY" = success && test "$MUTATION" = success && test "$PUBLISHED" = success && test "$ENGINE" = success && test "$ENGINE_MUTATION" = success
+        run: test "$SUMMARY" = success && test "$MUTATION" = success && test "$PUBLISHED" = success

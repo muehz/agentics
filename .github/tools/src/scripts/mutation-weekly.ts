@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
-  ENGINE_TARGETS,
   GO_MODULE,
   isGremlinsSource,
   isProductionSource,
@@ -119,7 +118,7 @@ export const weeklyTargets: readonly Target[] = [
  * baseline.
  */
 export interface Roster {
-  readonly name: "default" | "evals";
+  readonly name: "default";
   readonly targets: readonly Target[];
   /** The tools a record carries versions for, in record order. */
   readonly tools: readonly Tool[];
@@ -164,40 +163,8 @@ export const defaultRoster: Roster = {
   tests: () => undefined,
 };
 
-function engineTarget(id: string) {
-  return ENGINE_TARGETS.find((entry) => entry.id === id);
-}
-
-/** The eval engine roster: Stryker only, one target per engine target id. */
-export const evalsRoster: Roster = {
-  name: "evals",
-  targets: ENGINE_TARGETS.map(({ id }) => ({
-    tool: "stryker",
-    target: id,
-    id,
-  })),
-  tools: ["stryker"],
-  artifactPrefix: "evals-mutation-",
-  recordPrefix: "evals-weekly-record-",
-  job: "Weekly engine mutation evidence",
-  publishStep: "Publish weekly engine mutation record",
-  ledger: ".github/tools/src/scripts/mutation-evals-equivalents.json",
-  heading: "## Weekly engine mutation testing",
-  noBaseline: "no comparable earlier engine record",
-  namesDuplicates: true,
-  area: (file) =>
-    canonical(file)
-      ? ENGINE_TARGETS.find(({ sources }) => sources.includes(file))?.id
-      : undefined,
-  selection: (target) => [...(engineTarget(target)?.sources ?? [])],
-  isSource: (file) =>
-    ENGINE_TARGETS.some(({ sources }) => sources.includes(file)),
-  tests: (target) => engineTarget(target)?.tests ?? [],
-};
-
 const rosters: Readonly<Record<Roster["name"], Roster>> = {
   default: defaultRoster,
-  evals: evalsRoster,
 };
 
 /** The roster a command line names; an absent name selects the default roster. */

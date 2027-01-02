@@ -29,8 +29,7 @@ When a README or guide disagrees with a skill, the skill's `SKILL.md` wins.
 [CONTRIBUTING.md](../CONTRIBUTING.md) covers the development workflow. The repository instructions in
 [AGENTS.md](../AGENTS.md) point at where skill changes are documented, starting with [`forge/SKILL.md`](forge/SKILL.md).
 
-A pull request that adds a skill or changes how one behaves must include evaluation results. Run the skill's pinned
-scenario bank through the in-repo eval engine in [`.github/tools/src/evals/`](../.github/tools/src/evals/README.md), use
-a coding tool's own eval tooling, or do both. Nothing runs these evals automatically.
-[Evaluate a proposed skill change](../CONTRIBUTING.md#evaluate-a-proposed-skill-change) says what to run and how to
-report it.
+A pull request that adds a skill or changes how one behaves must include evaluation results. Run the
+[Promptfoo eval suites](../.github/evals/promptfoo/README.md), use a coding tool's own eval tooling, or do both. Nothing
+runs these evals automatically. [Evaluate a proposed skill change](../CONTRIBUTING.md#evaluate-a-proposed-skill-change)
+says what to run and how to report it.

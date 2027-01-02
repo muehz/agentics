@@ -289,7 +289,6 @@ test("question and shared contract policies preserve different fence gaps and vi
   );
   const shared = await sharedContracts.run(root, {
     families: [],
-    evalsCheck: () => [],
   });
   assert.deepEqual(
     shared.filter((f) => f.path === reference),

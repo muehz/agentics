@@ -4,7 +4,7 @@
     "workspaces": [
         ".github/tools"
     ],
-    "description": "Maintainer-only toolchain: formatting, tests, static analysis, mutation testing, the eval engine, and the pinned semantic-release install. Not part of the shipped plugin.",
+    "description": "Maintainer-only toolchain: formatting, tests, static analysis, mutation testing, and the pinned semantic-release install. Not part of the shipped plugin.",
     "engines": {
         "node": ">=26.13.1",
         "npm": ">=12.2.2"
@@ -20,7 +20,6 @@
         "plugin:validate:fast": "node .github/tools/src/plugin/cli.ts --validate --fast",
         "test:tools": "npm --prefix .github/tools test",
         "test:tools:coverage": "npm --prefix .github/tools run test:coverage",
-        "test:evals": "npm --prefix .github/tools run test:evals",
         "test:hooks": "go test -C hooks/go ./...",
         "check:go": "node .github/tools/src/scripts/analysis-go.ts",
         "check:tools": "node .github/tools/src/scripts/analysis-tools.ts",

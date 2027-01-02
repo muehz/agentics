@@ -1,8 +1,5 @@
 /**
- * The container-aware fenced-code tracker the skills conformance rules use to skip fenced Markdown. The in-repo eval
- * engine keeps copies of the same tracker in `.github/tools/src/evals/fence/state.ts` and
- * `.github/tools/src/evals/fence/container.ts`, meant to change together with this one. This file does not import them
- * so `.github/tools/src/conformance` and `.github/tools/src/evals` keep clean area boundaries.
+ * The container-aware fenced-code tracker the skills conformance rules use to skip fenced Markdown.
  */
 
 /**
