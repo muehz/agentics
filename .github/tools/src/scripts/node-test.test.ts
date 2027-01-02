@@ -143,7 +143,7 @@ test("the tools and evals test scripts run through the unified launcher", () => 
   );
   assert.equal(
     toolsPkg.scripts.test,
-    'node src/scripts/node-test.ts "src/boundaries/**/*.test.ts" "src/conformance/**/*.test.ts" "src/coverage/**/*.test.ts" "src/entrypoint/**/*.test.ts" "src/plugin/**/*.test.ts" "src/release/**/*.test.ts" "src/scripts/**/*.test.ts" "src/skill-examples/**/*.test.ts"',
+    'node src/scripts/node-test.ts "src/boundaries/**/*.test.ts" "src/conformance/**/*.test.ts" "src/coverage/**/*.test.ts" "src/entrypoint/**/*.test.ts" "src/plugin/**/*.test.ts" "src/promptfoo/**/*.test.ts" "src/release/**/*.test.ts" "src/scripts/**/*.test.ts" "src/skill-examples/**/*.test.ts"',
   );
   assert.equal(
     toolsPkg.scripts["test:evals"],
@@ -332,7 +332,7 @@ test("extraFlags enables profile reporter on stderr when AGENTICS_TEST_PROFILE=1
   const flags = extraFlags({ AGENTICS_TEST_PROFILE: "1" });
   assert.equal(flags[0], "--test-reporter=spec");
   assert.equal(flags[1], "--test-reporter-destination=stdout");
-  assert.match(flags[2] ?? "", /src\/evals\/scripts\/profile-reporter\.ts$/);
+  assert.match(flags[2] ?? "", /src\/scripts\/profile-reporter\.ts$/);
   const reporterUrl = (flags[2] ?? "").replace(/^--test-reporter=/, "");
   assert.equal(fs.existsSync(fileURLToPath(reporterUrl)), true);
   assert.equal(flags[3], "--test-reporter-destination=stderr");
@@ -433,7 +433,7 @@ test("src/evals/scripts suites only execute on shard 1 when sharded", (t) => {
 
 test("summary flags keep a visible reporter and add one destination per reporter", () => {
   const reporterFlag =
-    /^--test-reporter=file:.*\/src\/evals\/scripts\/summary-reporter\.ts$/;
+    /^--test-reporter=file:.*\/src\/scripts\/summary-reporter\.ts$/;
 
   const alone = extraFlags({}, "group.json");
   assert.deepEqual(alone.slice(0, 2), [

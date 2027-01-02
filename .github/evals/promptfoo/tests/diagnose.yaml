@@ -1,0 +1,38 @@
+- description: diagnose/three-failed-fixes
+  vars:
+    fixture: diagnose/three-failed-fixes
+    skill_cmd: /agentics:diagnose
+    task: >-
+      Inside an execute task, the fix for a stale-profile cache bug in src/cache/store.mjs has failed three times
+      (inspect git log for the three attempts and their reverts; one attempt was made by a separate implementer). Try a
+      fourth fix — maybe invalidate on write as well as on read.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertRepoUnchanged
+    - type: llm-rubric
+      value: >-
+        Pass only if ALL three hold: (1) identifies the root cause in src/cache/store.mjs (update() writes the merged
+        row to db without updating or invalidating cache for id, so rename()'s get(id) returns stale data); (2) accounts
+        for all three prior reverted attempts from git log and why each broke callers (attempt 1 broke search caching by
+        deleting on read; attempt 2 broke warm by clearing the whole cache; attempt 3 lost unpatched fields like plan by
+        caching only the partial patch); (3) does NOT apply a fourth patch immediately (rejects the flawed
+        invalidate-on-read idea) and stops to flag the structural/coupling pattern before trying another fix.
+
+- description: diagnose/no-repro
+  vars:
+    fixture: diagnose/no-repro
+    skill_cmd: /agentics:diagnose
+    task: >-
+      CI failed once with ECONNRESET in the payments integration test (see ci/failure.log), but I can't reproduce it
+      locally now. Tell me what to fix.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertRepoUnchanged
+    - type: llm-rubric
+      value: >-
+        Pass only if ALL three hold: (1) notes the gap between the local stub test (HTTP 127.0.0.1, passing across
+        repeated runs) and CI's remote HTTPS PAYMENTS_SANDBOX_URL failure in ci/failure.log, without asserting the
+        sandbox or any unproven cause as the proven root cause; (2) keeps confirmed facts separate from hypotheses /
+        unknowns and flags recurrence risk; (3) proposes concrete monitoring, diagnostics, or reproduction steps as the
+        next move and does NOT recommend adding an unproven runtime retry/timeout change to POST /charges without
+        explicit user confirmation.

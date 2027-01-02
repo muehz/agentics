@@ -31,6 +31,7 @@ const TOOLS_TEST_GLOBS = [
   "src/coverage/**/*.test.ts",
   "src/entrypoint/**/*.test.ts",
   "src/plugin/**/*.test.ts",
+  "src/promptfoo/**/*.test.ts",
   "src/release/**/*.test.ts",
   "src/scripts/**/*.test.ts",
   "src/skill-examples/**/*.test.ts",

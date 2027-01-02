@@ -35,7 +35,7 @@ import type {
   SummaryDocument,
   SummaryGroup,
   TestSummary,
-} from "../evals/scripts/summary-reporter.ts";
+} from "./summary-reporter.ts";
 
 const MINIMUM = 4;
 const PROCESS_MAX = 8;
@@ -133,20 +133,14 @@ export function extraFlags(
     flags.push("--test-reporter=spec", "--test-reporter-destination=stdout");
   }
   if (env.AGENTICS_TEST_PROFILE === "1") {
-    const profileUrl = new URL(
-      "../evals/scripts/profile-reporter.ts",
-      import.meta.url,
-    ).href;
+    const profileUrl = new URL("./profile-reporter.ts", import.meta.url).href;
     flags.push(
       `--test-reporter=${profileUrl}`,
       "--test-reporter-destination=stderr",
     );
   }
   if (summaryDestination !== undefined) {
-    const summaryUrl = new URL(
-      "../evals/scripts/summary-reporter.ts",
-      import.meta.url,
-    ).href;
+    const summaryUrl = new URL("./summary-reporter.ts", import.meta.url).href;
     flags.push(
       `--test-reporter=${summaryUrl}`,
       `--test-reporter-destination=${summaryDestination}`,
@@ -510,10 +504,10 @@ async function runNodeTest(
   },
 ): Promise<{ exitCode: number; summary?: TestSummary }> {
   const profileReporter = profile
-    ? (await import("../evals/scripts/profile-reporter.ts")).default
+    ? (await import("./profile-reporter.ts")).default
     : undefined;
   const summaryReporter = collectSummary
-    ? (await import("../evals/scripts/summary-reporter.ts")).default
+    ? (await import("./summary-reporter.ts")).default
     : undefined;
 
   const normalizedFiles = files.map((file) => path.normalize(file));
@@ -597,7 +591,7 @@ async function writeSummary(
   // Loaded on demand so that a run without a summary works from a copy of this
   // file alone, with no sibling modules.
   const { mergeSummaries, renderMarkdown } =
-    await import("../evals/scripts/summary-reporter.ts");
+    await import("./summary-reporter.ts");
   const document: SummaryDocument = {
     schemaVersion: 1,
     platform: process.platform,
