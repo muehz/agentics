@@ -19,6 +19,13 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{name: "quoted here-document into a source file", command: "rm alpha.tmp && cat >> catalog/alpha.go <<'END'\nconst label = process.env.NAME;\nEND", want: "pass"},
 		{name: "tab-stripping here-document into a source file", command: "rm alpha.tmp && cat >> catalog/alpha.go <<-'END'\n\tconst label = process.env.NAME;\n\tEND", want: "pass"},
 		{name: "unquoted here-document into a source file", command: "rm alpha.tmp && cat >> catalog/alpha.go <<END\nconst label = process.env.NAME;\nEND", want: "pass"},
+		{name: "search pattern naming protected text", command: `rg -n 'unlink|mkdir|process\.env' catalog -g '*.go'`, want: "pass"},
+		{name: "head of a protected file", command: `rm alpha.tmp; head -n 1 .git/HEAD`, want: "pass"},
+		{name: "tail of a protected file with a count", command: `rm alpha.tmp; tail -5 .git/HEAD`, want: "pass"},
+		{name: "word count of a protected file", command: `rm alpha.tmp; wc -lc .git/HEAD`, want: "pass"},
+		{name: "status of a protected file", command: `rm alpha.tmp; stat -c %s .env`, want: "pass"},
+		{name: "search pipeline into head", command: `rm alpha.tmp; rg 'process\.env' catalog | head -5`, want: "pass"},
+		{name: "search exclusion glob", command: `rm alpha.tmp; rg label catalog -g '!.git'`, want: "pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { assertCaseSemantics(t, tc, recordCase(t, tc)) })
 	}
@@ -66,6 +73,21 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"here-document piped to an unknown command", "", "rm alpha.tmp; cat <<'END' | remover\n.env\nEND", envReason},
 		{"here-document written to a file an unknown command reads", "", "rm alpha.tmp; cat > run.sh <<'END'\n.env\nEND\nremover run.sh", envReason},
 		{"here-document piped to an unknown command after the body", "", "rm alpha.tmp; cat <<'END' |\n.env\nEND\nremover", envReason},
+		{"head piped to an unknown command", "", `rm alpha.tmp; head -n 1 .git/HEAD | remover`, gitReason},
+		{"del switches beside head", "", `del /q alpha.tmp; head -n 1 .git/HEAD`, gitReason},
+		{"search preprocessor", "", `rg --pre="rm .git/config" pattern source.txt`, gitReason},
+		{"search of a protected path", "", `rm alpha.tmp; rg pattern .env`, envReason},
+		{"unknown head option", "", `rm alpha.tmp; head --bytes-unknown .git/HEAD`, gitReason},
+		{"unlisted tail option", "", `rm alpha.tmp; tail -f .git/HEAD`, gitReason},
+		{"word count reading a file list", "", `rm alpha.tmp; wc --files0-from=.env`, envReason},
+		{"head named by path", "", `rm alpha.tmp; ./head .git/HEAD`, gitReason},
+		{"search with a dash pattern", "", `rm alpha.tmp; rg - .env`, envReason},
+		{"search path after a pattern option", "", `rm alpha.tmp; rg -e x .env`, envReason},
+		{"search path before a pattern option", "", `rm alpha.tmp; rg .env -e x`, envReason},
+		{"search pattern file", "", `rm alpha.tmp; rg -f .env catalog`, envReason},
+		{"search input redirected from a protected path", "", `rm alpha.tmp; rg x < .env`, envReason},
+		{"search after a written script", "", "rm alpha.tmp; cat > run.sh <<'END'\n.env\nEND\nrg label catalog", envReason},
+		{"search reading a here-document", "", "rm alpha.tmp; rg label <<'END'\n.env\nEND", envReason},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, tool: tc.tool, command: tc.command, want: "deny"}
