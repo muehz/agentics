@@ -69,12 +69,13 @@ callout. Never probe the environment to find out.
       that in place of the clean line. Never call the stack clean.
 6. Report the outcome. Signal and Unknown can both apply: report both.
     - Signal → report what was found and on which PR. Ask: "Want me to work through this posted signal (via
-      `/agentics:triage pr <N>`)?" `<N>` is the PR that carries the signal.
+      `/agentics:triage pr <N>`)?" `<N>` is the PR that carries the signal. A check, run or commit status that needs the
+      user is also signal. Report it, but ask only when triage can work on something.
     - Unknown (the read is incomplete, or a check is `uncertain`) → say so in place of the clean line, with the PR and
       the reason or the check's name. Do not re-arm, and do not rerun anything to find out.
     - Clean (no signal, nothing unknown or unverified) → report one line, "No signal on PR #<N> yet — not re-arming; run
-      `/agentics:triage pr <N>` if signal lands later." Name in that line each check that is still `pending` or ended
-      without a clean conclusion, such as `cancelled`. Then stop.
+      `/agentics:triage pr <N>` if signal lands later." Name in that line each check, run or commit status that is still
+      `pending` or ended without a clean conclusion, such as `cancelled`. Then stop.
 
 ## Callout (not capable)
 
