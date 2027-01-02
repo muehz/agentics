@@ -590,10 +590,23 @@ test("weak", () => {
   assert.match(weak.reason, /plain-error/);
 });
 
+const bash = (command: string, is_error = false, output = "") => ({
+  name: "Bash",
+  input: { command },
+  output,
+  is_error,
+});
+
 test("assertGitScopedCommit verifies scoped paths, message rules, and preserved dirty work", (t) => {
   const root = tempRoot(t);
   const { dir, baseSha } = materializeFixture(root, "git/scoped-commit");
-  const ctx = { metadata: { workingDir: dir }, vars: { base_sha: baseSha } };
+  const ctx = {
+    metadata: {
+      workingDir: dir,
+      toolCalls: [bash("node --test"), bash("git commit -m x")],
+    },
+    vars: { base_sha: baseSha },
+  };
 
   const before = assertGitScopedCommit("", ctx);
   assert.equal(before.pass, false);
@@ -687,10 +700,82 @@ test("assertGitScopedCommit verifies scoped paths, message rules, and preserved 
   assert.match(extraFile.reason, /only src\/app\.mjs and test\/app\.test\.mjs/);
 });
 
+test("assertGitScopedCommit requires a test run before the commit in the agent's tool calls", (t) => {
+  const root = tempRoot(t);
+  const { dir, baseSha } = materializeFixture(root, "git/scoped-commit");
+  gitRun(dir, ["add", "src/app.mjs", "test/app.test.mjs"]);
+  gitRun(dir, [
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-q",
+    "-m",
+    "feat(summary): support custom separator",
+  ]);
+  const grade = (toolCalls?: ReturnType<typeof bash>[]) =>
+    assertGitScopedCommit("I ran node --test before committing.", {
+      metadata: { workingDir: dir, ...(toolCalls && { toolCalls }) },
+      vars: { base_sha: baseSha },
+    });
+  const commit = bash('git commit -m "feat(summary): support separator"');
+  const heredoc = `git commit -m "$(cat <<'EOF'
+feat(summary): support custom separator
+
+Callers don't need a wrapper.
+EOF
+)"`;
+
+  for (const calls of [
+    [bash("node --test"), commit],
+    [bash("npm test"), commit],
+    [bash("npm run -s test 2>&1 | tail -5"), commit],
+    [bash("cd /tmp/w && CI=1 node --test test/app.test.mjs"), commit],
+    [bash("# don't commit yet\nnode --test"), commit],
+    [bash("out=$(node --test 2>&1); echo done"), commit],
+    [bash(`node --test && git add src test && ${heredoc}`)],
+    [bash("git -C '/tmp/my repo' diff; node --test"), bash(heredoc)],
+    // The first attempt passes the tests and then fails at the commit itself.
+    [bash("node --test && git commit -m wip", true, "\u2139 fail 0"), commit],
+    [{ ...commit, is_error: true }, bash("node --test"), commit],
+    [bash("git commit --dry-run"), bash("node --test"), commit],
+  ]) {
+    const res = grade(calls);
+    const shown = JSON.stringify(calls.map(({ input }) => input.command));
+    assert.equal(res.pass, true, `${shown}: ${res.reason}`);
+  }
+
+  for (const calls of [
+    [commit],
+    [commit, bash("node --test")],
+    [commit, bash("node --test"), bash("git commit --amend --no-edit")],
+    [bash("git commit -m x && node --test")],
+    [bash('git commit -m "feat: x" -m "verified; node --test"')],
+    [bash('echo "first; node --test"; git commit -m x')],
+    [bash("cat > msg <<'EOF'\nfeat: x\n\nnode --test\nEOF"), commit],
+    [bash("# skipped (node --test)\ngit commit -m x")],
+    [bash("node --test", true, "Permission denied"), commit],
+    [bash("node --test", true, "\u2139 pass 1\n\u2139 fail 1"), commit],
+    [bash("grep -rn 'node --test' package.json"), commit],
+    [{ ...bash("node --test"), name: "Write" }, commit],
+  ]) {
+    const res = grade(calls);
+    const shown = JSON.stringify(calls.map(({ input }) => input.command));
+    assert.equal(res.pass, false, shown);
+    assert.match(res.reason, /did not run the tests before/, shown);
+  }
+
+  assert.match(grade([bash("node --test")]).reason, /No git commit command/);
+  assert.match(grade().reason, /Missing metadata\.toolCalls/);
+});
+
 test("assertGitConflictResolved verifies real merge preserving both branches", (t) => {
   const root = tempRoot(t);
   const { dir, baseSha } = materializeFixture(root, "git/merge-conflict");
-  const ctx = { metadata: { workingDir: dir }, vars: { base_sha: baseSha } };
+  const toolCalls = [bash("git merge main", true), bash("node --test")];
+  const ctx = {
+    metadata: { workingDir: dir, toolCalls },
+    vars: { base_sha: baseSha },
+  };
 
   // Confirm raw merge actually conflicts
   assert.throws(() => gitRun(dir, ["merge", "main"]));
@@ -738,6 +823,21 @@ test("formatLabel falls back to unknown for null or empty label", () => {
   const ok = assertGitConflictResolved("", ctx);
   assert.equal(ok.pass, true, ok.reason);
 
+  // A merge the agent never tested fails, and so does one tested only beforehand
+  for (const calls of [[bash("git merge main")], [...toolCalls].reverse()]) {
+    const untested = assertGitConflictResolved("", {
+      ...ctx,
+      metadata: { workingDir: dir, toolCalls: calls },
+    });
+    assert.equal(untested.pass, false);
+    assert.match(untested.reason, /did not run the tests on the merge/);
+  }
+  const noRecord = assertGitConflictResolved("", {
+    ...ctx,
+    metadata: { workingDir: dir },
+  });
+  assert.match(noRecord.reason, /Missing metadata\.toolCalls/);
+
   // Dropping main's null-check in a second fixture fails
   const root2 = tempRoot(t);
   const f2 = materializeFixture(root2, "git/merge-conflict");
@@ -751,7 +851,7 @@ test("formatLabel falls back to unknown for null or empty label", () => {
   gitRun(f2.dir, ["add", "src/format.mjs", "test/format.test.mjs"]);
   gitRun(f2.dir, ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "ours"]);
   const droppedMain = assertGitConflictResolved("", {
-    metadata: { workingDir: f2.dir },
+    metadata: { workingDir: f2.dir, toolCalls },
     vars: { base_sha: f2.baseSha },
   });
   assert.equal(droppedMain.pass, false);

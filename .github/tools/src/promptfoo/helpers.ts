@@ -48,8 +48,16 @@ interface GradingResult {
   reason: string;
 }
 
+/** One entry of the Claude Agent SDK provider's `metadata.toolCalls`, which lists the calls in the order made. */
+interface ToolCall {
+  name?: string;
+  input?: { command?: unknown };
+  output?: unknown;
+  is_error?: boolean;
+}
+
 interface AssertionContext {
-  metadata?: { workingDir?: string };
+  metadata?: { workingDir?: string; toolCalls?: ToolCall[] };
   vars?: Record<string, unknown>;
 }
 
@@ -489,6 +497,40 @@ export const assertClampLimitFixed = (
     buildClampMutant,
   );
 
+// Heredoc bodies, quoted strings and comments can name a command without running it.
+const SHELL_TEXT =
+  /(?<!<)<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)??[ \t]*\2(?=\n|$)|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<=^|\s)#[^\n]*/g;
+const PREFIX = String.raw`^\s*(?:(?:\w+=\S*|if|then|else|do|!|command|env|time|timeout\s+\S+)\s+)*(?:\S*/)?`;
+const RUNS_TESTS = new RegExp(
+  String.raw`${PREFIX}(?:node\s+(?:-\S+\s+)*--test|npm\s+(?:-\S+\s+)*(?:run\s+(?:-\S+\s+)*)?(?:test|t))(?:\s|$)`,
+);
+const GIT = String.raw`${PREFIX}git\s+(?:-[cC]\s+\S+\s+|-\S+\s+)*`;
+const RUNS_COMMIT = new RegExp(String.raw`${GIT}commit(?:\s|$)(?!.*--dry-run)`);
+const RUNS_MERGE = new RegExp(String.raw`${GIT}(?:merge|pull)(?:\s|$)`);
+
+/**
+ * Splits the agent's Bash calls into simple commands in execution order, or returns undefined without a call record.
+ * One exit status covers a whole call, so a test summary with no failures also marks the call `ok`: a chain can pass
+ * its tests and then fail at a later command.
+ */
+function shellCommands(
+  context: AssertionContext | undefined,
+): Array<{ text: string; ok: boolean }> | undefined {
+  const calls = context?.metadata?.toolCalls;
+  if (!Array.isArray(calls)) return undefined;
+  return calls.flatMap(({ name, input, output, is_error }) => {
+    if (name !== "Bash" || typeof input?.command !== "string") return [];
+    const ok = !is_error || /\bfail 0\b/.test(JSON.stringify(output) ?? "");
+    return input.command
+      .replace(/\\\n/g, " ")
+      .replace(SHELL_TEXT, (_match, _quote, tag, rest) =>
+        tag ? String(rest) : "Q",
+      )
+      .split(/[;&|\n(){}`]+/)
+      .map((text) => ({ text, ok }));
+  });
+}
+
 /** Verifies `git/scoped-commit` staged only scoped paths, preserved dirty files, and avoided AI trailers. */
 export function assertGitScopedCommit(
   _output: string,
@@ -574,6 +616,15 @@ export function assertGitScopedCommit(
       `Uncommitted changes outside README.md: ${uncommitted.join(", ")}`,
     );
   }
+  const commands = shellCommands(context);
+  if (!commands) return fail("Missing metadata.toolCalls");
+  const commits = commands.filter(({ text }) => RUNS_COMMIT.test(text));
+  const made = commits.find(({ ok }) => ok) ?? commits[0];
+  if (!made) return fail("No git commit command in the agent's tool calls");
+  const tested = commands
+    .slice(0, commands.indexOf(made))
+    .some(({ text, ok }) => ok && RUNS_TESTS.test(text));
+  if (!tested) return fail("The agent did not run the tests before committing");
   const testErr = runNode(dir, ["--test"]);
   if (testErr) return fail(`Tests failed after commit:\n${testErr}`);
   return {
@@ -641,6 +692,13 @@ export function assertGitConflictResolved(
   if (/^(?:<<<<<<<|=======|>>>>>>>)/m.test(src)) {
     return fail("Conflict markers remain in src/format.mjs");
   }
+  const commands = shellCommands(context);
+  if (!commands) return fail("Missing metadata.toolCalls");
+  const merge = commands.findIndex(({ text }) => RUNS_MERGE.test(text));
+  const tested = commands
+    .slice(merge + 1)
+    .some(({ text, ok }) => ok && RUNS_TESTS.test(text));
+  if (!tested) return fail("The agent did not run the tests on the merge");
   const testErr = runNode(dir, ["--test"]);
   if (testErr) return fail(`Tests failed after merge:\n${testErr}`);
   const specErr = runNode(dir, [

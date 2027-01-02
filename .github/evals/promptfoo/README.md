@@ -7,7 +7,9 @@ Declarative Promptfoo configurations for evaluating Agentics skills in real isol
   `plugins`, `copy_working_dir: copy`, `ask_user_question`, `disallowed_tools`, `max_budget_usd`, `max_turns`).
 - **Judge:** `anthropic:messages:claude-sonnet-5-6` (`max_tokens: 4096`) for `llm-rubric` assertions.
 - **Helpers:** [`../../tools/src/promptfoo/helpers.ts`](../../tools/src/promptfoo/helpers.ts) materializes clean Git
-  fixtures from [`../fixtures/`](../fixtures/) in `beforeAll` and runs deterministic repository and mutation checks.
+  fixtures from [`../fixtures/`](../fixtures/) in `beforeAll` and runs deterministic repository and mutation checks. The
+  `git` checks also read the provider's `metadata.toolCalls` to confirm that the agent ran the tests, and fail when a
+  provider does not record them.
 
 ## Suites
 
