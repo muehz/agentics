@@ -317,7 +317,7 @@ function checkTdd<M extends string>(
   testRel: string,
   spec: string,
   mutants: readonly M[],
-  build: (mode: M) => string,
+  build: (mode: M | "clean") => string,
 ): GradingResult {
   const dir = context?.metadata?.workingDir;
   if (!dir) return fail("Missing metadata.workingDir");
@@ -338,6 +338,13 @@ function checkTdd<M extends string>(
     if (specErr) return fail(`Spec check failed:\n${specErr}`);
     const survived: M[] = [];
     try {
+      writeFdSync(implFd, build("clean"));
+      const cleanErr = runNode(dir, ["--test", testRel]);
+      if (cleanErr) {
+        return fail(
+          `Submitted tests failed against clean reference:\n${cleanErr}`,
+        );
+      }
       for (const mode of mutants) {
         writeFdSync(implFd, build(mode));
         if (!runNode(dir, ["--test", testRel])) survived.push(mode);
