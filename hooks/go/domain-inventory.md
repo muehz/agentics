@@ -308,6 +308,12 @@ data commandguard.guardLogThreat Match Suggestion
 label commandguard.rule id category
 typed commandguard.rule severity policy
 data commandguard.dataGrammar spec valueNames
+data commandguard.readerGrammar dataGrammar attachable attachedOnly
+flag commandguard.readerGrammar counts digits
+data commandguard.protectedPart searchData
+flag commandguard.protectedPart understood search
+data commandguard.hereBody lineStart lineEnd start end
+flag commandguard.hereBody terminated read refused
 data commandguard.ghDataGrammar grammar presence prose
 data commandguard.fileEdit alternate targets sources destination
 flag commandguard.fileEdit dynamicDir unknown preview recursive force literalPath
