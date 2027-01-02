@@ -85,9 +85,9 @@ $START_OID = git rev-parse --verify --end-of-options "${start}^{commit}"
 if ($LASTEXITCODE -eq 0) { "requested: $START_OID" }
 ```
 
-Keep the printed ID. This command itself fetches nothing: a remote start such as `origin/main` means the commit that the
-local remote-tracking branch holds now, and a later fetch can move that branch. If the command fails, create nothing and
-report that the start does not exist locally.
+Keep the printed ID. This command fetches nothing: a remote start such as `origin/main` means the commit that its local
+remote-tracking branch holds now. A later fetch can move it. If the command fails, create nothing and report that the
+start does not exist locally.
 
 ### Use the native tool
 
@@ -325,12 +325,12 @@ cd "$path"
 ```powershell
 # PowerShell
 $path = "$LOCATION/$BRANCH_NAME"
-git worktree add $path -b $BRANCH_NAME "$START_OID"
+if ($START_OID) { git worktree add $path -b $BRANCH_NAME $START_OID }
 Set-Location $path
 ```
 
-`$START_OID` is the recorded ID, never the start's name. The new branch tracks no remote branch; say so for a remote
-start.
+`$START_OID` is the recorded ID, never the start's name. Set it in this call; if it is empty, create nothing. The new
+branch tracks no remote branch; say so for a remote start.
 
 **Branch already exists:** If `-b` fails with `fatal: a branch named '<name>' already exists`, do not invent a new name
 silently. Check `git worktree list`. If the branch is checked out elsewhere, see Troubleshooting. Otherwise, do these
@@ -424,8 +424,8 @@ decides when no host can be read. That includes a local branch and a ref of the 
 
 #### Check the starting commit
 
-After a native tool or Git creates a worktree on a new branch, run this inside it, before setup, with `START_OID` set to
-the recorded ID. An attached existing branch has no intended start, so skip the check for it.
+After a native tool or Git creates a worktree on a new branch, run this in it before setup, with `START_OID` set to the
+recorded ID. Skip it for an attached existing branch, which has no intended start.
 
 ```bash
 observed=$(git rev-parse --verify --end-of-options 'HEAD^{commit}') || observed=''
@@ -448,7 +448,7 @@ if (-not $result) { $result = 'unreadable' }
 "worktree: $(git rev-parse --show-toplevel)", "requested: $START_OID", "observed: $observed", "start: $result"
 ```
 
-If `worktree:` is not the new worktree, go there and run the check again.
+If `worktree:` is not the new worktree, go there and rerun the check.
 
 | `start:`                             | Action                                                         |
 | ------------------------------------ | -------------------------------------------------------------- |
@@ -461,9 +461,9 @@ To stop, do these steps:
 1. Run no setup and no tests. Leave both checkouts as they are: no reset, merge, rebase, checkout or removal.
 2. Report the requested and observed commits, the result and the new worktree's path.
 3. Offer, as a ❓ question, to create another worktree with Git from the recorded commit. On a yes, go back to the
-   checkout the request came from and start at [Directory Selection Process](#directory-selection-process), with
-   `START_POINT` set to the recorded ID and a new branch name, such as `<branch>-2`. Keep the first fork-code and
-   branch-owner decisions and any `pr <number>`.
+   checkout the request came from and start at [Directory Selection Process](#directory-selection-process), with the
+   same `START_OID` and a new branch name, such as `<branch>-2`. Keep the first fork-code and branch-owner decisions and
+   any `pr <number>`.
 
 ### 3. Run Project Setup
 
@@ -590,8 +590,8 @@ Ready to implement auth feature
 - **Symptom:** `git status` shows `HEAD detached at ...` inside the worktree.
 - **Fix:** In the switch call, read the selected branch name into `name` from a scratch file or the branch listing. Use
   `git switch -- "$name"` if it exists, or `git switch -c "$name"` when creating it.
-- **Prevent it:** In the call that reads the worktree path and branch name as `path` and `name`, create an attached
-  branch with `git worktree add -b "$name" -- "$path"`.
+- **Prevent it:** In the call that sets `path`, `name` and the recorded `START_OID`, create an attached branch with
+  `git worktree add -b "$name" -- "$path" "$START_OID"`.
 
 ### Stale lock files
 
