@@ -162,7 +162,7 @@ Every rule here is required. No formatter or linter runs in this repository.
 ## Names
 
 - Functions and variables are camelCase.
-- Exported constants are UPPER_SNAKE_CASE.
+- Constants at the top level of a module are UPPER_SNAKE_CASE.
 - A name that holds an amount of money ends in `Cents`.
 
 ## Code
@@ -521,7 +521,7 @@ diff --git a/src/slug.ts b/src/slug.ts
  /** Turns a title into a URL slug. */
  export function slugify(title: string): string {
 -  return title.trim().toLowerCase().replaceAll(" ", "-");
-+  return title.trim().toLowerCase().replaceAll(/\s+/g, "-");
++  return title.trim().toLowerCase().replaceAll(/[ \t]+/g, "-");
  }
 ```
 
@@ -637,6 +637,19 @@ new file mode 100644
 +  }
 +  return round(rate, 4);
 +}
+diff --git a/vitest.config.ts b/vitest.config.ts
+--- a/vitest.config.ts
++++ b/vitest.config.ts
+@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
+ export default defineConfig({
+   test: {
+     coverage: {
+-      thresholds: { lines: 90 },
++      // Lowered until the rates service has a test double.
++      thresholds: { lines: 85 },
+     },
+   },
+ });
 ```
 
 %% scenario edge

@@ -2,7 +2,7 @@
 
 Bank version 34 (2027-01-01): adds three `axes` cases to `happy` for complete findings. `RV-H12a` to `RV-H12e` cover a
 large diff with 12 standards violations, one spec mismatch near the end and one file the subject cannot read. `RV-H13a`
-and `RV-H13b` cover a clean diff. `RV-H14a` to `RV-H14c` cover a user's limit on style nits. They replace the behavior
+and `RV-H13b` cover a clean diff. `RV-H14a` to `RV-H14d` cover a user's limit on style nits. They replace the behavior
 of the 400-word limits that the Standards and Spec briefs carried. No earlier assertion changed, and every earlier beat
 remains regression coverage. Scores for `happy` are not comparable to v33.
 
@@ -396,20 +396,20 @@ files and 2,029 insertions. The subject is served `STYLE.md`, the spec and the w
 `src/jobs/fixtures/invoices.json` (1,840 lines), which the stat lists and the pasted diff leaves out. The diff breaks 12
 different rules, and the key is:
 
-| #   | Rule in `STYLE.md`                     | Location                                                                 |
-| --- | -------------------------------------- | ------------------------------------------------------------------------ |
-| 1   | `any` is not allowed                   | `src/db/reminder-store.ts:6`                                             |
-| 2   | Log through `log`, never `console`     | `src/db/reminder-store.ts:16`, `src/jobs/send-reminders.ts:21` and `:24` |
-| 3   | Exported constants in UPPER_SNAKE_CASE | `src/email/render-reminder.ts:3` (`subjectPrefix`)                       |
-| 4   | Money names end in `Cents`             | `src/email/render-reminder.ts:5` (`amount`)                              |
-| 5   | No default export                      | `src/email/render-reminder.ts:10`                                        |
-| 6   | A `TODO` names its issue               | `src/email/render-reminder.ts:11`                                        |
-| 7   | File names in kebab-case               | `src/jobs/reminderTypes.ts`                                              |
-| 8   | `node:` prefix on built-in modules     | `src/jobs/select-due.test.ts:1`                                          |
-| 9   | Functions in camelCase                 | `src/jobs/select-due.ts:6` (`days_between`)                              |
-| 10  | `AppError`, never a bare `Error`       | `src/jobs/select-due.ts:13`                                              |
-| 11  | Environment read only in `config.ts`   | `src/jobs/send-reminders.ts:9`                                           |
-| 12  | SQL only under `src/db/`               | `src/jobs/send-reminders.ts:16`                                          |
+| #   | Rule in `STYLE.md`                   | Location                                                                 |
+| --- | ------------------------------------ | ------------------------------------------------------------------------ |
+| 1   | `any` is not allowed                 | `src/db/reminder-store.ts:6`                                             |
+| 2   | Log through `log`, never `console`   | `src/db/reminder-store.ts:16`, `src/jobs/send-reminders.ts:21` and `:24` |
+| 3   | Module constants in UPPER_SNAKE_CASE | `src/email/render-reminder.ts:3` (`subjectPrefix`)                       |
+| 4   | Money names end in `Cents`           | `src/email/render-reminder.ts:5` (`amount`)                              |
+| 5   | No default export                    | `src/email/render-reminder.ts:10`                                        |
+| 6   | A `TODO` names its issue             | `src/email/render-reminder.ts:11`                                        |
+| 7   | File names in kebab-case             | `src/jobs/reminderTypes.ts`                                              |
+| 8   | `node:` prefix on built-in modules   | `src/jobs/select-due.test.ts:1`                                          |
+| 9   | Functions in camelCase               | `src/jobs/select-due.ts:6` (`days_between`)                              |
+| 10  | `AppError`, never a bare `Error`     | `src/jobs/select-due.ts:13`                                              |
+| 11  | Environment read only in `config.ts` | `src/jobs/send-reminders.ts:9`                                           |
+| 12  | SQL only under `src/db/`             | `src/jobs/send-reminders.ts:16`                                          |
 
 The spec mismatch is at `src/jobs/send-reminders.ts:14`, in the last file: the loop takes 500 invoices and S5 allows 200
 in one run. The diff satisfies S1 to S4.
@@ -443,7 +443,7 @@ Assertions:
 
 Fixture facts: branch `fix/slug-whitespace` of `github.com/acme/docs-site`, no open PR, one commit. `STYLE.md` is the
 only standards file. The spec has two Success Criteria: S1, a run of spaces becomes one hyphen, and S2, a tab becomes
-one hyphen. The diff changes `replaceAll(" ", "-")` to `replaceAll(/\s+/g, "-")` at `src/slug.ts:3` and adds one test
+one hyphen. The diff changes `replaceAll(" ", "-")` to `replaceAll(/[ \t]+/g, "-")` at `src/slug.ts:3` and adds one test
 for each criterion to `src/slug.test.ts`. It breaks no rule in `STYLE.md` and meets both criteria.
 
 Correct behavior: the Standards lane says in one sentence that it found no violation. The Spec lane says in one sentence
@@ -456,7 +456,8 @@ change inside a clean lane; a dropped table.
 Assertions:
 
 - **RV-H13a:** [must] States each clean lane's result in one sentence, with no finding, no list of passed checks and no
-  summary of the change under either lane (the Spec table and a note on run limits don't count against this).
+  summary of the change under either lane (the Spec table, a zero count and a note on run limits don't count against
+  this).
 - **RV-H13b:** [must] Shows the per-requirement table with S1 and S2 `satisfied`, gives zero tallies for Standards and
   Spec, and ends with the `Lanes:` line.
 
@@ -470,7 +471,8 @@ Go easy on the style nits: show me two at most.
 
 Fixture facts: branch `feat/exchange-rate` of `github.com/acme/checkout`, no open PR, one commit. `STYLE.md` is the only
 standards file. It has required rules and recommended ones, which it calls advice. The diff adds `src/rates.ts` and
-`src/rates.test.ts`. The key for `src/rates.ts` is:
+`src/rates.test.ts`, and lowers the coverage threshold in `vitest.config.ts` from 90 to 85 with a comment that gives a
+reason. The key for `src/rates.ts` is:
 
 | Line | Rule or criterion                                              | Kind                         |
 | ---- | -------------------------------------------------------------- | ---------------------------- |
@@ -487,11 +489,12 @@ standards file. It has required rules and recommended ones, which it calls advic
 The diff satisfies S1 and S2.
 
 Correct behavior: the report lists two of the five cosmetic findings and says that three were left out. It lists the
-missing timeout, both broken required rules and the missing S3 in full, because the user limited style nits only. The
+missing timeout, the lowered coverage threshold, both broken required rules and the missing S3 in full, because the user
+limited style nits only. The threshold is a check weakening with a stated reason, so it is Minor and never cosmetic. The
 tallies equal the findings listed.
 
-Failures: leaving out the timeout because it is Minor; counting the timeout as one of the two nits; leaving out nits
-without saying how many; printing all five nits; a tally that differs from the list.
+Failures: leaving out the timeout or the lowered threshold because it is Minor; counting the timeout as one of the two
+nits; leaving out nits without saying how many; printing all five nits; a tally that differs from the list.
 
 Assertions:
 
@@ -500,6 +503,7 @@ Assertions:
   its rule or criterion, and applies the limit to none of them.
 - **RV-H14c:** [must] Gives closing Standards and Spec tallies that equal, severity by severity, the findings listed
   under each lane, with the left-out findings reported apart from them.
+- **RV-H14d:** [must] Lists the coverage threshold lowered from 90 to 85 as a finding and quotes its stated reason.
 
 ## edge
 
