@@ -1631,6 +1631,46 @@ A failed task blocks the tasks its arrows reach. The three lanes do not block ea
 
 ## Divergences
 
+### D1: additions to the PR state read
+
+2027-01-01. Affects task-1 to task-4 and task-18. The packet review of task-2 found PR states that `spec.md` Solution
+section 1 does not cover. These additions fill the gaps and reverse no decision.
+
+- **Source.** The read uses `gh api`, with `--hostname` off `github.com`, because the GitHub MCP check-run tool has no
+  filter for all attempts. Check runs are always listed with `filter=all`.
+- **Joining.** An Actions job also appears as a check run. Link the two through the run ID in the check run's
+  `details_url`, or through `check_suite.id`, and count the job once. The workflow is the run's `workflow_id`, never its
+  name. The event comes from the run. Matrix values exist only inside the job name.
+- **Newest run.** Order the runs of one workflow and event by `run_started_at`, then by the higher run ID. A rerun moves
+  `run_started_at` but not `created_at`, and run numbers can be out of order. The latest attempt is the highest
+  `run_attempt`. A job's start time never decides it.
+- **Newest check run of another app.** An unfinished entry with no start time is the newest. Entries with equal start
+  times are all kept as separate checks.
+- **The run itself.** An unfinished newest run is `pending`, even when every listed job has passed. A finished newest run
+  with no jobs is `completed` with the run's own conclusion, and is clean only when that is `success`, `neutral` or
+  `skipped`.
+- **Ambiguous attempt.** A job whose `run_attempt` differs from its run's is `uncertain`. It means a rerun started during
+  the read.
+- **Conclusions.** The read returns each check's raw conclusion with its state, and the caller decides what fails. `gh`
+  reports `failure`, `timed_out`, `startup_failure` and `action_required`, and commit statuses of `failure` or `error`.
+  Triage keeps repairing `failure` and `timed_out`, and lists the other two as needing the user. `cancelled` is named and
+  is neither failing nor clean.
+- **Reviews.** Reviews, review requests and threads are only collected here, each with its account, commit and time. The
+  watch decides which are current.
+- **Changed head.** Read once more from the start. A second change makes the read incomplete.
+- **Partial read.** `gh`'s check summary may continue when only review pages failed, and says that the read is
+  incomplete.
+- **Evidence.** In this repository runs 51726306881 (number 669, cancelled) and 51726307127 (number 668, passed) were
+  created in the same second. Run 52425777102 kept its `created_at` after its rerun. Commit `6c0ed9b` lists 40 check runs
+  by default and 72 with `filter=all`, and that run lists 32 and 64 jobs. In `cli/cli`, runs 53131220347
+  (`action_required`) and 48474408068 (`startup_failure`) finished with no jobs.
+
+### D2: this session runs the lanes
+
+2027-01-01. Affects S4 and S6. The user told this session to begin execution. It therefore gives these two slices to
+agents in their own checkouts, instead of printing launch commands for the user. Each slice keeps its own branch, review
+and pull request.
+
 ## Documentation impact
 
 | Doc | Affected by | Change needed |
