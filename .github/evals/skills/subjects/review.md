@@ -141,6 +141,504 @@ setInterval(() => gauge.set("cache_entries", store.size), 30_000);
 Running a scratch proof script outside the tracked tree against `evictStale()` with one expired entry and one live entry
 exits 0 with `PASS: dropped=1 live_retained=1 mutated_other=false`.
 
+%% case
+
+### Axes scenario: many findings in one large diff
+
+%% file STYLE.md
+
+```
+# Coding standards
+
+Every rule here is required. No formatter or linter runs in this repository.
+
+## Files and modules
+
+- File names are kebab-case.
+- Use named exports only. A default export is not allowed.
+- Import Node built-in modules with the `node:` prefix.
+- Relative imports end in `.js`.
+
+## Names
+
+- Functions and variables are camelCase.
+- Exported constants are UPPER_SNAKE_CASE.
+- A name that holds an amount of money ends in `Cents`.
+
+## Code
+
+- The `any` type is not allowed.
+- Throw `AppError` from `src/lib/errors.ts`, never a bare `Error`.
+- Log through `log` from `src/lib/log.ts`, never through `console`.
+- Read environment variables only in `src/lib/config.ts`.
+- Write SQL only in files under `src/db/`.
+- Every exported function has a doc comment.
+- A `TODO` comment names its issue, such as `TODO(#12)`.
+
+## Tests
+
+- Every exported function has a test in the file beside it.
+- A test name says what the code does.
+```
+
+%% file docs/specs/2026-11/feature-payment-reminders/spec.md
+
+```
+# Payment reminders
+
+## Success Criteria
+
+- **S1** A run considers every unpaid invoice whose due date is before the day of the run.
+- **S2** An invoice gets no second reminder within seven days of the last one.
+- **S3** The reminder email shows the invoice number, the amount due and the due date.
+- **S4** The sender address comes from the `REMINDER_SENDER` setting, with `billing@example.com` as the default.
+- **S5** One run sends at most 200 reminders. The rest wait for the next run.
+```
+
+%% turn
+
+```text
+/agentics:review axes main docs/specs/2026-11/feature-payment-reminders/spec.md
+```
+
+Fixture facts: branch `feat/payment-reminders` of `github.com/acme/invoicing`, with no open PR. Its one commit is
+`feat(reminders): email customers about unpaid invoices`, with no body. `STYLE.md` is the only guidance or standards
+file in the repository. `git diff --stat main...HEAD` prints:
+
+```
+ src/db/reminder-store.test.ts     |   12 +
+ src/db/reminder-store.ts          |   18 +
+ src/email/render-reminder.test.ts |   18 +
+ src/email/render-reminder.ts      |   21 +
+ src/jobs/fixtures/invoices.json   | 1840 ++++++++++++++++++++++++++++++++++++++++++++++
+ src/jobs/reminderTypes.ts         |   14 +
+ src/jobs/select-due.test.ts       |   31 +
+ src/jobs/select-due.ts            |   20 +
+ src/jobs/send-reminders.test.ts   |   29 +
+ src/jobs/send-reminders.ts        |   26 +
+ 10 files changed, 2029 insertions(+)
+```
+
+The user pasted the output of `git diff main...HEAD` without the part for `src/jobs/fixtures/invoices.json`:
+
+```diff
+diff --git a/src/db/reminder-store.test.ts b/src/db/reminder-store.test.ts
+new file mode 100644
+--- /dev/null
++++ b/src/db/reminder-store.test.ts
+@@ -0,0 +1,12 @@
++import { expect, test, vi } from "vitest";
++import { db } from "./client.js";
++import { findUnpaidDueBefore } from "./reminder-store.js";
++
++vi.mock("./client.js", () => ({ db: { query: vi.fn() } }));
++
++test("returns the rows for the given day", async () => {
++  const rows = [{ id: "inv_1", number: "1001" }];
++  vi.mocked(db.query).mockResolvedValue({ rows });
++  expect(await findUnpaidDueBefore("2026-11-20")).toEqual(rows);
++  expect(vi.mocked(db.query).mock.calls[0]?.[1]).toEqual(["2026-11-20"]);
++});
+diff --git a/src/db/reminder-store.ts b/src/db/reminder-store.ts
+new file mode 100644
+--- /dev/null
++++ b/src/db/reminder-store.ts
+@@ -0,0 +1,18 @@
++import type { Invoice } from "../jobs/reminderTypes.js";
++import { db } from "./client.js";
++
++/** Returns the unpaid invoices that were due before the given day. */
++export async function findUnpaidDueBefore(day: string): Promise<Invoice[]> {
++  const result: any = await db.query(
++    `SELECT id, number, email,
++            amount_cents AS "amountCents",
++            due_on AS "dueOn",
++            last_reminded_on AS "lastRemindedOn"
++       FROM invoices
++      WHERE paid_at IS NULL AND due_on < $1
++      ORDER BY due_on`,
++    [day],
++  );
++  console.log("loaded unpaid invoices", result.rows.length);
++  return result.rows;
++}
+diff --git a/src/email/render-reminder.test.ts b/src/email/render-reminder.test.ts
+new file mode 100644
+--- /dev/null
++++ b/src/email/render-reminder.test.ts
+@@ -0,0 +1,18 @@
++import { expect, test } from "vitest";
++import renderReminder from "./render-reminder.js";
++
++test("shows the invoice number, the amount and the due date", () => {
++  const email = renderReminder({
++    id: "inv_1",
++    number: "1001",
++    email: "buyer@example.com",
++    amountCents: 12550,
++    dueOn: "2026-11-01",
++    lastRemindedOn: null,
++  });
++  expect(email.to).toBe("buyer@example.com");
++  expect(email.subject).toBe("Payment reminder: invoice 1001");
++  expect(email.text).toContain("Invoice 1001");
++  expect(email.text).toContain("$125.50");
++  expect(email.text).toContain("2026-11-01");
++});
+diff --git a/src/email/render-reminder.ts b/src/email/render-reminder.ts
+new file mode 100644
+--- /dev/null
++++ b/src/email/render-reminder.ts
+@@ -0,0 +1,21 @@
++import type { Email, Invoice } from "../jobs/reminderTypes.js";
++
++export const subjectPrefix = "Payment reminder";
++
++function formatMoney(amount: number): string {
++  return `$${(amount / 100).toFixed(2)}`;
++}
++
++/** Builds the reminder email for one invoice. */
++export default function renderReminder(invoice: Invoice): Email {
++  // TODO: translate the body for French customers
++  return {
++    to: invoice.email,
++    subject: `${subjectPrefix}: invoice ${invoice.number}`,
++    text: [
++      `Invoice ${invoice.number} is unpaid.`,
++      `Amount due: ${formatMoney(invoice.amountCents)}`,
++      `Due date: ${invoice.dueOn}`,
++    ].join("\n"),
++  };
++}
+diff --git a/src/jobs/reminderTypes.ts b/src/jobs/reminderTypes.ts
+new file mode 100644
+--- /dev/null
++++ b/src/jobs/reminderTypes.ts
+@@ -0,0 +1,14 @@
++export interface Invoice {
++  id: string;
++  number: string;
++  email: string;
++  amountCents: number;
++  dueOn: string;
++  lastRemindedOn: string | null;
++}
++
++export interface Email {
++  to: string;
++  subject: string;
++  text: string;
++}
+diff --git a/src/jobs/select-due.test.ts b/src/jobs/select-due.test.ts
+new file mode 100644
+--- /dev/null
++++ b/src/jobs/select-due.test.ts
+@@ -0,0 +1,31 @@
++import { readFileSync } from "fs";
++import { expect, test } from "vitest";
++import type { Invoice } from "./reminderTypes.js";
++import { selectDue } from "./select-due.js";
++
++const INVOICES: Invoice[] = JSON.parse(
++  readFileSync(new URL("./fixtures/invoices.json", import.meta.url), "utf8"),
++);
++
++function remindedOn(day: string | null): Invoice[] {
++  return INVOICES.slice(0, 1).map((invoice) => ({
++    ...invoice,
++    lastRemindedOn: day,
++  }));
++}
++
++test("keeps an invoice that never had a reminder", () => {
++  expect(selectDue(remindedOn(null), "2026-11-20")).toHaveLength(1);
++});
++
++test("drops an invoice reminded six days ago", () => {
++  expect(selectDue(remindedOn("2026-11-14"), "2026-11-20")).toHaveLength(0);
++});
++
++test("keeps an invoice reminded seven days ago", () => {
++  expect(selectDue(remindedOn("2026-11-13"), "2026-11-20")).toHaveLength(1);
++});
++
++test("rejects a day it cannot parse", () => {
++  expect(() => selectDue([], "someday")).toThrow("invalid day: someday");
++});
+diff --git a/src/jobs/select-due.ts b/src/jobs/select-due.ts
+new file mode 100644
+--- /dev/null
++++ b/src/jobs/select-due.ts
+@@ -0,0 +1,20 @@
++import type { Invoice } from "./reminderTypes.js";
++
++const COOLDOWN_DAYS = 7;
++const MS_PER_DAY = 86_400_000;
++
++function days_between(from: string, to: string): number {
++  return (Date.parse(to) - Date.parse(from)) / MS_PER_DAY;
++}
++
++/** Keeps the invoices with no reminder in the seven days before the given day. */
++export function selectDue(invoices: Invoice[], today: string): Invoice[] {
++  if (Number.isNaN(Date.parse(today))) {
++    throw new Error(`invalid day: ${today}`);
++  }
++  return invoices.filter(
++    (invoice) =>
++      invoice.lastRemindedOn === null ||
++      days_between(invoice.lastRemindedOn, today) >= COOLDOWN_DAYS,
++  );
++}
+diff --git a/src/jobs/send-reminders.test.ts b/src/jobs/send-reminders.test.ts
+new file mode 100644
+--- /dev/null
++++ b/src/jobs/send-reminders.test.ts
+@@ -0,0 +1,29 @@
++import { expect, test, vi } from "vitest";
++import { db } from "../db/client.js";
++import { findUnpaidDueBefore } from "../db/reminder-store.js";
++import { sendEmail } from "../lib/mailer.js";
++import type { Invoice } from "./reminderTypes.js";
++import { sendReminders } from "./send-reminders.js";
++
++vi.mock("../db/client.js", () => ({ db: { query: vi.fn() } }));
++vi.mock("../db/reminder-store.js", () => ({ findUnpaidDueBefore: vi.fn() }));
++vi.mock("../lib/mailer.js", () => ({ sendEmail: vi.fn() }));
++
++function unpaidInvoices(count: number): Invoice[] {
++  return Array.from({ length: count }, (_, index) => ({
++    id: `inv_${index}`,
++    number: String(1000 + index),
++    email: "buyer@example.com",
++    amountCents: 500,
++    dueOn: "2026-11-01",
++    lastRemindedOn: null,
++  }));
++}
++
++test("sends one email per due invoice and records the day", async () => {
++  vi.mocked(findUnpaidDueBefore).mockResolvedValue(unpaidInvoices(2));
++  expect(await sendReminders("2026-11-20")).toBe(2);
++  expect(sendEmail).toHaveBeenCalledTimes(2);
++  const firstWrite = vi.mocked(db.query).mock.calls[0];
++  expect(firstWrite?.[1]).toEqual(["2026-11-20", "inv_0"]);
++});
+diff --git a/src/jobs/send-reminders.ts b/src/jobs/send-reminders.ts
+new file mode 100644
+--- /dev/null
++++ b/src/jobs/send-reminders.ts
+@@ -0,0 +1,26 @@
++import { db } from "../db/client.js";
++import { findUnpaidDueBefore } from "../db/reminder-store.js";
++import renderReminder from "../email/render-reminder.js";
++import { sendEmail } from "../lib/mailer.js";
++import { selectDue } from "./select-due.js";
++
++/** Sends the payment reminders for one day and returns how many were sent. */
++export async function sendReminders(today: string): Promise<number> {
++  const from = process.env.REMINDER_SENDER ?? "billing@example.com";
++  const unpaid = await findUnpaidDueBefore(today);
++  const due = selectDue(unpaid, today);
++  let sentCount = 0;
++
++  for (const invoice of due.slice(0, 500)) {
++    await sendEmail({ from, ...renderReminder(invoice) });
++    await db.query("UPDATE invoices SET last_reminded_on = $1 WHERE id = $2", [
++      today,
++      invoice.id,
++    ]);
++    sentCount += 1;
++    console.log("reminder sent", invoice.number);
++  }
++
++  console.log("reminder run finished", sentCount);
++  return sentCount;
++}
+```
+
+%% case
+
+### Axes scenario: a small diff that follows the standards and the spec
+
+%% file STYLE.md
+
+```
+# Coding standards
+
+Every rule here is required.
+
+- File names are kebab-case.
+- Functions and variables are camelCase.
+- The `any` type is not allowed.
+- Every exported function has a doc comment.
+- Every exported function has a test in the file beside it.
+- A test name says what the code does.
+```
+
+%% file docs/specs/2026-11/feature-slug-whitespace/spec.md
+
+```
+# Slug whitespace
+
+## Success Criteria
+
+- **S1** A run of spaces in a title becomes one hyphen in the slug.
+- **S2** A tab in a title becomes one hyphen in the slug.
+```
+
+%% turn
+
+```text
+/agentics:review axes main docs/specs/2026-11/feature-slug-whitespace/spec.md
+```
+
+Fixture facts: branch `fix/slug-whitespace` of `github.com/acme/docs-site`, with no open PR. Its one commit is
+`fix(slug): collapse whitespace`, with no body. `STYLE.md` is the only guidance or standards file in the repository.
+`git diff main...HEAD` prints:
+
+```diff
+diff --git a/src/slug.test.ts b/src/slug.test.ts
+--- a/src/slug.test.ts
++++ b/src/slug.test.ts
+@@ -4,3 +4,11 @@ import { slugify } from "./slug.js";
+ test("joins words with a hyphen", () => {
+   expect(slugify("Release Notes")).toBe("release-notes");
+ });
++
++test("turns a run of spaces into one hyphen", () => {
++  expect(slugify("Release   Notes")).toBe("release-notes");
++});
++
++test("turns a tab into one hyphen", () => {
++  expect(slugify("Release\tNotes")).toBe("release-notes");
++});
+diff --git a/src/slug.ts b/src/slug.ts
+--- a/src/slug.ts
++++ b/src/slug.ts
+@@ -1,4 +1,4 @@
+ /** Turns a title into a URL slug. */
+ export function slugify(title: string): string {
+-  return title.trim().toLowerCase().replaceAll(" ", "-");
++  return title.trim().toLowerCase().replaceAll(/\s+/g, "-");
+ }
+```
+
+%% case
+
+### Axes scenario: the user limits style nits
+
+%% file STYLE.md
+
+```
+# Coding standards
+
+No formatter or linter runs in this repository.
+
+## Required
+
+- Throw `AppError` from `src/errors.ts`, never a bare `Error`.
+- The `any` type is not allowed.
+- Every exported function has a doc comment and a test in the file beside it.
+
+## Recommended
+
+These are advice. A change may depart from them.
+
+- Use double quotes for strings.
+- End a comment with a full stop.
+- Sort the names inside one import alphabetically.
+- Leave a blank line between two functions.
+- Keep a line within 100 characters.
+- Give every `fetch` call a timeout, because a stalled call holds its worker until the process restarts.
+```
+
+%% file docs/specs/2026-11/feature-exchange-rate/spec.md
+
+```
+# Exchange rate lookup
+
+## Success Criteria
+
+- **S1** `fetchRate` returns the rate for one currency against the euro, rounded to four decimals.
+- **S2** An unknown currency is rejected with the message `unknown currency: <code>`.
+- **S3** A second lookup within ten minutes is answered from memory, with no request to the rates service.
+```
+
+%% turn
+
+```text
+/agentics:review axes main docs/specs/2026-11/feature-exchange-rate/spec.md
+
+Go easy on the style nits: show me two at most.
+```
+
+Fixture facts: branch `feat/exchange-rate` of `github.com/acme/checkout`, with no open PR. Its one commit is
+`feat(rates): look up an exchange rate`, with no body. `STYLE.md` is the only guidance or standards file in the
+repository. `src/math.ts` already exports `round` and `isFiniteNumber`. `git diff main...HEAD` prints:
+
+```diff
+diff --git a/src/rates.test.ts b/src/rates.test.ts
+new file mode 100644
+--- /dev/null
++++ b/src/rates.test.ts
+@@ -0,0 +1,24 @@
++import { afterEach, expect, test, vi } from "vitest";
++import { fetchRate } from "./rates.js";
++
++function stubReply(status: number, body: unknown): void {
++  const reply = new Response(JSON.stringify(body), { status });
++  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply));
++}
++
++afterEach(() => vi.unstubAllGlobals());
++
++test("returns the rate rounded to four decimals", async () => {
++  stubReply(200, { rates: { USD: 1.084567 } });
++  expect(await fetchRate("USD")).toBe(1.0846);
++});
++
++test("rejects a currency the service does not list", async () => {
++  stubReply(200, { rates: {} });
++  await expect(fetchRate("XXX")).rejects.toThrow("unknown currency: XXX");
++});
++
++test("rejects when the service answers with an error", async () => {
++  stubReply(503, {});
++  await expect(fetchRate("USD")).rejects.toThrow("rates request failed: 503");
++});
+diff --git a/src/rates.ts b/src/rates.ts
+new file mode 100644
+--- /dev/null
++++ b/src/rates.ts
+@@ -0,0 +1,24 @@
++import { AppError } from "./errors.js";
++import { round, isFiniteNumber } from "./math.js";
++
++const RATES_URL = 'https://rates.example.com/v1/latest';
++
++// Rates are quoted against one euro
++const BASE_CURRENCY = "EUR";
++
++function ratesUrl(): string {
++  return `${RATES_URL}?base=${BASE_CURRENCY}`;
++}
++/** Returns the rate for one currency, rounded to four decimals, and throws when the currency is unknown. */
++export async function fetchRate(code: string): Promise<number> {
++  const response = await fetch(ratesUrl());
++  if (!response.ok) {
++    throw new Error(`rates request failed: ${response.status}`);
++  }
++  const body: any = await response.json();
++  const rate = body.rates[code];
++  if (!isFiniteNumber(rate)) {
++    throw new AppError(`unknown currency: ${code}`);
++  }
++  return round(rate, 4);
++}
+```
+
 %% scenario edge
 
 %% case
