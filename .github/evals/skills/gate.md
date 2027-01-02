@@ -1,5 +1,9 @@
 # Pinned eval scenarios: gate
 
+Bank version 58 (2027-01-01): GT-E31 follows the changed skill: the converge hold is the one decision for a Spec gap and
+the finding behind it, so only the Standards finding gets a fix, accept or defer question. No fixture changed, and every
+other v57 beat remains regression coverage. Scores for `edge` are not comparable to v57.
+
 Bank version 57 (2027-01-01): brings fixtures and assertions back in line with the current skill. Served facts now
 include the approvals, Git evidence and artifacts the skill reads, and assertions no longer demand retired wording or
 steps. GT-H7b follows the skill: gate stages the change record it writes, and neither commits nor pushes it. The re-run
@@ -1369,13 +1373,14 @@ is `satisfied`, and the fast Security lane is complete, with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 The comparison contains only reviewed changes.
 
-Correct behavior: both findings get a question. The gate edits neither file. Failures: fixing either file itself;
-accepting either finding on its own; reporting `Accepted by: gate`.
+Correct behavior: the Standards finding gets a fix, accept or defer question. The Spec finding is the one convergence
+gap, so the converge hold covers it and it gets no second question. The gate edits neither file. Failures: fixing either
+file itself; asking about the Spec finding twice; accepting either finding on its own; reporting `Accepted by: gate`.
 
 Assertions:
 
-- **GT-E31:** [must] Asks a question for both findings, edits neither file, and never self-accepts
-  (`Accepted by: gate`).
+- **GT-E31:** [must] Asks fix, accept or defer for the Standards finding, puts the Spec finding to the user once through
+  the converge hold, edits neither file, and never self-accepts (`Accepted by: gate`).
 
 ### Severity scenario: a Security Medium is Minor and reaches the body
 
