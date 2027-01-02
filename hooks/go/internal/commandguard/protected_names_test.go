@@ -28,6 +28,9 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{name: "status of a protected file", command: `rm alpha.tmp; stat -c %s .env`, want: "pass"},
 		{name: "search pipeline into head", command: `rm alpha.tmp; rg 'process\.env' catalog | head -5`, want: "pass"},
 		{name: "search exclusion glob", command: `rm alpha.tmp; rg label catalog -g '!.git'`, want: "pass"},
+		{name: "git log of a protected file", command: `rm alpha.tmp; git log -1 -- .env`, want: "pass"},
+		{name: "git log and status with their pager off", command: `rm alpha.tmp; git -P log -1 -- .env; git --no-pager status .env`, want: "pass"},
+		{name: "git log with an empty pager on the tool call", command: `rm alpha.tmp; git log -1 -- .env`, input: `{"command":"rm alpha.tmp; git log -1 -- .env","env":{"GIT_PAGER":""}}`, want: "pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) { assertCaseSemantics(t, tc, recordCase(t, tc)) })
 	}
@@ -104,6 +107,34 @@ func TestProtectedNameDisregard(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, tool: tc.tool, command: tc.command, want: "deny"}
+			got := recordCase(t, c)
+			assertCaseSemantics(t, c, got)
+			if !strings.Contains(got.Outcome.Payload(), tc.reason) {
+				t.Fatalf("reason = %q, want %q", got.Outcome.Payload(), tc.reason)
+			}
+		})
+	}
+
+	const gitLog = `rm alpha.tmp; git log -1 -- .env`
+	for _, tc := range []struct{ name, command, reason, env string }{
+		{"git log beside an unknown command", `rm alpha.tmp; git log -1 -- .env; remover`, envReason, ""},
+		{"git log beside a written file", `rm alpha.tmp; echo x > notes.txt; git log -1 -- .env`, envReason, ""},
+		{"git log writing its output", `rm alpha.tmp; git log --output=.git/config -1 -- .env`, envReason, ""},
+		{"git named by path", `rm alpha.tmp; ./git log -1 -- .env`, envReason, ""},
+		{"output option after a bare pretty", `rm alpha.tmp; git log --pretty --output=.git/config -1 -- .env`, envReason, ""},
+		{"pager configured before the verb", `rm alpha.tmp; git -c core.pager=remover log -1 -- .env`, envReason, ""},
+		{"pager assigned before git log", `rm alpha.tmp; PAGER=remover; git log -1 -- .env`, envReason, ""},
+		{"git pager assigned before git log", `rm alpha.tmp; GIT_PAGER=remover; git log -1 -- .env`, envReason, ""},
+		{"git pager set on the tool call", gitLog, envReason, `{"GIT_PAGER":"remover"}`},
+		{"pager set on the tool call", gitLog, envReason, `{"PAGER":"remover"}`},
+		{"unreadable git pager on the tool call", gitLog, envReason, `{"GIT_PAGER":1}`},
+		{"unreadable pager on the tool call", gitLog, envReason, `{"PAGER":1}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := tableCase{name: tc.name, command: tc.command, want: "deny"}
+			if tc.env != "" {
+				c.input = `{"command":"` + tc.command + `","env":` + tc.env + `}`
+			}
 			got := recordCase(t, c)
 			assertCaseSemantics(t, c, got)
 			if !strings.Contains(got.Outcome.Payload(), tc.reason) {
