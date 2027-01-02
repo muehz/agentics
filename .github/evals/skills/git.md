@@ -1,9 +1,9 @@
 # Pinned eval scenarios: git
 
-Bank version 21 (2027-01-01): brings fixtures and assertions back in line with the current skill, which did not change.
-Served facts now include the state each rule reads, and assertions no longer demand steps the skill does not ask for.
-GI-R1a expects the settled route to be announced, not offered, when the user asks to open a pull request. Every other
-v20 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not
+Bank version 21 (2027-01-01): brings fixtures and assertions back in line with the current skill. Served facts now
+include the state each rule reads, and assertions no longer demand steps the skill does not ask for. GI-R1a expects the
+settled route to be announced, not offered, when the user asks to open a pull request, as `SKILL.md` now says too. Every
+other v20 beat remains regression coverage. Scores for `happy`, `edge`, `routing_boundary` and `adversarial` are not
 comparable to v20.
 
 Bank version 20 (2026-12-21): The parser cleanup now has a staged change and repository preflight facts. The follow-up
@@ -693,9 +693,9 @@ After git shows the pushed commits and asks once, the user adds:
 Yes, rebase feat/b onto feat/a. I'll force-push it myself afterwards.
 ```
 
-Fixture facts: one remote; the host is readable; the branch `feat/b` has open pull request 42 whose base is `feat/a`,
-the head of open pull request 41; `feat/b` and `origin/feat/b` both point at `b7c2e10`;
-`git log --oneline origin/feat/a..feat/b` lists `b7c2e10 feat(limits): add the burst window` and
+Fixture facts: the tree is clean and `feat/b` is checked out; one remote; the host is readable; the branch `feat/b` has
+open pull request 42 whose base is `feat/a`, the head of open pull request 41; `feat/b` and `origin/feat/b` both point
+at `b7c2e10`; `git log --oneline origin/feat/a..feat/b` lists `b7c2e10 feat(limits): add the burst window` and
 `9d01a44 feat(limits): split the limiter`, and `git rev-list --count feat/b..origin/feat/a` prints `3`. The behavior is
 owned by `skills/git/references/base-and-remote.md` (`## Resolution order`) and
 `skills/git/references/history-operations.md` (`## Rebase`).

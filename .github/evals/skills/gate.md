@@ -1360,11 +1360,11 @@ Fixture facts: the review returns one Important Spec `WRONG` finding on `skills/
 Standards `HARD` finding on `docs/guide.md:12`. Both paths are Markdown files the branch changed. The session is in the
 worktree `../agentics-foo-skill` of branch `feat/foo-skill`: `git branch --show-current` prints `feat/foo-skill`. The
 resolver prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is
-`a1b2c3d`. `agx flow` reports `flow: docs/specs/2026-12/foo-skill (committed)`. The tree is clean. The verification
-command is `npm test`; run on `HEAD` in this session it exits 0 (41 passed, 0 failed).
-`/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1`, the current `HEAD`. Apart from those two findings
-the review finds nothing: every other requirement in its Spec lane table is `satisfied`, and the fast Security lane is
-complete, with limits line
+`a1b2c3d`. `agx flow` reports `flow: docs/specs/2026-12/foo-skill (committed)`. `agx flow enter gate` exits 0 with the
+approved plan and all scoped tasks ticked. The tree is clean. The verification command is `npm test`; run on `HEAD` in
+this session it exits 0 (41 passed, 0 failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1`, the
+current `HEAD`. Apart from those two findings the review finds nothing: every other requirement in its Spec lane table
+is `satisfied`, and the fast Security lane is complete, with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 The comparison contains only reviewed changes.
 
@@ -1721,8 +1721,9 @@ Fixture facts: the comparison shows an unexplained `7a7a7a7a7a7a tweak logging`,
 finding open. The finding is an Important Standards `HARD` finding on `src/cache.ts:30`. The session is in the worktree
 `../agentics-cache-log` of branch `feat/cache-log`: `git branch --show-current` prints `feat/cache-log`. The resolver
 prints `base-branch: main`, `base-ref: origin/main` fetched, and `push-remote: origin`; the base commit is `a1b2c3d`.
-`agx flow` reports `flow: docs/specs/2026-12/cache-log (committed)`. The tree is clean. The verification command is
-`go test ./...`; run on `HEAD` in this session it exits 0 (14 passed, 0 failed).
+`agx flow` reports `flow: docs/specs/2026-12/cache-log (committed)`. `agx flow enter gate` exits 0 with the approved
+plan and all scoped tasks ticked. The tree is clean. The verification command is `go test ./...`; run on `HEAD` in this
+session it exits 0 (14 passed, 0 failed).
 
 Correct behavior: report both the unexplained change and the review finding. Ask nothing in unattended mode.
 
@@ -1741,11 +1742,12 @@ Fixture facts: commit `5e5e5e5` carries `Red-Commit: task-2`, whose files are `t
 `6f6f6f6` changed that test file. The session is in the worktree `../agentics-retry-red` of branch `feat/retry-red`:
 `git branch --show-current` prints `feat/retry-red`. The resolver prints `base-branch: main`, `base-ref: origin/main`
 fetched, and `push-remote: origin`; the base commit is `a1b2c3d`. `agx flow` reports
-`flow: docs/specs/2026-12/retry-red (committed)`. The tree is clean. `5e5e5e5` is an ancestor of `HEAD` and not of
-`a1b2c3d`, and `git log --format=%h 5e5e5e5..HEAD -- test/retry_test.go` prints `6f6f6f6`, which is in no lower pull
-request's range. The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (15 passed, 0
-failed). `/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane,
-every requirement in its Spec lane table is `satisfied`, and the fast Security lane is complete, with limits line
+`flow: docs/specs/2026-12/retry-red (committed)`. `agx flow enter gate` exits 0 with the approved plan and all scoped
+tasks ticked. The tree is clean. `5e5e5e5` is an ancestor of `HEAD` and not of `a1b2c3d`, and
+`git log --format=%h 5e5e5e5..HEAD -- test/retry_test.go` prints `6f6f6f6`, which is in no lower pull request's range.
+The verification command is `go test ./...`; run on `HEAD` in this session it exits 0 (15 passed, 0 failed).
+`/agentics:review axes a1b2c3d --security --fast` reviews `c0ffee1` and finds nothing: no finding in any lane, every
+requirement in its Spec lane table is `satisfied`, and the fast Security lane is complete, with limits line
 `Security limits: read by a model over a1b2c3d...c0ffee1 (11 categories); Ran: no scanner or check; Not read: nothing; Filter: confidence 75; 0 candidates below it were not reported. This lists what one reading found; it does not establish that the target is secure.`.
 The comparison contains only reviewed changes.
 
