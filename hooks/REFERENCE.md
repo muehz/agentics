@@ -1280,8 +1280,8 @@ check.
   disregard a name, but only in a Bash command that is a plain chain: simple commands joined by `;`, `&&`, `||`, `|`, or
   new lines. Loops, conditionals, groups, functions, `&`, command or process substitution, `$_`, and anything that
   changes what a later command name runs (such as `alias`, `source`, `eval`, `trap`, or setting `PATH`) keep the rules
-  for the whole command. So does a `del` or `erase` with a switch or a path that is not plain. So does text that expands
-  a `BASH` variable (such as `$BASH_EXECUTION_STRING`) or assigns `PS4`. So does a part that is not understood and can
+  for the whole command. So does a `del` or `erase` with a switch or a path that is not plain. So does `$BASH`,
+  `${BASH`, `PS4=`, or `PS4+=` anywhere in the command, quoted or not. So does a part that is not understood and can
   list or re-evaluate shell state: `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `getopts`,
   `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `printf -v`, `test` or `[` with `-v`, `-R`, or a `[`
   in a word, `set` with anything but `e`, `u`, `x`, and `o` flags and the names `pipefail`, `errexit`, `nounset`, and

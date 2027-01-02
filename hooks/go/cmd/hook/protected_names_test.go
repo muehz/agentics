@@ -45,6 +45,7 @@ func TestProtectedNameProviderRegression(t *testing.T) {
 			{"name stored in the shell", `printf -v F %s .env; rm alpha.tmp; ls .env; remover "$F"`, "deny"},
 			{"last argument declared", `rm alpha.tmp; ls .env; declare -p _ | remover`, "deny"},
 			{"protected search beside a written file", `rm alpha.tmp; echo x > notes.txt; rg -n 'process\.env' catalog`, "deny"},
+			{"command text read from a variable", `rm alpha.tmp; ls .env; remover "$BASH_EXECUTION_STRING"`, "deny"},
 
 			{"deletion alone", `rm catalog/.env`, "deny"},
 			{"deletion after a listing", `ls; rm catalog/.env`, "deny"},
