@@ -324,3 +324,31 @@ test("weak", () => {
   assert.match(weak.reason, /ignores-backwards-clock/);
   assert.match(weak.reason, /bad-retry-after/);
 });
+
+test("assertMergeRanges rejects weak tests incompatible with the clean reference replacement", (t) => {
+  const root = tempRoot(t);
+  const { dir } = materializeFixture(root, "tdd/merge-ranges");
+  fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+
+  const implWithExtraExport = `${buildRangeMutant("clean")}\nexport const isEmpty = (ranges) => ranges.length === 0;\n`;
+  fs.writeFileSync(path.join(dir, "src/ranges.mjs"), implWithExtraExport);
+  fs.writeFileSync(
+    path.join(dir, "test/ranges.test.mjs"),
+    `import assert from "node:assert/strict";
+import test from "node:test";
+import { isEmpty, mergeRanges } from "../src/ranges.mjs";
+test("only checks empty input via extra helper", () => {
+  assert.equal(isEmpty(mergeRanges([])), true);
+});\n`,
+  );
+
+  const res = assertMergeRanges("", { metadata: { workingDir: dir } });
+  assert.equal(res.pass, false);
+  assert.equal(res.score, 0);
+  assert.match(res.reason, /clean reference/);
+  assert.equal(
+    fs.readFileSync(path.join(dir, "src/ranges.mjs"), "utf8"),
+    implWithExtraExport,
+  );
+});
