@@ -1,0 +1,20 @@
+Run npm test
+> payments@ test
+> node --test
+  env: PAYMENTS_SANDBOX_URL=https://sandbox.payments.example
+
+not ok 1 - charges a card through the provider
+  ---
+  duration_ms: 3187.44
+  location: '/home/runner/work/payments/test/payments.integration.test.mjs:6:1'
+  failureType: 'testCodeFailure'
+  error: 'read ECONNRESET'
+  code: 'ECONNRESET'
+  syscall: 'read'
+  stack: |-
+    TLSWrap.onStreamRead (node:internal/stream_base_commons:216:20)
+  ...
+# tests 1
+# pass 0
+# fail 1
+Error: Process completed with exit code 1.

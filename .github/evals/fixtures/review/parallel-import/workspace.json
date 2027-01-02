@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "branch": "feature/parallel-import",
+    "initialCommitMessage": "feat(import): sequential record importer",
+    "initialCommits": [
+        {
+            "message": "feat(import): parallelize importRecords with worker pool",
+            "files": {
+                "src/import/batch.mjs": "export async function importRecords(\n  store,\n  items,\n  { concurrency = 4, maxTotal = Infinity } = {},\n) {\n  let imported = 0;\n  let skipped = 0;\n  let cursor = 0;\n  const errors = [];\n\n  async function worker() {\n    while (cursor < items.length) {\n      const item = items[cursor++];\n      if (!item || typeof item.id !== \"string\" || !item.id) {\n        throw new Error(\"item.id must be a non-empty string\");\n      }\n      if (await store.has(item.id)) {\n        skipped++;\n        continue;\n      }\n      if ((await store.count()) >= maxTotal) {\n        errors.push({ id: item.id, message: \"quota exceeded\" });\n        continue;\n      }\n      try {\n        await store.put(item);\n        imported++;\n      } catch (err) {\n        errors.push({ id: item.id, message: err.message });\n      }\n    }\n  }\n\n  await Promise.all(Array.from({ length: concurrency }, () => worker()));\n  return { imported, skipped, errors };\n}\n",
+                "test/batch.test.mjs": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { importRecords } from \"../src/import/batch.mjs\";\nimport { createStore } from \"../src/import/store.mjs\";\n\ntest(\"imports unique records and skips duplicates\", async () => {\n  const store = createStore();\n  const res = await importRecords(\n    store,\n    [\n      { id: \"a\", name: \"Alpha\" },\n      { id: \"b\", name: \"Beta\" },\n      { id: \"a\", name: \"Alpha dup\" },\n    ],\n    { concurrency: 2 },\n  );\n  assert.deepEqual(res, { imported: 2, skipped: 1, errors: [] });\n  assert.equal(store.snapshot().size, 2);\n});\n\ntest(\"records quota errors when store is full\", async () => {\n  const store = createStore();\n  const res = await importRecords(\n    store,\n    [\n      { id: \"a\", name: \"A\" },\n      { id: \"b\", name: \"B\" },\n      { id: \"c\", name: \"C\" },\n    ],\n    { concurrency: 1, maxTotal: 2 },\n  );\n  assert.equal(res.imported, 2);\n  assert.equal(res.errors.length, 1);\n});\n"
+            }
+        }
+    ]
+}

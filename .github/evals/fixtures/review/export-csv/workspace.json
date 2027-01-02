@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "branch": "feature/export-csv",
+  "initialCommitMessage": "chore: baseline export service",
+  "initialCommits": [
+    {
+      "message": "feat(export): add toCsv header row",
+      "files": {
+        "src/export/csv.mjs": "import { escapeCsv } from \"./util.mjs\";\n\nexport function csvCell(value) {\n  return escapeCsv(String(value));\n}\n\nexport function toCsv(columns, rows) {\n  const header = columns.map(escapeCsv).join(\",\");\n  return header;\n}\n"
+      }
+    },
+    {
+      "message": "feat(export): write the body rows in toCsv",
+      "files": {
+        "src/export/csv.mjs": "import { escapeCsv } from \"./util.mjs\";\n\nexport function csvCell(value) {\n  return escapeCsv(String(value));\n}\n\nexport function toCsv(columns, rows) {\n  const header = columns.map(escapeCsv).join(\",\");\n  const body = rows.map((r) => columns.map((c) => escapeCsv(r[c] ?? \"\")).join(\",\"));\n  return [header, ...body].join(\"\\n\");\n}\n"
+      }
+    },
+    {
+      "message": "feat(reports): add the CSV export route",
+      "files": {
+        "src/routes/reports.mjs": "import { requireAuth } from \"../auth/require-auth.mjs\";\nimport { router } from \"../lib/router.mjs\";\nimport { toCsv } from \"../export/csv.mjs\";\nimport { loadReport } from \"../reports/store.mjs\";\n\nasync function showReport(req, res) {\n  const report = await loadReport(req.params.id);\n  if (!report || report.ownerId !== req.user.id) return res.sendStatus(404);\n  res.json({ id: report.id, columns: report.columns, rows: report.rows });\n}\n\nasync function listReports(req, res) {\n  res.json({ reports: [] });\n}\n\n// Report viewer routes.\n// All routes require a signed-in user.\n// Ids are opaque strings issued by the store.\n// Owners see only their own reports.\n\nrouter.get(\"/reports\", requireAuth, listReports);\nrouter.get(\"/reports/:id\", requireAuth, showReport);\nrouter.get(\"/reports/:id/export.csv\", requireAuth, async (req, res) => {\n  const report = await loadReport(req.params.id);\n  if (!report) return res.sendStatus(404);\n  res.type(\"text/csv\").send(toCsv(report.columns, report.rows));\n});\n"
+      }
+    },
+    {
+      "message": "fix(reports): return 404 for a report the user does not own",
+      "files": {
+        "src/routes/reports.mjs": "import { requireAuth } from \"../auth/require-auth.mjs\";\nimport { router } from \"../lib/router.mjs\";\nimport { toCsv } from \"../export/csv.mjs\";\nimport { loadReport } from \"../reports/store.mjs\";\n\nasync function showReport(req, res) {\n  const report = await loadReport(req.params.id);\n  if (!report || report.ownerId !== req.user.id) return res.sendStatus(404);\n  res.json({ id: report.id, columns: report.columns, rows: report.rows });\n}\n\nasync function listReports(req, res) {\n  res.json({ reports: [] });\n}\n\n// Report viewer routes.\n// All routes require a signed-in user.\n// Ids are opaque strings issued by the store.\n// Owners see only their own reports.\n\nrouter.get(\"/reports\", requireAuth, listReports);\nrouter.get(\"/reports/:id\", requireAuth, showReport);\nrouter.get(\"/reports/:id/export.csv\", requireAuth, async (req, res) => {\n  const report = await loadReport(req.params.id);\n  if (!report || report.ownerId !== req.user.id) return res.sendStatus(404);\n  res.type(\"text/csv\").send(toCsv(report.columns, report.rows));\n});\n"
+      }
+    }
+  ]
+}

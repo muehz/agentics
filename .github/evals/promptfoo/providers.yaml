@@ -1,0 +1,49 @@
+- id: anthropic:claude-agent-sdk
+  label: baseline
+  prompts: [plain]
+  config:
+    model: claude-haiku-5-5
+    effort: medium
+    max_budget_usd: 0.5
+    max_turns: 25
+    working_dir: "{{working_dir}}"
+    copy_working_dir: copy
+    permission_mode: dontAsk
+    append_allowed_tools: [Bash, Edit, Write]
+    disallowed_tools: [WebFetch, WebSearch, Agent, Task, NotebookEdit]
+    ask_user_question: { behavior: deny }
+    setting_sources: []
+
+- id: anthropic:claude-agent-sdk
+  label: with-agentics
+  prompts: [explicit-skill]
+  config:
+    model: claude-haiku-5-5
+    effort: medium
+    max_budget_usd: 0.5
+    max_turns: 25
+    working_dir: "{{working_dir}}"
+    copy_working_dir: copy
+    permission_mode: dontAsk
+    append_allowed_tools: [Bash, Edit, Write, Skill]
+    disallowed_tools: [WebFetch, WebSearch, Agent, Task, NotebookEdit]
+    ask_user_question: { behavior: deny }
+    setting_sources: []
+    plugins: [{ type: local, path: ../../.. }]
+
+- id: anthropic:claude-agent-sdk
+  label: with-agentics-natural
+  prompts: [plain]
+  config:
+    model: claude-haiku-5-5
+    effort: medium
+    max_budget_usd: 0.5
+    max_turns: 25
+    working_dir: "{{working_dir}}"
+    copy_working_dir: copy
+    permission_mode: dontAsk
+    append_allowed_tools: [Bash, Edit, Write, Skill]
+    disallowed_tools: [WebFetch, WebSearch, Agent, Task, NotebookEdit]
+    ask_user_question: { behavior: deny }
+    setting_sources: []
+    plugins: [{ type: local, path: ../../.. }]

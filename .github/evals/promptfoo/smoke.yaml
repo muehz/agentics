@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: "Agentics Promptfoo smoke suite: diagnose, review, tdd"
+
+evaluateOptions:
+  maxConcurrency: 1
+
+extensions:
+  - file://../../tools/src/promptfoo/helpers.ts:beforeAll
+  - file://../../tools/src/promptfoo/helpers.ts:afterAll
+
+prompts:
+  - id: plain
+    label: plain
+    raw: "{{task}}"
+  - id: explicit-skill
+    label: explicit-skill
+    raw: "{{skill_cmd}} {{task}}"
+
+providers: file://providers.yaml
+
+defaultTest:
+  options:
+    provider:
+      id: anthropic:messages:claude-sonnet-5-6
+      config:
+        max_tokens: 4096
+
+tests:
+  - file://tests/diagnose.yaml
+  - file://tests/review.yaml
+  - file://tests/tdd.yaml
