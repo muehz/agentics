@@ -8,7 +8,7 @@ import {
   type WeeklyRecord,
 } from "./mutation-record.ts";
 import { lookupHistory } from "./mutation-history.ts";
-import { defaultRoster, evalsRoster, type Roster } from "./mutation-weekly.ts";
+import { defaultRoster, type Roster } from "./mutation-weekly.ts";
 
 const env = {
   GITHUB_REPOSITORY: "owner/repo",
@@ -24,9 +24,6 @@ const env = {
   GREMLINS_VERSION: "v0.6.0",
 };
 const template = createWeeklyRecord("", env);
-const engineTemplate = createWeeklyRecord("", env, undefined, undefined, {
-  roster: evalsRoster,
-});
 function record(
   number: number,
   attempt = 1,
@@ -453,129 +450,4 @@ test("missing run identity cannot turn an unknown newer result into a skipped we
       reason: "weekly history unavailable",
     });
   }
-});
-
-const evals = { roster: evalsRoster };
-function engineRecord(number: number, attempt = 1) {
-  return record(number, attempt, engineTemplate);
-}
-const engineCurrent = engineRecord(20, 2);
-
-test("the engine roster selects its own latest publication and ignores the Go toolchain", () => {
-  const winner = engineRecord(12, 3);
-  const { gh, calls } = fixture(
-    [winner, engineRecord(7)],
-    undefined,
-    evalsRoster,
-  );
-  const result = lookupHistory(
-    engineCurrent,
-    { ...env, GREMLINS_VERSION: "" },
-    gh,
-    evals,
-  );
-  assert.deepEqual(result, { baseline: winner });
-  assert.deepEqual(
-    calls.filter((a) => a[0] === "run").map((a) => a[6]),
-    ["evals-weekly-record-112-3"],
-  );
-});
-
-for (const [label, mine, own, other] of [
-  ["engine", engineRecord(20, 2), evalsRoster, defaultRoster],
-  ["default", current, defaultRoster, evalsRoster],
-] as const) {
-  const options = { roster: own };
-  const prior = record(16, 1, own === evalsRoster ? engineTemplate : template);
-  const foreign = record(
-    16,
-    1,
-    own === evalsRoster ? template : engineTemplate,
-  );
-
-  test(`${label} history rejects the other roster's record, artifact name, job and publish step`, () => {
-    assert.deepEqual(
-      lookupHistory(mine, env, fixture([prior], undefined, own).gh, options),
-      { baseline: prior },
-    );
-    const misfiled = fixture([prior], undefined, own);
-    misfiled.files.set(recordName(prior, own), JSON.stringify(foreign));
-    assert.deepEqual(lookupHistory(mine, env, misfiled.gh, options), {
-      reason: "no comparable earlier weekly record",
-    });
-    const artifacts = `runs/116/artifacts?name=${recordName(prior, own)}&per_page=100`;
-    for (const [endpoint, original, replacement] of [
-      [artifacts, recordName(prior, own), recordName(prior, other)],
-      ["runs/116/attempts/1/jobs?per_page=100", own.job, other.job],
-      [
-        "runs/116/attempts/1/jobs?per_page=100",
-        own.publishStep,
-        other.publishStep,
-      ],
-    ] as const) {
-      const { api, gh, calls } = fixture([prior], undefined, own);
-      const body = api.get(endpoint)!;
-      assert.ok(body.includes(original), original);
-      api.set(endpoint, body.replaceAll(original, replacement));
-      assert.deepEqual(
-        lookupHistory(mine, env, gh, options),
-        { reason: "no comparable earlier weekly record" },
-        replacement,
-      );
-      assert.equal(
-        calls.some((call) => call[0] === "run"),
-        false,
-      );
-    }
-    // A publication of the other roster on the same run is never downloaded.
-    const { gh, calls } = fixture([foreign], undefined, other);
-    assert.deepEqual(lookupHistory(mine, env, gh, options), {
-      reason: "weekly history unavailable",
-    });
-    assert.equal(
-      calls.some((call) => call[0] === "run"),
-      false,
-    );
-  });
-}
-
-test("a rehearsal compares with the latest scheduled engine record and never with a dispatch", () => {
-  const dispatchEnv = { ...env, GITHUB_EVENT_NAME: "workflow_dispatch" };
-  const rehearsal = { roster: evalsRoster, rehearsal: true };
-  const current = {
-    ...engineRecord(20, 2),
-    event: "workflow_dispatch" as const,
-  };
-  const scheduled = engineRecord(12);
-  const dispatched = {
-    ...engineRecord(14),
-    event: "workflow_dispatch" as const,
-  };
-  const { gh, files, calls } = fixture(
-    [scheduled, dispatched],
-    undefined,
-    evalsRoster,
-  );
-  assert.deepEqual(lookupHistory(current, dispatchEnv, gh, rehearsal), {
-    baseline: scheduled,
-  });
-  assert.deepEqual(
-    calls.filter((a) => a[0] === "run").map((a) => a[2]),
-    ["112"],
-  );
-  // A dispatched record published under a scheduled run's name is still refused.
-  files.set(
-    recordName(scheduled, evalsRoster),
-    JSON.stringify({ ...scheduled, event: "workflow_dispatch" }),
-  );
-  assert.deepEqual(lookupHistory(current, dispatchEnv, gh, rehearsal), {
-    reason: "no comparable earlier weekly record",
-  });
-  // Without the rehearsal option the current dispatched record is invalid.
-  assert.deepEqual(lookupHistory(current, dispatchEnv, gh, evals), {
-    reason: "weekly history unavailable",
-  });
-  assert.deepEqual(lookupHistory(current, env, gh, rehearsal), {
-    reason: "current weekly metadata mismatch",
-  });
 });

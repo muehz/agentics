@@ -478,7 +478,7 @@ test("an audit error keeps the failure that caused it as its cause", async () =>
       },
       () =>
         assert.throws(
-          () => FAMILY.run(root, { families: [], evalsCheck: () => [] }),
+          () => FAMILY.run(root, { families: [] }),
           (error: unknown) =>
             error instanceof Error &&
             error.cause instanceof RepoFileError &&

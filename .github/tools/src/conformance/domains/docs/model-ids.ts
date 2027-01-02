@@ -13,13 +13,12 @@ import { isKnown, type Ladder, loadLadder, PIN_PATH } from "./ladder.ts";
 
 /**
  * The fixed copies the model-ids area reads beside docs/surfaces/*.md and the non-test Go source.
- * The docs/specs history, captured hook payloads, frozen eval banks, and the generated *.lock.yml files stay out on
+ * The docs/specs history, captured hook payloads, and the generated *.lock.yml files stay out on
  * purpose: none of them is a copy a rename should rewrite.
  */
 const MODEL_ID_FILES: readonly string[] = [
   ".github/evals/README.md",
-  ".github/evals/REFERENCE.md",
-  ".github/evals/skills.yaml",
+  ".github/evals/promptfoo/providers.yaml",
   ".github/workflows/release.md",
   ".github/workflows/backlog-grooming.md",
 ];

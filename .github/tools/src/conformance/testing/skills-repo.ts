@@ -1,9 +1,7 @@
 import {
   appendFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -11,12 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AuditResult } from "../check.ts";
-import {
-  DOMAIN_FAMILIES,
-  run,
-  type EvalsCheck,
-  type Family,
-} from "../domains/skills/index.ts";
+import { DOMAIN_FAMILIES, run, type Family } from "../domains/skills/index.ts";
 import { mutateFile, writeFile as putFile } from "./files.ts";
 import { fixtureGitEnv } from "./git-checkout.ts";
 import { removeTree } from "./host.ts";
@@ -35,35 +28,8 @@ const ARROW = String.fromCodePoint(0x27a1, 0xfe0f);
 /** The shared posting-envelope footer every triage emission carries. */
 export const FOOTER = "> _Written by an AI agent_";
 
-/** The repo-relative path of the eval record the eval-metadata fixture holds. */
-export const EVAL_RECORD_PATH = ".github/evals/skills.yaml";
-
-const recordHeader =
-  "model-ladders-reviewed: 2026-10-07\nsettings:\n  copilot-model: example\n  copilot-version: 1.2.3\nskills:\n";
-const recordEntry = (name: string) =>
-  `  ${name}:\n    last-evaluated: never\n    eval-status: not-run\n`;
-const sampleBank = ["happy", "edge", "routing_boundary", "adversarial"]
-  .map(
-    (category) =>
-      `## ${category}\n\n\`\`\`text\nHandle the ${category} request.\n\`\`\`\n\nCorrect behavior: handles the request.\n`,
-  )
-  .join("\n");
-
-/** Writes a fixture file. New skills in the shared checkout start with their own unevaluated entry and bank. */
+/** Writes a fixture file. */
 export function writeFile(root: string, rel: string, content: string): void {
-  const name = /^skills\/([a-z0-9-]+)\/SKILL\.md$/.exec(rel)?.[1];
-  if (
-    name &&
-    !existsSync(absolute(root, rel)) &&
-    existsSync(absolute(root, EVAL_RECORD_PATH))
-  ) {
-    const record = readExisting(root, EVAL_RECORD_PATH);
-    if (record.startsWith(recordHeader) && !record.includes(`  ${name}:\n`)) {
-      appendFileSync(absolute(root, EVAL_RECORD_PATH), recordEntry(name));
-      const bank = `.github/evals/skills/${name}.md`;
-      if (!existsSync(absolute(root, bank))) putFile(root, bank, sampleBank);
-    }
-  }
   putFile(root, rel, content);
 }
 
@@ -632,17 +598,6 @@ export function cloneInlineRepo(): string {
   return root;
 }
 
-/** A checkout with tdd and a minimal eval record as plain text, with no digest binding. */
-export function cloneEvalMetadataRepo(): string {
-  const root = cloneInlineRepo();
-  writeFile(
-    root,
-    EVAL_RECORD_PATH,
-    "skills:\n  tdd:\n    last-evaluated: 2026-08-09\n    eval-status: passing\n",
-  );
-  return root;
-}
-
 /** A checkout with tdd and a reference, the review axes file and the Apache fixture. */
 export function cloneReferenceRepo(): string {
   const root = newRoot();
@@ -791,19 +746,6 @@ export function cloneSkillsRepo({
   if (sharedContracts === "absent") return root;
   writeSharedContractFixtures(root, sharedContracts === "linked");
   if (sharedContracts === "linked") linkFixtureDecisionQuestions(root);
-  const names = readdirSync(absolute(root, "skills")).sort();
-  writeFile(root, ".github/evals/skills/README.md", "# Synthetic banks\n");
-  for (const name of names)
-    writeFile(root, `.github/evals/skills/${name}.md`, sampleBank);
-  writeFile(
-    root,
-    EVAL_RECORD_PATH,
-    recordHeader +
-      names
-        .filter((name) => existsSync(absolute(root, `skills/${name}/SKILL.md`)))
-        .map(recordEntry)
-        .join(""),
-  );
   return root;
 }
 
@@ -921,13 +863,6 @@ export function mkdir(root: string, rel: string): void {
 /** Removes a file or a directory tree from a fixture; nothing happens when it is already gone. */
 export function remove(root: string, rel: string): void {
   rmSync(absolute(root, rel), { recursive: true, force: true });
-  // A deliberate record mutation survives unrelated fixture edits.
-  const name = /^skills\/([a-z0-9-]+)(?:\/SKILL\.md)?$/.exec(rel)?.[1];
-  if (name && existsSync(absolute(root, EVAL_RECORD_PATH))) {
-    const record = readExisting(root, EVAL_RECORD_PATH);
-    if (record.startsWith(recordHeader) && record.includes(recordEntry(name)))
-      putFile(root, EVAL_RECORD_PATH, record.replace(recordEntry(name), ""));
-  }
 }
 
 /**
@@ -951,17 +886,12 @@ export function link(
   }
 }
 
-/** A clean `evalsCheck` runner for the last family: it finds nothing and starts no process. */
-export const evalsCheck: EvalsCheck = async () => [];
-
 /** What `auditSkills` can vary. The tracked-files lookup is not among them: the domain's own default runs. */
 export interface SkillsAuditOptions {
   /** The inherited environment for the fixture's tracked-files lookup. */
   env?: NodeJS.ProcessEnv;
   /** The families to run, in order. Defaults to `DOMAIN_FAMILIES`, the set the CLI runs. */
   families?: readonly Family[];
-  /** The runner for the last family. Defaults to the clean `evalsCheck` stub, so no engine process starts. */
-  evalsCheck?: EvalsCheck;
 }
 
 /**
@@ -983,7 +913,6 @@ export function auditSkills(
     },
     {
       families: options.families ?? DOMAIN_FAMILIES,
-      evalsCheck: options.evalsCheck ?? evalsCheck,
     },
   );
 }
@@ -997,7 +926,6 @@ export const BREAKERS: Readonly<Record<string, (root: string) => void>> = {
   // metadata slice: inline
   "skill-md-present": (root) => {
     mkdir(root, "skills/empty");
-    writeFile(root, ".github/evals/skills/empty.md", sampleBank);
   },
   "skill-frontmatter": (root) =>
     mutateFile(root, "skills/docs/SKILL.md", 'version: "1.0.0"\n', ""),

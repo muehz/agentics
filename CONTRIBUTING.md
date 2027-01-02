@@ -122,13 +122,9 @@ Then run what matches your change:
 | You changed                                | Also run                                                                     |
 | ------------------------------------------ | ---------------------------------------------------------------------------- |
 | `hooks/go/`                                | `npm run test:hooks`, then rebuild (below)                                   |
-| `.github/tools/src/evals/`                 | `npm run test:evals`                                                         |
 | Release tooling, release or PR title rules | `node --test ".github/tools/src/scripts/*.test.ts"` and `npm run test:tools` |
 | A skill                                    | [An evaluation](#evaluate-a-proposed-skill-change)                           |
 | Install, hook dispatch or skill routing    | The [live check](#live-host-checks)                                          |
-
-For platform-specific eval code (`process/`, `storage/` or `platform/`), also run
-`gh workflow run test-evals-native.yml --ref <your-branch> -f os=both` before merge. Pull requests don't start it.
 
 ### Hook changes
 
@@ -197,12 +193,8 @@ original logs and session data out of commits and issues.
 - Let skills accept facts the user supplies. Hold back only when asked to judge or report status with no code or facts.
 
 A new or substantially changed skill must also pass the
-[hardening checklist](skills/forge/references/quality/skill-hardening-checklist.md) before it is stamped
-`eval-status: passing`, including a pinned scenario bank in `.github/evals/skills/` with a real baseline run.
-
-`.github/evals/skills.yaml` records each skill's eval result, one entry per skill directory. A new skill starts at
-`last-evaluated: never` and `eval-status: not-run`. Don't put those fields in `SKILL.md` frontmatter. Conformance checks
-the record; see [the eval docs](.github/evals/README.md#the-in-repo-eval-engine).
+[hardening checklist](skills/forge/references/quality/skill-hardening-checklist.md) and be evaluated against a real
+baseline before merge; see [the eval docs](.github/evals/README.md).
 
 ### Negative tests must fail when the check is removed
 
@@ -225,15 +217,15 @@ A `format:check` failure or a hook test failure in CI is a real finding.
 
 If a run doesn't show this, it didn't pass.
 
-| Command                            | Healthy output                                                                         |
-| ---------------------------------- | -------------------------------------------------------------------------------------- |
-| `npm run test:hooks`               | `ok` for each tested package (`?` if it has no tests), no `FAIL`                       |
-| `npm run test:tools`, `test:evals` | `ℹ fail 0` and `ℹ cancelled 0`                                                         |
-| `npm run test:typecheck`           | Nothing after each `tsc --noEmit -p tsconfig.json` line                                |
-| `npm run test:boundaries`          | `boundaries: 0 failures`, with no `SKIP` line                                          |
-| `npm run format:check`             | `All matched files use Prettier code style!`                                           |
-| `npm run plugin:validate`          | Every row of `=== Timing summary ===` reads `passed`                                   |
-| `npm run plugin:validate:fast`     | `✅ Fast validation passed. ...` and no `skipped` row (`tools tests  not run` is fine) |
+| Command                        | Healthy output                                                                         |
+| ------------------------------ | -------------------------------------------------------------------------------------- |
+| `npm run test:hooks`           | `ok` for each tested package (`?` if it has no tests), no `FAIL`                       |
+| `npm run test:tools`           | `ℹ fail 0` and `ℹ cancelled 0`                                                         |
+| `npm run test:typecheck`       | Nothing after each `tsc --noEmit -p tsconfig.json` line                                |
+| `npm run test:boundaries`      | `boundaries: 0 failures`, with no `SKIP` line                                          |
+| `npm run format:check`         | `All matched files use Prettier code style!`                                           |
+| `npm run plugin:validate`      | Every row of `=== Timing summary ===` reads `passed`                                   |
+| `npm run plugin:validate:fast` | `✅ Fast validation passed. ...` and no `skipped` row (`tools tests  not run` is fine) |
 
 A check skips work when packages are missing. Run `npm ci --ignore-scripts` if you see `skipped` or
 `SKIP <rule>: TypeScript is not installed`.
@@ -418,31 +410,24 @@ the merge until the results are there.
 
 Use one or both:
 
-- **The in-repo eval engine** ([how to run it](.github/evals/README.md#the-in-repo-eval-engine)). Run the skill's bank,
-  `.github/evals/skills/<name>.md`, against your change and against `main` with `evals cycle`. If the description
-  changed, also run `evals trigger`.
-- **A coding tool's own eval runner**, such as `claude plugin eval`, for things the engine can't see, such as routing or
-  hooks in a real host.
+- **The Promptfoo eval suites** ([how to run them](.github/evals/promptfoo/README.md)). Run the skill's suite under
+  `.github/evals/promptfoo/` comparing `baseline` (no plugin) against `with-agentics` on isolated Git workspaces.
+- **A coding tool's own eval runner**, such as `claude plugin eval` (or `npm run test:consistency`), for checks across
+  real host behavior, routing, or hooks.
 
-The run must be big enough to show a regression: every category of the bank, with repeats where results vary. One
-passing scenario is not enough. In `## Verification`, give the tool, model and revision, results for your change and the
-base, and an explanation for any criterion below the bar. A drop does not block the merge by itself; the reviewer
-decides. Only a maintainer stamps `.github/evals/skills.yaml`, after reading the evidence.
+The run must be big enough to show a regression: multiple cases and repeats (`--repeat 3`) where results vary. One
+passing scenario is not enough. In `## Verification`, give the suite, models, revision, results for baseline and
+with-skill, and an explanation for any failed assertion. A drop does not block the merge by itself; the reviewer
+decides.
 
 Rules:
 
-- A pull request that changes what a skill does updates its bank in the same pull request, or says the bank doesn't
-  assert the change ([ADR 0022](docs/adr/0022-eval-strategy.md)).
-- Keep the bank frozen while iterating on a skill. Allow at most two focused revisions per frozen bank, revert edits
-  that don't beat the baseline, and track bank bugs separately from skill defects
+- A pull request that changes what a skill does updates its eval suite or fixtures in the same pull request, or says the
+  suite doesn't assert the change.
+- Keep the suite and fixtures frozen while iterating on a skill. Allow at most two focused revisions per frozen suite,
+  revert edits that don't beat the baseline, and track eval-fixture bugs separately from skill defects
   ([improvement loop](skills/forge/references/evals/skill-improvement-loop.md)).
 - Never read or modify `.github/evals/holdout/*.md` ([why](.github/evals/holdout/README.md#blinding-rule)).
-
-Maintainer commands, run with `node .github/tools/src/evals/cli/main.ts`:
-
-- `baseline --capture <dir>` and `baseline --compare <dir>` record and compare the `intent`, `spec`, `decompose` and
-  `execute` chain through Copilot CLI. Keep captures in the ignored `.github/evals/runs/`; don't commit them.
-- `proof --since <date>` (with `GH_TOKEN` set) checks that eval stamps, digests and `skill-quality` issues agree.
 
 ## Live host checks
 

@@ -86,8 +86,7 @@ export function collectStandardFindings(
 
 /**
  * The skill standards family: the cross-reference, frontmatter, metadata, duplication and structure rules, with the
- * committed baseline applied. `FAMILIES` (the core families) leaves it out and `DOMAIN_FAMILIES` runs it
- * before `eval-check`.
+ * committed baseline applied. `FAMILIES` (the core families) leaves it out and `DOMAIN_FAMILIES` includes it.
  */
 export const STANDARDS_FAMILY: Family = {
   name: "skill-standards",

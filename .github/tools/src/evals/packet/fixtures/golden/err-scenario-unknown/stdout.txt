@@ -1,3 +1,0 @@
-
---- stderr ---
-evals packet: scenario "unknown" is not one of happy, edge, routing_boundary, adversarial

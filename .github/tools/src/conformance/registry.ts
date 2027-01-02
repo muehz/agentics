@@ -28,8 +28,7 @@ function isMissingYaml(error: unknown): boolean {
 /**
  * Runs the skills domain, importing its module only now: it is the one domain that needs an installed package
  * (`yaml`), and the plugin install runs `manifests` on hosts with no packages. A missing `yaml` is the audit error
- * {@link YAML_MISSING}; any other import failure is thrown. The evals runner gets the run's own environment, as every
- * other child process of the suite gets it, rather than `process.env`. `importDomain` is a test seam.
+ * {@link YAML_MISSING}; any other import failure is thrown. `importDomain` is a test seam.
  */
 export async function runSkillsDomain(
   repoRoot: string,
@@ -43,7 +42,7 @@ export async function runSkillsDomain(
     if (isMissingYaml(error)) return { failures: [], error: YAML_MISSING };
     throw error;
   }
-  return domain.run(repoRoot, options, { evalsInvocation: options });
+  return domain.run(repoRoot, options);
 }
 
 /** A domain's invoker, selection policy, and domain-specific outcome classification. */

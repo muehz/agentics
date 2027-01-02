@@ -14,13 +14,11 @@ import {
   auditSkills,
   BREAKERS,
   cloneArtifactRepo,
-  cloneEvalMetadataRepo,
   cloneInlineRepo,
   cloneOrchestrationRepo,
   cloneReferenceRepo,
   cloneSkillsRepo,
   cloneTriageRepo,
-  evalsCheck,
   link,
   mkdir,
   mutateFile,
@@ -212,16 +210,6 @@ const PINS: Record<string, readonly Pin[]> = {
     ],
   ],
   inline: [
-    [
-      "skills/tdd/SKILL.md",
-      "99230807612f8ac81b11c7a41050a91008149efd52dd29d1b3f94208f579dc4b",
-    ],
-  ],
-  evalMetadata: [
-    [
-      ".github/evals/skills.yaml",
-      "ca7aa0bf6d46f8360f27f6ce490694321ee7ae3def19d9dc216c07e7d4e8084d",
-    ],
     [
       "skills/tdd/SKILL.md",
       "99230807612f8ac81b11c7a41050a91008149efd52dd29d1b3f94208f579dc4b",
@@ -430,7 +418,6 @@ assertBuilder(
   pins("green"),
 );
 assertBuilder("inline", cloneInlineRepo, pins("inline"));
-assertBuilder("eval-metadata", cloneEvalMetadataRepo, pins("evalMetadata"));
 assertBuilder("reference", cloneReferenceRepo, pins("reference"));
 assertBuilder("triage", cloneTriageRepo, pins("triage"));
 assertBuilder("orchestration", cloneOrchestrationRepo, pins("orchestration"));
@@ -440,7 +427,6 @@ test("every pin table is present and the fixture source is ASCII", () => {
   for (const name of [
     "green",
     "inline",
-    "evalMetadata",
     "reference",
     "triage",
     "orchestration",
@@ -626,10 +612,6 @@ test(
     });
   },
 );
-
-test("the clean evalsCheck stub resolves to no failures", async () => {
-  assert.deepEqual(await evalsCheck("/any/root"), []);
-});
 
 test("auditSkills finds no failures and no error on the clean fixture with the standards baseline written", async () => {
   await withSkillsRepo(async (root) => {

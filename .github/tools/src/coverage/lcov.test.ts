@@ -69,27 +69,9 @@ test("duplicate inputs sum line and branch hits without duplicate files", () => 
   );
   assert.ok(
     ![...report.keys()].some((name) =>
-      /test|testing|node_modules|outside|evals/.test(name),
+      /test|testing|node_modules|outside/.test(name),
     ),
   );
-});
-
-test("eval engine files under .github/tools/src/evals are excluded from LCOV coverage scope", () => {
-  const text = [
-    "SF:src/cli/main.ts",
-    "DA:1,1",
-    "end_of_record",
-    "SF:src/evals/cli/main.ts",
-    "DA:1,1",
-    "end_of_record",
-    "",
-  ].join("\n");
-  const report = parseLcov(text, {
-    root,
-    workspace: join(root, ".github", "tools"),
-    label: "evals-excluded.lcov",
-  });
-  assert.deepEqual([...report.keys()], [".github/tools/src/cli/main.ts"]);
 });
 
 test("lcov command writes the pinned Cobertura XML", () => {

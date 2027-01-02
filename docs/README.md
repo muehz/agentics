@@ -18,7 +18,7 @@
 | [Charter](CHARTER.md)                                        | What belongs in the plugin            |
 | [Decision records](adr/)                                     | Why things are the way they are       |
 | [Evaluations](../.github/evals/README.md)                    | Testing how skills behave             |
-| [Eval engine](../.github/tools/src/evals/README.md)          | The tool that runs those tests        |
+| [Promptfoo suites](../.github/evals/promptfoo/README.md)     | Running and viewing Promptfoo evals   |
 | [Release runbook](maintainers/release-runbook.md)            | Release settings and failed releases  |
 | [Secret patterns](maintainers/secret-pattern-maintenance.md) | Updating the secret detector          |
 | [Model IDs](maintainers/model-ids.md)                        | Renaming a model                      |

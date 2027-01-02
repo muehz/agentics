@@ -16,11 +16,6 @@ import {
 } from "../domains/skills/frontmatter.ts";
 import { FAMILY as ARTIFACT_FAMILY } from "../domains/skills/artifacts.ts";
 import { FAMILY as ATTRIBUTION_FAMILY } from "../domains/skills/attribution.ts";
-import {
-  EVALS_CLI_ENV,
-  FAMILY as EVAL_CHECK_FAMILY,
-  runEvalsCheck,
-} from "../domains/skills/eval-check.ts";
 import { FAMILY as FLOW_EMISSION_FAMILY } from "../domains/skills/flow-emission.ts";
 import type { Family } from "../domains/skills/index.ts";
 import { FAMILY as INDEPENDENCE_FAMILY } from "../domains/skills/independence.ts";
@@ -36,7 +31,6 @@ import { FAMILY as RETIRED_SKILL_FAMILY } from "../domains/skills/renames.ts";
 import { FAMILY as SPEC_PASS_FAMILY } from "../domains/skills/spec-pass.ts";
 import { FAMILY as TRIAGE_FAMILY } from "../domains/skills/triage.ts";
 import { FAMILY as WORKFOLDER_FAMILY } from "../domains/skills/work-folder.ts";
-import { writeEvalsStub } from "./evals-stub.ts";
 import { canSymlink, SYMLINK_SKIP, withOutside } from "./host.ts";
 import {
   addSkill,
@@ -68,7 +62,7 @@ export interface Slice {
  * The slices: "metadata" holds the inline, frontmatter, eval-metadata, eval-frontmatter-clean, orchestration,
  * reference-link and reference-naming families; "content" the triage, artifact, retired-skill, ai-attribution,
  * independence and legacy-names families; and "workflow" the question-format, workfolder, spec-pass,
- * flow-emission, lean-cadence and eval-check families.
+ * flow-emission and lean-cadence families.
  */
 const SLICES: readonly Slice[] = [
   {
@@ -102,7 +96,6 @@ const SLICES: readonly Slice[] = [
       SPEC_PASS_FAMILY,
       FLOW_EMISSION_FAMILY,
       LEAN_CADENCE_FAMILY,
-      EVAL_CHECK_FAMILY,
     ],
   },
 ];
@@ -177,8 +170,6 @@ export function auditSlice(
 
 /** What `auditEveryFamily` can vary beyond the fixture change. */
 interface EveryFamilyOptions {
-  /** What the evals stub prints; its clean closing line when unset. */
-  stream?: string;
   /** Moves the fixture to this path below a fresh directory for the audit, so the audited root holds that name. */
   placeAt?: string;
   /** Undoes what the mutation did that would stop the fixture from being removed, such as an unreadable directory. */
@@ -189,29 +180,24 @@ interface EveryFamilyOptions {
 
 /**
  * Audits the green fixture (or the pasted-format one, with `pastedFormat`) after `mutate` through every family the CLI
- * runs. The standards baseline is written before the change, and the eval-check family runs the evals stub script,
- * which prints `stream`, as a child process.
+ * runs. The standards baseline is written before the change.
  */
 export function auditEveryFamily(
   mutate: Mutation,
-  { stream, placeAt, restore, pastedFormat = false }: EveryFamilyOptions = {},
+  { placeAt, restore, pastedFormat = false }: EveryFamilyOptions = {},
 ): Promise<AuditResult> {
   return withSkillsRepo(
     async (root) => {
       writeStandardsBaseline(root);
       try {
         mutate(root);
+        if (placeAt === undefined) return await auditSkills(root);
         return await withOutside(async (dir) => {
-          const stub = writeEvalsStub(dir, stream);
-          const env = { ...process.env, [EVALS_CLI_ENV]: stub.nodeScript };
-          const audit = (at: string): Promise<AuditResult> =>
-            auditSkills(at, { evalsCheck: (repo) => runEvalsCheck(repo, env) });
-          if (placeAt === undefined) return audit(root);
           const placed = path.join(dir, ...placeAt.split("/"));
           mkdirSync(path.dirname(placed), { recursive: true });
           renameSync(root, placed);
           try {
-            return await audit(placed);
+            return await auditSkills(placed);
           } finally {
             renameSync(placed, root);
           }
@@ -381,15 +367,6 @@ export const breaker =
     found(root);
   };
 
-/** A stub failure line for the rule `eval-stub-rule`, which no family lists. */
-export const stubFailure = (at: string, message: string): string =>
-  JSON.stringify({ rule: "eval-stub-rule", path: at, message });
-
-export const closing = (count: number): string =>
-  JSON.stringify({ done: true, failures: count });
-
-export const STUB_ONE = `${stubFailure("evals/skills.yaml", "stub finding")}\n${closing(1)}\n`;
-
 export const renameSkills = (root: string): void =>
   renameSync(full(root, "skills"), full(root, "skills-real"));
 
@@ -429,15 +406,3 @@ export const triageLink = (
 /** The reason the audit gives when `references/checks` of the triage skill is a symlink. */
 export const CHECKS_LINK_REASON =
   "skills: reading skills/triage/references/checks: skills/triage/references/checks: passes through a link";
-
-export const NOT_VALID =
-  "skills: evals check printed a line that is not valid output: ";
-
-export const D0 = closing(0);
-
-export const D1 = closing(1);
-
-export const F = stubFailure("p.md", "m");
-
-export const NO_CLOSING =
-  "skills: evals check printed no closing line (run: evals check exited with code 0)";

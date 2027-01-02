@@ -7,11 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { CommandRun } from "./ci-mutation-hooks.ts";
 import { EXCLUDED_TEST_FILES } from "./mutation-config-values.ts";
 import { gremlinsArgs } from "./mutation-gremlins.ts";
-import {
-  ENGINE_TARGETS,
-  isGremlinsSource,
-  SOURCE_ROOTS,
-} from "./mutation-source.ts";
+import { isGremlinsSource, SOURCE_ROOTS } from "./mutation-source.ts";
 import {
   collectWeekly,
   defaultRoster,
@@ -19,20 +15,13 @@ import {
   type WeeklyMutation,
 } from "./mutation-weekly.ts";
 
-/** The roster a record belongs to, and whether it is the current record of a dispatched rehearsal. */
+/** The roster a record belongs to. */
 export interface RecordOptions {
   roster?: Roster;
-  /** Accept `workflow_dispatch` for the current record. Only the eval engine roster rehearses. */
-  rehearsal?: boolean;
 }
 
-function optionsOf({
-  roster = defaultRoster,
-  rehearsal = false,
-}: RecordOptions) {
-  if (rehearsal && roster.name !== "evals")
-    throw new Error("--rehearsal requires --roster evals");
-  return { roster, rehearsal };
+function optionsOf({ roster = defaultRoster }: RecordOptions) {
+  return { roster };
 }
 
 const root = path.resolve(import.meta.dirname, "../../../..");
@@ -69,8 +58,6 @@ function settings(
     ...(roster.tools.includes("gremlins")
       ? { gremlins: gremlinsArgs("<package>", [], null, "<report>") }
       : {}),
-    // An engine target's id does not determine what it measures. Its file lists are the selection rules.
-    ...(roster.name === "evals" ? { engineTargets: ENGINE_TARGETS } : {}),
     typescript,
     tapRunner,
     // Stryker expands these defaults in the raw report. They affect which
@@ -123,7 +110,7 @@ function fields(
 
 function identityOf(
   value: Record<string, unknown>,
-  { roster, rehearsal }: ReturnType<typeof optionsOf>,
+  { roster }: ReturnType<typeof optionsOf>,
 ) {
   const { run, attempt, runNumber, repository, branch, event, sha, tools } =
     value;
@@ -137,7 +124,7 @@ function identityOf(
     !matches(repository, /^[\w.-]+\/[\w.-]+$/) ||
     !matches(sha, /^[a-f0-9]{40}$/) ||
     !matches(branch, /^[^\s]+$/) ||
-    event !== (rehearsal ? "workflow_dispatch" : "schedule") ||
+    event !== "schedule" ||
     value.workflow !== workflow ||
     !fields(tools, ...roster.tools) ||
     (gremlins && !matches(tools.gremlins, /^v\d+\.\d+\.\d+$/)) ||
@@ -153,7 +140,7 @@ function identityOf(
     runNumber,
     repository,
     branch,
-    event: event as "schedule" | "workflow_dispatch",
+    event: event as "schedule",
     workflow,
     sha,
     tools: versions,
@@ -191,7 +178,6 @@ function metadata(
       event,
       workflow,
       sha,
-      // The engine roster runs no Go tool, so its record carries no gremlins version.
       tools: options.roster.tools.includes("gremlins")
         ? { gremlins, stryker }
         : { stryker },
@@ -471,10 +457,7 @@ function checkCounts(
     throw new Error("invalid weekly counts");
 }
 
-/**
- * Check current and downloaded evidence independently of the producer. Only the current record of an engine rehearsal
- * passes `rehearsal`, so a downloaded record from a dispatched run is never accepted.
- */
+/** Check current and downloaded evidence independently of the producer. */
 export function parseWeeklyRecord(
   value: unknown,
   recordOptions: RecordOptions = {},
@@ -530,9 +513,9 @@ export function parseWeeklyRecord(
   return record;
 }
 
-/** The event a baseline for this record must come from. A dispatched rehearsal compares with scheduled records. */
+/** The event a baseline for this record must come from. */
 export function baselineEvent({ event }: Pick<WeeklyRecord, "event">) {
-  return event === "workflow_dispatch" ? "schedule" : event;
+  return event;
 }
 
 /** Compare measurement definitions. History selection separately orders runs. */

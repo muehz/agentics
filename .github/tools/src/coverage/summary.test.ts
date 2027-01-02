@@ -76,7 +76,6 @@ test("a source file that no report loaded is listed, and test and testing files 
     ".github/tools/src/b.ts",
     ".github/tools/src/never.ts",
     "lib/src/gone.ts",
-    ".github/tools/src/evals/cli/main.ts",
     ".github/tools/src/a.test.ts",
     ".github/tools/src/testing/helper.ts",
     ".github/tools/src/notes.md",
@@ -102,11 +101,8 @@ test("a source file that no report loaded is listed, and test and testing files 
   const text = summarize(reports, listSourceFiles(root));
   assert.match(text, /^### Source files no test loaded \(1\)$/m);
   assert.match(text, /^- `\.github\/tools\/src\/never\.ts`$/m);
-  // Only non-eval .github/tools/src is in scope, so excluded or external files are never listed.
-  assert.doesNotMatch(
-    text,
-    /a\.test\.ts|helper\.ts|notes\.md|evals\/|gone\.ts/,
-  );
+  // Only .github/tools/src is in scope, so excluded or external files are never listed.
+  assert.doesNotMatch(text, /a\.test\.ts|helper\.ts|notes\.md|gone\.ts/);
 });
 
 test("the summary command prints the markdown and does not fail on unloaded files", (t) => {

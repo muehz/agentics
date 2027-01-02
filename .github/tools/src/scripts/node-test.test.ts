@@ -134,7 +134,7 @@ test('${name}', async () => {
   }
 });
 
-test("the tools and evals test scripts run through the unified launcher", () => {
+test("the tools test script runs through the unified launcher", () => {
   const toolsPkg = JSON.parse(
     fs.readFileSync(
       path.join(import.meta.dirname, "../../../../.github/tools/package.json"),
@@ -144,20 +144,6 @@ test("the tools and evals test scripts run through the unified launcher", () => 
   assert.equal(
     toolsPkg.scripts.test,
     'node src/scripts/node-test.ts "src/boundaries/**/*.test.ts" "src/conformance/**/*.test.ts" "src/coverage/**/*.test.ts" "src/entrypoint/**/*.test.ts" "src/plugin/**/*.test.ts" "src/promptfoo/**/*.test.ts" "src/release/**/*.test.ts" "src/scripts/**/*.test.ts" "src/skill-examples/**/*.test.ts"',
-  );
-  assert.equal(
-    toolsPkg.scripts["test:evals"],
-    'node src/evals/scripts/check-tracked-javascript.ts src/evals && node src/scripts/node-test.ts "src/evals/**/*.test.ts"',
-  );
-  const rootPkg = JSON.parse(
-    fs.readFileSync(
-      path.join(import.meta.dirname, "../../../../package.json"),
-      "utf8",
-    ),
-  );
-  assert.equal(
-    rootPkg.scripts["test:evals"],
-    "npm --prefix .github/tools run test:evals",
   );
 });
 
@@ -219,50 +205,6 @@ test("processConcurrency caps Windows heavy suites while respecting overrides", 
       /AGENTICS_TEST_PROCESS_CONCURRENCY must be a positive safe integer/,
     );
   }
-});
-
-test("isProcessHeavyTest and partitionTestFiles isolate evals process suites and front-load long tails", () => {
-  assert.equal(isProcessHeavyTest("src/evals/process/windows.test.ts"), true);
-  assert.equal(
-    isProcessHeavyTest(
-      "src\\evals\\compare\\progress\\verbs-run-cycle.test.ts",
-    ),
-    true,
-  );
-  assert.equal(isProcessHeavyTest("src/evals/cli/verbs/run.test.ts"), true);
-  assert.equal(
-    isProcessHeavyTest("src/evals/storage/posix-root.test.ts"),
-    true,
-  );
-  assert.equal(
-    isProcessHeavyTest("src/evals/workspace/integration.test.ts"),
-    true,
-  );
-  assert.equal(isProcessHeavyTest("src/evals/bank/subject.test.ts"), false);
-  assert.equal(
-    isProcessHeavyTest("src/evals/results/scorecard.test.ts"),
-    false,
-  );
-  assert.equal(isProcessHeavyTest("src/evals/run/run.test.ts"), false);
-  assert.equal(isProcessHeavyTest("src/process/windows.test.ts"), false);
-  assert.equal(isProcessHeavyTest("src/scripts/node-test.test.ts"), false);
-
-  const { fast, heavy } = partitionTestFiles([
-    "src/evals/results/scorecard.test.ts",
-    "src/evals/run/run.test.ts",
-    "src/evals/cli/verbs/check.test.ts",
-    "src/evals/storage/posix-root.test.ts",
-    "src/evals/compare/progress/verbs-dispatch-queue.test.ts",
-  ]);
-  assert.deepEqual(fast, [
-    "src/evals/run/run.test.ts",
-    "src/evals/results/scorecard.test.ts",
-  ]);
-  assert.deepEqual(heavy, [
-    "src/evals/storage/posix-root.test.ts",
-    "src/evals/compare/progress/verbs-dispatch-queue.test.ts",
-    "src/evals/cli/verbs/check.test.ts",
-  ]);
 });
 
 test("partitionTestFiles and orderLongTailFirst front-load heavy tools suites without marking them process-heavy", () => {
@@ -357,20 +299,6 @@ test("expandPatterns resolves globs deterministically and keeps literal paths", 
   ]);
 });
 
-test("four eval shards each take one part of the split campaign selection suite", () => {
-  const tools = fileURLToPath(new URL("../..", import.meta.url));
-  const files = fs
-    .globSync("src/evals/**/*.test.ts", { cwd: tools })
-    .map((file) => file.replaceAll("\\", "/"));
-  const { fast } = partitionTestFiles(files, tools);
-  for (const index of [1, 2, 3, 4]) {
-    const parts = selectShard(fast, { index, total: 4 }).filter((file) =>
-      file.startsWith("src/evals/report/coverage-selection-"),
-    );
-    assert.equal(parts.length, 1, `shard ${index}: ${parts.join(", ")}`);
-  }
-});
-
 test("parseShard validates shard specs and selectShard partitions every file exactly once", () => {
   assert.equal(parseShard(undefined), undefined);
   assert.equal(parseShard(""), undefined);
@@ -387,48 +315,6 @@ test("parseShard validates shard specs and selectShard partitions every file exa
   assert.deepEqual(s2, ["b", "e"]);
   assert.deepEqual(s3, ["c", "f"]);
   assert.deepEqual([...s1, ...s2, ...s3].sort(), [...files].sort());
-});
-
-test("src/evals/scripts suites only execute on shard 1 when sharded", (t) => {
-  const root = fs.mkdtempSync(
-    path.join(os.tmpdir(), "agentics-scripts-shard-"),
-  );
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const scriptsDir = path.join(root, "src", "evals", "scripts");
-  fs.mkdirSync(scriptsDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(scriptsDir, "check.test.ts"),
-    "import test from 'node:test'; test('evals script ran', () => {});\n",
-  );
-  const launcher = path.join(import.meta.dirname, "node-test.ts");
-  const shard2 = spawnSync(
-    process.execPath,
-    [launcher, "src/evals/scripts/**/*.test.ts"],
-    {
-      cwd: root,
-      encoding: "utf8",
-      timeout: 10_000,
-      env: cleanLauncherEnv({ AGENTICS_TEST_SHARD: "2/3" }),
-    },
-  );
-  assert.ifError(shard2.error);
-  assert.equal(shard2.status, 0, shard2.stdout + shard2.stderr);
-  assert.match(shard2.stderr, /skipping scripts suite/);
-  assert.doesNotMatch(shard2.stdout, /evals script ran/);
-
-  const shard1 = spawnSync(
-    process.execPath,
-    [launcher, "src/evals/scripts/**/*.test.ts"],
-    {
-      cwd: root,
-      encoding: "utf8",
-      timeout: 10_000,
-      env: cleanLauncherEnv({ AGENTICS_TEST_SHARD: "1/3" }),
-    },
-  );
-  assert.ifError(shard1.error);
-  assert.equal(shard1.status, 0, shard1.stdout + shard1.stderr);
-  assert.match(shard1.stdout, /evals script ran/);
 });
 
 test("summary flags keep a visible reporter and add one destination per reporter", () => {
@@ -498,11 +384,10 @@ function launchFixture(
   return { root, result, read };
 }
 
-// Only the second path matches a process-heavy pattern, so the two fixtures land in different groups.
 const FAST_FIXTURE = "src/plain.test.ts";
-const HEAVY_FIXTURE = "src/evals/process/fixture.test.ts";
+const SECOND_FIXTURE = "src/second.test.ts";
 
-test("one summary covers both groups and is appended to the job summary", (t) => {
+test("one summary covers all files and is appended to the job summary", (t) => {
   const { result, read } = launchFixture(
     t,
     {
@@ -510,10 +395,10 @@ test("one summary covers both groups and is appended to the job summary", (t) =>
 test('fast pass', () => {});
 test('fast skip', { skip: 'needs a different host' }, () => {});
 `,
-      [HEAVY_FIXTURE]: `import test from 'node:test';
-test('heavy pass one', () => {});
-test('heavy pass two', () => {});
-test('heavy skip', { skip: 'needs a different host' }, () => {});
+      [SECOND_FIXTURE]: `import test from 'node:test';
+test('second pass one', () => {});
+test('second pass two', () => {});
+test('second skip', { skip: 'needs a different host' }, () => {});
 `,
       "job-summary.md": "earlier step\n",
     },
@@ -525,17 +410,14 @@ test('heavy skip', { skip: 'needs a different host' }, () => {});
   );
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /fast pass/);
-  assert.match(result.stdout, /heavy pass one/);
+  assert.match(result.stdout, /second pass one/);
   assert.deepEqual(JSON.parse(read("out/summary.json")), {
     schemaVersion: 1,
     platform: process.platform,
     ok: true,
     exitCode: 0,
     shard: null,
-    groups: [
-      { name: "fast", files: 1, exitCode: 0, reported: true },
-      { name: "heavy", files: 1, exitCode: 0, reported: true },
-    ],
+    groups: [{ name: "fast", files: 2, exitCode: 0, reported: true }],
     executed: 3,
     passed: 3,
     failed: 0,
@@ -543,7 +425,7 @@ test('heavy skip', { skip: 'needs a different host' }, () => {});
     todo: 0,
     skipReasons: { "needs a different host": 2 },
     files: {
-      [HEAVY_FIXTURE]: { passed: 2, failed: 0, skipped: 1 },
+      [SECOND_FIXTURE]: { passed: 2, failed: 0, skipped: 1 },
       [FAST_FIXTURE]: { passed: 1, failed: 0, skipped: 1 },
     },
   });
@@ -555,28 +437,23 @@ test('heavy skip', { skip: 'needs a different host' }, () => {});
   assert.match(markdown, /src\/plain\.test\.ts/);
 });
 
-test("a failing first group still writes the summary and records the failure", (t) => {
+test("a failing group still writes the summary and records the failure", (t) => {
   const { result, read } = launchFixture(
     t,
     {
       [FAST_FIXTURE]: `import test from 'node:test';
 test('fast fail', () => { throw new Error('expected failure'); });
 `,
-      [HEAVY_FIXTURE]: `import test from 'node:test';
-test('heavy never runs', () => {});
-`,
     },
     () => ({ AGENTICS_TEST_SUMMARY: "summary.json" }),
   );
   assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.doesNotMatch(result.stdout, /heavy never runs/);
   const summary = JSON.parse(read("summary.json"));
   assert.equal(summary.ok, false);
   assert.equal(summary.exitCode, 1);
   assert.equal(summary.failed, 1);
   assert.deepEqual(summary.groups, [
     { name: "fast", files: 1, exitCode: 1, reported: true },
-    { name: "heavy", files: 1, exitCode: null, reported: false },
   ]);
   assert.deepEqual(Object.keys(summary.files), [FAST_FIXTURE]);
 });
@@ -703,14 +580,6 @@ test('fast pass', () => {
     throw new Error('the coverage directory leaked into a test process');
 });
 `,
-      [HEAVY_FIXTURE]: `import test from 'node:test';
-import { pick } from '../../shared.ts';
-test('heavy pass', async () => {
-  pick(2);
-  const again = await import(new URL('../../shared.ts?again', import.meta.url).href);
-  again.pick(0);
-});
-`,
     },
     // A CI coverage job runs this suite under coverage, so the launcher inherits
     // the outer run's directory. Setting one here covers that without the job.
@@ -723,7 +592,6 @@ test('heavy pass', async () => {
   assert.match(result.stdout, /fast pass/);
   assert.deepEqual(fs.readdirSync(path.join(root, "out/coverage")).sort(), [
     "fast.lcov",
-    "heavy.lcov",
   ]);
   const sources = (name: string) =>
     (read(`out/coverage/${name}`).match(/^SF:.*$/gm) ?? []).map((line) =>
@@ -731,20 +599,15 @@ test('heavy pass', async () => {
     );
   // A file outside src is left out, and a module loaded twice is one record.
   assert.deepEqual(sources("fast.lcov"), ["SF:src/shared.ts"]);
-  assert.deepEqual(sources("heavy.lcov"), ["SF:src/shared.ts"]);
   assert.match(read("out/coverage/fast.lcov"), /^DA:3,0$/m);
-  assert.match(read("out/coverage/heavy.lcov"), /^DA:3,1$/m);
 });
 
-test("a failing first group leaves no report from an earlier run for the group that did not run", (t) => {
+test("a failing run removes stale reports from earlier runs while keeping unrelated files", (t) => {
   const { root, result, read } = launchFixture(
     t,
     {
       [FAST_FIXTURE]: `import test from 'node:test';
 test('fast fail', () => { throw new Error('expected failure'); });
-`,
-      [HEAVY_FIXTURE]: `import test from 'node:test';
-test('heavy never runs', () => {});
 `,
       "coverage/fast.lcov": "left over from an earlier run",
       "coverage/heavy.lcov": "left over from an earlier run",
@@ -1016,117 +879,8 @@ test("concurrency, processConcurrency, extraFlags, parseShard, selectShard, and 
   ]);
 });
 
-test("isProcessHeavyTest and orderLongTailFirst enforce anchored patterns and rank ordering", () => {
-  const cwd = path.resolve(os.tmpdir(), "agentics-cwd-check");
-  assert.equal(
-    isProcessHeavyTest(path.join(cwd, "src/evals/process/a.test.ts"), cwd),
-    true,
-  );
-  assert.equal(isProcessHeavyTest("./src/evals/process/a.test.ts", cwd), true);
-  assert.equal(isProcessHeavyTest("src/./evals/process/a.test.ts", cwd), false);
-
-  const heavyExamples = [
-    { path: "src/evals/process/a.test.ts", anchoredEnd: false },
-    { path: "src/evals/compare/a.test.ts", anchoredEnd: false },
-    { path: "src/evals/cli/verbs/a.test.ts", anchoredEnd: false },
-    { path: "src/evals/workspace/a.test.ts", anchoredEnd: false },
-    { path: "src/evals/testing/owned-process.test.ts", anchoredEnd: true },
-    { path: "src/evals/testing/run-cli.test.ts", anchoredEnd: true },
-    { path: "src/evals/provider/run.test.ts", anchoredEnd: true },
-    { path: "src/evals/provider/stage-extra.test.ts", anchoredEnd: true },
-    { path: "src/evals/storage/posix-root.test.ts", anchoredEnd: true },
-    { path: "src/evals/storage/windows-pub.test.ts", anchoredEnd: true },
-    {
-      path: "src/evals/platform/testing/fs-fixtures.test.ts",
-      anchoredEnd: true,
-    },
-    { path: "src/evals/platform/windows-extra.test.ts", anchoredEnd: true },
-    { path: "src/evals/cycle/parallel.test.ts", anchoredEnd: true },
-    { path: "src/evals/cycle/source.test.ts", anchoredEnd: true },
-    { path: "src/evals/dispatch/probe.test.ts", anchoredEnd: true },
-    { path: "src/evals/run/launch-progress.test.ts", anchoredEnd: true },
-  ];
-  for (const { path: sample, anchoredEnd } of heavyExamples) {
-    assert.equal(isProcessHeavyTest(sample), true, sample);
-    assert.equal(
-      isProcessHeavyTest(`prefix/${sample}`),
-      false,
-      `prefix/${sample}`,
-    );
-    if (anchoredEnd) {
-      assert.equal(isProcessHeavyTest(`${sample}.bak`), false, `${sample}.bak`);
-    }
-  }
-
+test("orderLongTailFirst enforces anchored patterns and rank ordering", () => {
   const longTailOrdered = [
-    "src/evals/process/windows-startup.test.ts",
-    "src/evals/cycle/source.test.ts",
-    "src/evals/cli/verbs/run.test.ts",
-    "src/evals/process/windows.test.ts",
-    "src/evals/process/testing/windows-containment.test.ts",
-    "src/evals/storage/posix-root.test.ts",
-    "src/evals/process/testing/windows-containment-checkpoint.test.ts",
-    "src/evals/compare/progress/verbs-contract.test.ts",
-    "src/evals/compare/progress/verbs-observe-trigger.test.ts",
-    "src/evals/cli/verbs/stamps.test.ts",
-    "src/evals/compare/progress/verbs-dispatch-queue.test.ts",
-    "src/evals/compare/progress/verbs-run-cycle.test.ts",
-    "src/evals/process/testing/windows-containment-reserved.test.ts",
-    "src/evals/process/resolve.test.ts",
-    "src/evals/process/windows-fidelity.test.ts",
-    "src/evals/workspace/hooks-acceptance.test.ts",
-    "src/evals/workspace/stage-capture-checks.test.ts",
-    "src/evals/compare/shims/shim-reader.test.ts",
-    "src/evals/process/testing/windows-containment-outbound-witness.test.ts",
-    "src/evals/process/windows-concurrent.test.ts",
-    "src/evals/storage/windows-publication.test.ts",
-    "src/evals/cli/verbs/cycle-part1.test.ts",
-    "src/evals/cli/verbs/decide.test.ts",
-    "src/evals/platform/testing/fs-fixtures.test.ts",
-    "src/evals/workspace/bundled-workspace-fixtures.test.ts",
-    "src/evals/cli/verbs/view.test.ts",
-    "src/evals/workspace/hook-bridge.test.ts",
-    "src/evals/compare/run-scenario.test.ts",
-    "src/evals/provider/windows-native-io.test.ts",
-    "src/evals/dispatch/probe.test.ts",
-    "src/evals/platform/windows-file-identity.test.ts",
-    "src/evals/process/windows-backup.test.ts",
-    "src/evals/testing/owned-process.test.ts",
-    "src/evals/workspace/integration.test.ts",
-    "src/evals/cli/verbs/quality.test.ts",
-    "src/evals/process/testing/windows-containment-inbound.test.ts",
-    "src/evals/cli/verbs/dispatch.test.ts",
-    "src/evals/cli/verbs/run-progress.test.ts",
-    "src/evals/process/windows-handle-isolation.test.ts",
-    "src/evals/compare/progress/verbs-other.test.ts",
-    "src/evals/cli/verbs/cycle-part3.test.ts",
-    "src/evals/cli/verbs/custom-progress.test.ts",
-    "src/evals/process/testing/windows-containment-extra.test.ts",
-    "src/evals/process/windows-extra.test.ts",
-    "src/evals/cli/verbs/queue.test.ts",
-    "src/evals/cli/verbs/settings.test.ts",
-    "src/evals/baseline/baseline.test.ts",
-    "src/evals/packet/golden.test.ts",
-    "src/evals/packet/legacy-part3.test.ts",
-    "src/evals/observation/run.test.ts",
-    "src/evals/cycle/run-part1.test.ts",
-    "src/evals/run/run-chunking.test.ts",
-    "src/evals/packet/batch-write.test.ts",
-    "src/evals/run/hook-turns.test.ts",
-    "src/evals/run/run.test.ts",
-    "src/evals/packet/root.test.ts",
-    "src/evals/cycle/hook-preflight.test.ts",
-    "src/evals/cycle/run-part3.test.ts",
-    "src/evals/report/workspace-smoke.test.ts",
-    "src/evals/runs/stored-evidence.test.ts",
-    "src/evals/run/grading-evidence.test.ts",
-    "src/evals/packet/controlled-input.test.ts",
-    "src/evals/cycle/preflight.test.ts",
-    "src/evals/reader/server.test.ts",
-    "src/evals/packet/configuration-part4.test.ts",
-    "src/evals/cycle/inventory.test.ts",
-    "src/evals/run/grading-input.test.ts",
-    "src/evals/run/run-extra.test.ts",
     "src/entrypoint/stage.test.ts",
     "src/scripts/setup-worktree.test.ts",
     "src/scripts/scaffold-protection.test.ts",
@@ -1161,32 +915,15 @@ test("isProcessHeavyTest and orderLongTailFirst enforce anchored patterns and ra
     longTailOrdered,
   );
 
-  // Leading/trailing anchor guards and character-class boundaries: unranked files must sort after "000-unranked.test.ts".
+  // Leading/trailing anchor guards: unranked files must sort after "000-unranked.test.ts".
   const unrankedPrefixed = longTailOrdered.map((file) => `z/${file}`);
-  const unrankedSuffixed = longTailOrdered
-    .filter((file) => !file.startsWith("src/evals/compare/progress/verbs-"))
-    .map((file) => `${file}.bak`);
+  const unrankedSuffixed = longTailOrdered.map((file) => `${file}.bak`);
   const probeUnranked = [
     "000-unranked.test.ts",
-    "src/evals/cli/verbs/cycle-part2.test.ts",
     ...unrankedPrefixed,
     ...unrankedSuffixed,
   ];
   assert.equal(orderLongTailFirst(probeUnranked)[0], "000-unranked.test.ts");
-
-  // Exact verbs-*.test.ts entries must not match .bak ahead of the fallback verbs- prefix pattern.
-  const sentinel = "src/evals/process/windows-handle-isolation.test.ts";
-  for (const exactVerbs of [
-    "src/evals/compare/progress/verbs-contract.test.ts",
-    "src/evals/compare/progress/verbs-observe-trigger.test.ts",
-    "src/evals/compare/progress/verbs-dispatch-queue.test.ts",
-    "src/evals/compare/progress/verbs-run-cycle.test.ts",
-  ]) {
-    assert.deepEqual(orderLongTailFirst([`${exactVerbs}.bak`, sentinel]), [
-      sentinel,
-      `${exactVerbs}.bak`,
-    ]);
-  }
 });
 
 test("fanOutTestStream marks data-less test:fail events failed", async () => {

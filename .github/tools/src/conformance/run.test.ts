@@ -31,12 +31,7 @@ import {
   withManifestsRepo,
 } from "./testing/manifests-repo.ts";
 import { HOOKS_MOD } from "./testing/repo-repo.ts";
-import {
-  EVAL_RECORD_PATH,
-  remove,
-  withSkillsRepo,
-  writeFile,
-} from "./testing/skills-repo.ts";
+import { withSkillsRepo, writeFile } from "./testing/skills-repo.ts";
 import { writeStandardsBaseline } from "./testing/standards-baseline.ts";
 
 const passing: DomainRun = async () => ({ failures: [] });
@@ -127,133 +122,14 @@ test("the usage text lists all domains and identifies opt-in probes", () => {
   );
 });
 
-const historyWarning =
-  "eval history: no comparison base, checking the snapshot only\n";
-
-test("offline eval contract CLI refuses a PR without its event base even with a local base", async () => {
+test("the registered skills CLI passes a baselined green fixture", async () => {
   await withSkillsRepo(async (root) => {
     writeStandardsBaseline(root);
     writeFile(root, MARKER, "{}\n");
-    const host = fakeHost({
-      env: {
-        GITHUB_EVENT_NAME: "pull_request",
-        GITHUB_SHA: "a".repeat(40),
-        AGX_EVAL_BASE: "b".repeat(40),
-        AGX_CONFORMANCE_EVALS_CLI: path.join(root, "absent.mjs"),
-      },
-    });
-    assert.equal(await main(["skills", "--repo", root], host), 1);
-    assert.equal(
-      host.stderr(),
-      "ERROR skills: audit could not run: eval history: missing PR base or merge\n",
-    );
-  });
-});
-
-test("offline eval contract CLI reports a missing record even with a clean comparison from options", async () => {
-  await withSkillsRepo(async (root) => {
-    writeStandardsBaseline(root);
-    writeFile(root, MARKER, "{}\n");
-    remove(root, EVAL_RECORD_PATH);
-    await withCheckout(async (scratch) => {
-      const script = path.join(scratch, "compare.mjs");
-      writeFileSync(
-        script,
-        `console.log(JSON.stringify({done:true,failures:0}));\n`,
-      );
-      const host = fakeHost({ env: { AGX_CONFORMANCE_EVALS_CLI: script } });
-      assert.equal(await main(["skills", "--repo", root], host), 1);
-      assert.match(
-        host.stderr(),
-        /^FAIL skills \[eval-record-valid\] \.github\/evals\/skills\.yaml: missing/m,
-      );
-      assert.doesNotMatch(host.stderr(), /skipped:|ERROR skills/);
-    });
-  });
-});
-
-test("offline eval contract CLI gives the supplemental runner the run environment", async () => {
-  const scratch = mkdtempSync(path.join(tmpdir(), "agentics-cli-skills-env-"));
-  try {
-    const out = path.join(scratch, "seen.txt");
-    const script = path.join(scratch, "evals-cli.mjs");
-    // The script stands in for the evals CLI: it records a variable only the run's environment holds and prints a clean
-    // stream. With process.env instead, the seam variable is absent too, so the script would never run.
-    writeFileSync(
-      script,
-      `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(out)}, String(process.env.AGX_RUN_ONLY));\nprocess.stdout.write('{"done":true,"failures":0}\\n');\n`,
-    );
-    assert.equal(process.env["AGX_RUN_ONLY"], undefined);
-    assert.equal(process.env["AGX_CONFORMANCE_EVALS_CLI"], undefined);
-    // The green fixture, with its standards baseline written, passes every family before eval-check, so the registered
-    // run reaches the evals runner.
-    await withSkillsRepo(async (root) => {
-      writeStandardsBaseline(root);
-      const marker = path.join(root, MARKER);
-      mkdirSync(path.dirname(marker), { recursive: true });
-      writeFileSync(marker, "{}\n");
-      const argv = ["skills", "--repo", root];
-      const host = fakeHost({
-        env: {
-          AGX_CONFORMANCE_SHORT: "",
-          AGX_CONFORMANCE_EVALS_CLI: script,
-          AGX_RUN_ONLY: "from-options",
-        },
-      });
-      assert.equal(await main(argv, host), 0);
-      assert.equal(host.stdout(), "PASS skills\n");
-      assert.equal(host.stderr(), historyWarning);
-      assert.equal(readFileSync(out, "utf8"), "from-options");
-    });
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-});
-
-test("offline eval contract CLI reports both a missing configured engine and an offline rejection", async () => {
-  await withSkillsRepo(async (root) => {
-    writeStandardsBaseline(root);
-    writeFile(root, MARKER, "{}\n");
-    remove(root, EVAL_RECORD_PATH);
-    const missing = path.join(root, "missing-evals");
-    const host = fakeHost({ env: { AGX_CONFORMANCE_EVALS_CLI: missing } });
-    assert.equal(await main(["skills", "--repo", root], host), 1);
-    assert.equal(host.stdout(), "");
-    assert.match(
-      host.stderr(),
-      /^FAIL skills \[eval-record-valid\] \.github\/evals\/skills\.yaml: missing/m,
-    );
-    assert.ok(
-      host
-        .stderr()
-        .includes(
-          `ERROR skills: audit could not run: skills: evals CLI ${missing} is missing`,
-        ),
-    );
-    assert.doesNotMatch(host.stderr(), /skipped:/);
-  });
-});
-
-test("offline eval contract CLI checks the snapshot with the in-repo engine", async () => {
-  await withSkillsRepo(async (root) => {
-    writeStandardsBaseline(root);
-    writeFile(root, MARKER, "{}\n");
-    const argv = ["skills", "--repo", root];
-    const passing = fakeHost({ env: {} });
-    assert.equal(await main(argv, passing), 0);
-    assert.equal(passing.stdout(), "PASS skills\n");
-    assert.equal(passing.stderr(), historyWarning);
-
-    remove(root, EVAL_RECORD_PATH);
-    const failing = fakeHost({ env: {} });
-    assert.equal(await main(argv, failing), 1);
-    assert.equal(failing.stdout(), "");
-    assert.match(
-      failing.stderr(),
-      /^FAIL skills \[eval-record-valid\] \.github\/evals\/skills\.yaml: missing/m,
-    );
-    assert.doesNotMatch(failing.stderr(), /skipped:/);
-    assert.doesNotMatch(failing.stderr(), /ERROR skills/);
+    const host = fakeHost({ env: {} });
+    assert.equal(await main(["skills", "--repo", root], host), 0);
+    assert.equal(host.stdout(), "PASS skills\n");
+    assert.equal(host.stderr(), "");
   });
 });
 
@@ -284,7 +160,7 @@ test("the skills domain imports its module only when it runs, through a replacea
   });
   assert.equal(seen[0], "/checkout");
   assert.equal(seen[1], quietOptions);
-  assert.deepEqual(seen[2], { evalsInvocation: quietOptions });
+  assert.equal(seen.length, 2);
 });
 
 test("a missing yaml package is a skills audit error that names the install command", async () => {

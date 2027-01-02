@@ -1631,7 +1631,7 @@ test("a link met only while walking skills/triage keeps the link as the cause", 
       },
       () =>
         assert.throws(
-          () => FAMILY.run(root, { families: [], evalsCheck: () => [] }),
+          () => FAMILY.run(root, { families: [] }),
           (error: unknown) => error instanceof Error && error.cause === linked,
         ),
     );

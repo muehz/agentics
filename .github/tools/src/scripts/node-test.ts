@@ -22,7 +22,6 @@ import {
   appendFileSync,
   globSync,
   mkdirSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -158,96 +157,9 @@ export function extraFlags(
   return flags;
 }
 
-const PROCESS_HEAVY_PATTERNS: readonly RegExp[] = [
-  /^src\/evals\/process\//,
-  /^src\/evals\/compare\//,
-  /^src\/evals\/cli\/verbs\//,
-  /^src\/evals\/workspace\//,
-  /^src\/evals\/testing\/(?:owned-process|run-cli)\.test\.ts$/,
-  /^src\/evals\/provider\/(?:windows-native-io|run|stage).*\.test\.ts$/,
-  /^src\/evals\/storage\/(?:posix-root|windows-).*\.test\.ts$/,
-  /^src\/evals\/platform\/(?:testing\/fs-fixtures|windows-).*\.test\.ts$/,
-  /^src\/evals\/cycle\/(?:parallel|source)\.test\.ts$/,
-  /^src\/evals\/dispatch\/probe\.test\.ts$/,
-  /^src\/evals\/run\/launch-progress\.test\.ts$/,
-];
+const PROCESS_HEAVY_PATTERNS: readonly RegExp[] = [];
 
 const LONG_TAIL_PATTERNS: readonly RegExp[] = [
-  // Ordered by measured Windows CI duration so single-runner scheduling starts
-  // long tails first and 3-way round-robin sharding balances each shard evenly.
-  // posix-root.test.ts sits ahead of verbs-dispatch-queue.test.ts (for POSIX)
-  // while offsetting run.test.ts on Windows where posix-root skips immediately.
-  /^src\/evals\/process\/windows-startup\.test\.ts$/,
-  /^src\/evals\/cycle\/source\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/run\.test\.ts$/,
-  /^src\/evals\/process\/windows\.test\.ts$/,
-  /^src\/evals\/process\/testing\/windows-containment\.test\.ts$/,
-  /^src\/evals\/storage\/posix-root\.test\.ts$/,
-  /^src\/evals\/process\/testing\/windows-containment-checkpoint\.test\.ts$/,
-  /^src\/evals\/compare\/progress\/verbs-contract\.test\.ts$/,
-  /^src\/evals\/compare\/progress\/verbs-observe-trigger\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/stamps\.test\.ts$/,
-  /^src\/evals\/compare\/progress\/verbs-dispatch-queue\.test\.ts$/,
-  /^src\/evals\/compare\/progress\/verbs-run-cycle\.test\.ts$/,
-  /^src\/evals\/process\/testing\/windows-containment-reserved\.test\.ts$/,
-  /^src\/evals\/process\/resolve\.test\.ts$/,
-  /^src\/evals\/process\/windows-fidelity\.test\.ts$/,
-  /^src\/evals\/workspace\/hooks-acceptance\.test\.ts$/,
-  /^src\/evals\/workspace\/stage-capture-checks\.test\.ts$/,
-  /^src\/evals\/compare\/shims\/shim-reader\.test\.ts$/,
-  /^src\/evals\/process\/testing\/windows-containment-outbound-witness\.test\.ts$/,
-  /^src\/evals\/process\/windows-concurrent\.test\.ts$/,
-  /^src\/evals\/storage\/windows-publication\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/cycle-part1\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/decide\.test\.ts$/,
-  /^src\/evals\/platform\/testing\/fs-fixtures\.test\.ts$/,
-  /^src\/evals\/workspace\/bundled-workspace-fixtures\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/view\.test\.ts$/,
-  /^src\/evals\/workspace\/hook-bridge\.test\.ts$/,
-  /^src\/evals\/compare\/run-scenario\.test\.ts$/,
-  /^src\/evals\/provider\/windows-native-io\.test\.ts$/,
-  /^src\/evals\/dispatch\/probe\.test\.ts$/,
-  /^src\/evals\/platform\/windows-file-identity\.test\.ts$/,
-  /^src\/evals\/process\/windows-backup\.test\.ts$/,
-  /^src\/evals\/testing\/owned-process\.test\.ts$/,
-  /^src\/evals\/workspace\/integration\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/quality\.test\.ts$/,
-  /^src\/evals\/process\/testing\/windows-containment-inbound\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/dispatch\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/run-progress\.test\.ts$/,
-  /^src\/evals\/process\/windows-handle-isolation\.test\.ts$/,
-  /^src\/evals\/compare\/progress\/verbs-/,
-  /^src\/evals\/cli\/verbs\/cycle-part[345]\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/.*-progress\.test\.ts$/,
-  /^src\/evals\/process\/testing\/windows-containment.*\.test\.ts$/,
-  /^src\/evals\/process\/windows.*\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/queue\.test\.ts$/,
-  /^src\/evals\/cli\/verbs\/settings\.test\.ts$/,
-  // Heaviest pure-logic suites (ordered so fast-group shards balance too).
-  // The parts of one split suite stay first and adjacent, so that four shards each take one.
-  /^src\/evals\/report\/coverage-selection-\d\.test\.ts$/,
-  /^src\/evals\/baseline\/baseline\.test\.ts$/,
-  /^src\/evals\/packet\/golden\.test\.ts$/,
-  /^src\/evals\/packet\/legacy-part3\.test\.ts$/,
-  /^src\/evals\/observation\/run\.test\.ts$/,
-  /^src\/evals\/cycle\/run-part1\.test\.ts$/,
-  /^src\/evals\/run\/run-chunking\.test\.ts$/,
-  /^src\/evals\/packet\/batch-write\.test\.ts$/,
-  /^src\/evals\/run\/hook-turns\.test\.ts$/,
-  /^src\/evals\/run\/run\.test\.ts$/,
-  /^src\/evals\/packet\/root\.test\.ts$/,
-  /^src\/evals\/cycle\/hook-preflight\.test\.ts$/,
-  /^src\/evals\/cycle\/run-part3\.test\.ts$/,
-  /^src\/evals\/report\/workspace-smoke\.test\.ts$/,
-  /^src\/evals\/runs\/stored-evidence\.test\.ts$/,
-  /^src\/evals\/run\/grading-evidence\.test\.ts$/,
-  /^src\/evals\/packet\/controlled-input\.test\.ts$/,
-  /^src\/evals\/cycle\/preflight\.test\.ts$/,
-  /^src\/evals\/reader\/server\.test\.ts$/,
-  /^src\/evals\/packet\/configuration-part4\.test\.ts$/,
-  /^src\/evals\/cycle\/inventory\.test\.ts$/,
-  /^src\/evals\/run\/grading-input\.test\.ts$/,
-  /^src\/evals\/run\/run.*\.test\.ts$/,
   // Heaviest tools suites, ordered by measured CI duration on Linux and Windows, so that single-runner
   // test:tools starts the long tails first and the sharded CI runs deal them to different shards.
   /^src\/entrypoint\/stage\.test\.ts$/,
@@ -615,20 +527,6 @@ function coverageReportPath(
   return path.join(directory, `${group}.lcov`);
 }
 
-/** Sums the records node writes separately for each loaded instance of one module. */
-async function coalesceCoverageReport(file: string): Promise<void> {
-  let text: string;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    // Whoever merges the reports names a report that node never wrote.
-    return;
-  }
-  const { coalesceReport } = await import("./ci-evals-coverage.ts");
-  const coalesced = coalesceReport(text);
-  if (coalesced !== undefined) writeFileSync(file, coalesced);
-}
-
 /** Runs groups in order, stopping at the first failure, and writes the summary if one was requested. */
 async function runGroups(
   groups: readonly TestGroup[],
@@ -672,14 +570,6 @@ async function runGroups(
       coveragePath: coverage,
     });
     exitCode = runResult.exitCode;
-    if (coverage) {
-      try {
-        await coalesceCoverageReport(coverage);
-      } catch (error) {
-        console.error(`could not finish the coverage report: ${String(error)}`);
-        exitCode ||= 1;
-      }
-    }
     const { summary } = runResult;
     if (summary) summaries.push(summary);
     results.push({ name, files, exitCode, reported: summary !== undefined });
@@ -735,23 +625,8 @@ async function main(patterns: string[]): Promise<number> {
   }
   const files = expandPatterns(patterns);
   const partitioned = partitionTestFiles(files);
-  const scriptsOnly =
-    files.length > 0 &&
-    files.every((file) =>
-      normalizeRelative(file).startsWith("src/evals/scripts/"),
-    );
-  if (scriptsOnly && shard && shard.index !== 1) {
-    console.error(
-      `[shard ${shard.index}/${shard.total}] skipping scripts suite (owned by shard 1/${shard.total})`,
-    );
-    return runGroups([], shard, summaryPath, coverageDir);
-  }
-  const fast = scriptsOnly
-    ? partitioned.fast
-    : selectShard(partitioned.fast, shard);
-  const heavy = scriptsOnly
-    ? partitioned.heavy
-    : selectShard(partitioned.heavy, shard);
+  const fast = selectShard(partitioned.fast, shard);
+  const heavy = selectShard(partitioned.heavy, shard);
   if (shard && files.length > 0 && fast.length === 0 && heavy.length === 0) {
     console.error(
       `[shard ${shard.index}/${shard.total}] no files assigned in this shard`,

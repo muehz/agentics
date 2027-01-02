@@ -7,11 +7,10 @@
 // skill through the hook guard, so a skill change feeds the hooks shard.
 // Skill-only changes receive the always-on conformance and skill example checks
 // rather than the whole TypeScript suites. Real-tree integration tests run on full
-// backstops. The evals area is eval data (banks, the eval record, fixtures),
-// which the tools tests read; the in-repo eval engine under
-// .github/tools/src/evals/ has its own dedicated CI workflows (test-evals.yml and
-// test-evals-native.yml). The race job needs only a change to the hooks themselves:
-// the sweep is deterministic, so a skill change adds no race risk.
+// backstops. The evals area holds declarative Promptfoo workspace suites,
+// fixtures, and consistency checks that the tools tests validate offline. The
+// race job needs only a change to the hooks themselves: the sweep is
+// deterministic, so a skill change adds no race risk.
 //
 // A pull request that changes only the Markdown under docs/ or skills/ never
 // reaches this table: ci-scope.ts classifies it as asset-only.

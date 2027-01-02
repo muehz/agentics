@@ -22,15 +22,15 @@ supported coding tool. It ships no MCP server configuration: which MCP servers t
 ├── .github/
 │   ├── plugin/             # Copilot CLI manifest
 │   ├── tools/              # Maintainer TypeScript, not shipped
-│   ├── evals/              # Eval banks and results (data only)
+│   ├── evals/              # Promptfoo suites, fixtures, consistency tests, and holdouts
 │   ├── actions/, release/  # CI actions and release configuration
 │   ├── scripts/            # cloud-setup.sh
 │   └── workflows/          # CI, release, backlog grooming, reminders
 └── docs/                   # Guide, surfaces, ADRs, maintainer procedures, work items (specs/)
 ```
 
-Under `.github/tools/src/`, `plugin/` is the setup and validate CLI, `conformance/` the repository rules, `evals/` the
-eval engine, `release/` the release command, and `boundaries/` the area check.
+Under `.github/tools/src/`, `plugin/` is the setup and validate CLI, `conformance/` the repository rules, `promptfoo/`
+the Promptfoo fixture and assertion helpers, `release/` the release command, and `boundaries/` the area check.
 
 `AGENTS.md` is the guidance file for AI assistants. The repository keeps no `CLAUDE.md`, because Claude Code would read
 it instead of `AGENTS.md`.
@@ -117,12 +117,12 @@ the first found (project skills override plugins), and VS Code documents no rule
 
 The repository has four areas. A check fails when one reaches where it shouldn't.
 
-| Area     | Directory       | May depend on                                                       |
-| -------- | --------------- | ------------------------------------------------------------------- |
-| `hooks`  | `hooks`         | No Go module, ever                                                  |
-| `evals`  | `.github/evals` | Data only, no code (the engine lives in `tools`)                    |
-| `tools`  | `.github/tools` | No other area                                                       |
-| `skills` | `skills`        | Skill scripts use only Node built-ins and their own skill directory |
+| Area     | Directory       | May depend on                                                                   |
+| -------- | --------------- | ------------------------------------------------------------------------------- |
+| `hooks`  | `hooks`         | No Go module, ever                                                              |
+| `evals`  | `.github/evals` | Promptfoo configs, fixtures, and eval data (TypeScript helpers live in `tools`) |
+| `tools`  | `.github/tools` | No other area                                                                   |
+| `skills` | `skills`        | Skill scripts use only Node built-ins and their own skill directory             |
 
 | Rule                 | Fails when                                                                                                         |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -163,8 +163,8 @@ Build verification and published-install compatibility stay separate:
   before ordinary PR checks can pass.
 
 CI picks test suites from the areas a change touches, using `.github/tools/src/scripts/ci-areas.ts`. Uncertain or
-unrecognized changes run everything. Skills count toward the hook tests, which read real skill files. The eval engine
-has its own `test-evals.yml` and `test-evals-native.yml` workflows. CI never runs paid model evaluations.
+unrecognized changes run everything. Skills count toward the hook tests, which read real skill files. CI never runs paid
+model evaluations.
 
 ## Releases
 

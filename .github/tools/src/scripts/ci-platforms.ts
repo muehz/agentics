@@ -2,10 +2,7 @@
  * CI receipt contracts and the inventory check that compares receipts with a roster.
  *
  * The weekly platform receipt, its validator and its roster are the defaults.
- * The native eval-engine receipt is a second contract: its type and validator
- * live here, and its roster, writer and engine-only checks live in
- * `ci-evals-native.ts`, which passes them to the shared inventory and download
- * checks. This module and its local dependencies run without npm packages before
+ * This module and its local dependencies run without npm packages before
  * `npm ci`.
  */
 
@@ -52,34 +49,6 @@ export interface PlatformInventoryIssue {
     | "malformed";
   identity: string;
   message: string;
-}
-
-/** Test counts for one test file, as the test launcher's summary document records them. */
-export interface EngineFileCounts {
-  passed: number;
-  failed: number;
-  skipped: number;
-}
-
-/**
- * Flat JSON record written once per native eval-engine leg. `runnerOs` and
- * `runnerArch` are what the runner reported, `files` is keyed as the test
- * launcher's summary document keys it, and `error` is empty unless the writer
- * could not trust the summary document.
- */
-export interface EngineReceipt extends PlatformReceipt {
-  commit: string;
-  event: string;
-  runnerOs: string;
-  runnerArch: string;
-  executed: number;
-  passed: number;
-  failed: number;
-  skipped: number;
-  todo: number;
-  skipReasons: Record<string, number>;
-  files: Record<string, EngineFileCounts>;
-  error: string;
 }
 
 /** Words that name a roster's legs, receipts and artifacts in inventory errors. */
@@ -208,27 +177,6 @@ const DECIMAL = /^[1-9][0-9]*$/u;
 const LABEL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const CONCLUSIONS = new Set(["success", "failure", "cancelled", "skipped"]);
 
-const ENGINE_FIELDS = [
-  ...RECEIPT_FIELDS,
-  "commit",
-  "event",
-  "runnerOs",
-  "runnerArch",
-  "executed",
-  "passed",
-  "failed",
-  "skipped",
-  "todo",
-  "skipReasons",
-  "files",
-  "error",
-] as const;
-const FILE_COUNT_FIELDS = ["passed", "failed", "skipped"] as const;
-const COMMIT = /^[0-9a-f]{40}$/u;
-const EVENT = /^[a-z]+(?:_[a-z]+)*$/u;
-const RUNNER_OS = /^[A-Za-z0-9]+$/u;
-const RUNNER_ARCH = /^[a-z0-9]+$/u;
-
 /** Key that distinguishes every identity field, including empty ones. */
 export function platformIdentityKey(identity: PlatformIdentity): string {
   return IDENTITY_FIELDS.map((field) => identity[field]).join("/");
@@ -302,66 +250,7 @@ export function isPlatformReceipt(value: unknown): value is PlatformReceipt {
   );
 }
 
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isCountRecord(value: unknown): value is Record<string, number> {
-  return (
-    isRecord(value) &&
-    Object.entries(value).every(([key, count]) => key !== "" && isCount(count))
-  );
-}
-
-function isFileCounts(value: unknown): value is EngineFileCounts {
-  return (
-    isRecord(value) &&
-    Object.keys(value).length === FILE_COUNT_FIELDS.length &&
-    FILE_COUNT_FIELDS.every(
-      (field) => Object.hasOwn(value, field) && isCount(value[field]),
-    )
-  );
-}
-
-function matches(pattern: RegExp, value: unknown): value is string {
-  return typeof value === "string" && pattern.test(value);
-}
-
-/**
- * Validate decoded JSON before a native eval-engine receipt can count toward
- * its inventory. A commit that is not 40 lowercase hex characters makes the
- * receipt malformed, and the totals must agree: executed is passed plus failed.
- */
-export function isEngineReceipt(value: unknown): value is EngineReceipt {
-  return (
-    isRecord(value) &&
-    Object.keys(value).length === ENGINE_FIELDS.length &&
-    ENGINE_FIELDS.every((field) => Object.hasOwn(value, field)) &&
-    isIdentity(value) &&
-    isDecimal(value.run) &&
-    isDecimal(value.attempt) &&
-    typeof value.conclusion === "string" &&
-    CONCLUSIONS.has(value.conclusion) &&
-    matches(COMMIT, value.commit) &&
-    matches(EVENT, value.event) &&
-    matches(RUNNER_OS, value.runnerOs) &&
-    matches(RUNNER_ARCH, value.runnerArch) &&
-    isCount(value.executed) &&
-    isCount(value.passed) &&
-    isCount(value.failed) &&
-    isCount(value.skipped) &&
-    isCount(value.todo) &&
-    value.executed === value.passed + value.failed &&
-    isCountRecord(value.skipReasons) &&
-    isRecord(value.files) &&
-    Object.entries(value.files).every(
-      ([file, counts]) => file !== "" && isFileCounts(counts),
-    ) &&
-    typeof value.error === "string"
-  );
-}
-
-/** The 13-leg weekly platform roster, which the inventory checks by default. */
+/** The weekly platform roster, which the inventory checks by default. */
 export const WEEKLY_PLATFORM_ROSTER: ReceiptRoster = {
   identities: WEEKLY_IDENTITIES,
   isReceipt: isPlatformReceipt,

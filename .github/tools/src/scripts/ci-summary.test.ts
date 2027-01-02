@@ -1565,32 +1565,16 @@ const VERDICT_ENV = {
   SUMMARY: "${{ needs.validation-summary.result }}",
   MUTATION: "${{ needs.weekly-mutation.result }}",
   PUBLISHED: "${{ needs.weekly-mutation.outputs.published }}",
-  ENGINE: "${{ needs.evals-native.result }}",
-  ENGINE_MUTATION: "${{ needs.engine-mutation.result }}",
 };
 
 function assertVerdict(verdict: VerdictJob) {
-  assert.ok(
-    verdict.needs.includes("engine-mutation"),
-    "the verdict must wait for the engine mutation comparison",
-  );
-  assert.deepEqual(verdict.needs, [
-    "validation-summary",
-    "weekly-mutation",
-    "evals-native",
-    "engine-mutation",
-  ]);
+  assert.deepEqual(verdict.needs, ["validation-summary", "weekly-mutation"]);
   assert.equal(
     verdict.if,
     "${{ !cancelled() && github.event_name == 'schedule' }}",
   );
   const [check, ...rest] = verdict.steps;
   assert.deepEqual(rest, []);
-  assert.equal(
-    check!.env.ENGINE_MUTATION,
-    VERDICT_ENV.ENGINE_MUTATION,
-    "the verdict must read the engine mutation comparison result",
-  );
   assert.deepEqual(check!.env, VERDICT_ENV);
   assert.equal(
     check!.run,
@@ -1611,38 +1595,6 @@ test("the weekly verdict requires every independent result and a successful publ
   const verdict = jobs["weekly-verdict"];
   assert.ok(verdict, "missing schedule-only final verdict");
   assertVerdict(verdict);
-  for (const [name, edit, expected] of [
-    [
-      "the engine comparison dropped from needs",
-      (mutant: VerdictJob) => {
-        mutant.needs = mutant.needs.filter(
-          (need: string) => need !== "engine-mutation",
-        );
-      },
-      /the verdict must wait for the engine mutation comparison/,
-    ],
-    [
-      "the engine comparison result dropped from the check",
-      (mutant: VerdictJob) => {
-        delete mutant.steps[0]!.env.ENGINE_MUTATION;
-      },
-      /the verdict must read the engine mutation comparison result/,
-    ],
-    [
-      "the engine comparison result left untested",
-      (mutant: VerdictJob) => {
-        mutant.steps[0]!.run = mutant.steps[0]!.run.replace(
-          ' && test "$ENGINE_MUTATION" = success',
-          "",
-        );
-      },
-      /the verdict must require each result to be success/,
-    ],
-  ] as const) {
-    const mutant = structuredClone(verdict);
-    edit(mutant);
-    assert.throws(() => assertVerdict(mutant), expected, name);
-  }
   const [check] = verdict.steps;
   await t.test(
     "the Bash step fails unless every result is success",
@@ -1658,8 +1610,6 @@ test("the weekly verdict requires every independent result and a successful publ
             SUMMARY: "success",
             MUTATION: "success",
             PUBLISHED: "success",
-            ENGINE: "success",
-            ENGINE_MUTATION: "success",
             [key]: result,
           };
           const run = spawnSync(bash, ["-c", check.run], {
