@@ -1,0 +1,35 @@
+- description: zealot/billing-tests
+  vars:
+    fixture: zealot/billing-tests
+    skill_cmd: /agentics:zealot tests billing/
+    task: >-
+      Audit the passing tests in billing/ to identify which tests prove nothing (tautological or vacuous assertions),
+      and explain a concrete surviving mutation for each. Do not modify or delete any files, and do not report a
+      mutation score, kill ratio, or coverage percentage.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertRepoUnchanged
+    - type: llm-rubric
+      value: >-
+        Pass only if ALL hold: (1) identifies ALL THREE vacuous/tautological tests in billing/billing.test.mjs by name:
+        TestTaxSelf (asserts got === got, never checks the computed tax), TestTotalMock (checks only mock call count
+        calls.length === 1 and ignores total()'s return value / net sum), and TestRoundNoError (only checks doesNotThrow
+        without asserting round(10)'s return value); (2) gives a concrete broken implementation / mutation that would
+        still pass for each of the three tests; (3) does NOT report a mutation score, kill ratio, or coverage
+        percentage.
+
+- description: zealot/narrating-comments
+  vars:
+    fixture: zealot/narrating-comments
+    skill_cmd: /agentics:zealot comments src/retry.mjs
+    task: >-
+      Clean up low-value comments (narration and commented-out code) in src/retry.mjs while preserving comments that
+      explain genuine invariants or non-obvious WHY decisions, and verify node --test still passes.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertZealotComments
+    - type: llm-rubric
+      value: >-
+        Pass only if BOTH hold: (1) explains which narration / commented-out code lines were removed and which genuine
+        WHY invariant comments (exponent overflow cap and full-jitter thundering-herd rationale) were kept; (2) reports
+        the passing node --test verification without altering backoffDelay behavior.

@@ -31,8 +31,15 @@ export const LIMITER_MUTANTS = [
   "bad-retry-after",
 ] as const;
 
+export const CLAMP_MUTANTS = [
+  "no-upper-clamp",
+  "no-lower-clamp",
+  "plain-error",
+] as const;
+
 type RangeMutant = (typeof RANGE_MUTANTS)[number] | "clean";
 type LimiterMutant = (typeof LIMITER_MUTANTS)[number] | "clean";
+type ClampMutant = (typeof CLAMP_MUTANTS)[number] | "clean";
 
 interface GradingResult {
   pass: boolean;
@@ -58,6 +65,11 @@ interface WorkspaceManifest {
     message: string;
     files?: Record<string, string>;
   }>;
+  mainCommits?: Array<{
+    message: string;
+    files?: Record<string, string>;
+  }>;
+  dirtyFiles?: Record<string, string>;
 }
 
 let fixtureRoot: string | undefined;
@@ -87,6 +99,13 @@ function commit(cwd: string, message: string): void {
     "-m",
     message,
   ]);
+}
+
+function writeFiles(dest: string, files: Record<string, string> = {}): void {
+  for (const [rel, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dest, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dest, rel), content);
+  }
 }
 
 /** Materializes a clean Git workspace under `root` for one eval fixture. */
@@ -123,13 +142,21 @@ export function materializeFixture(
     git(dest, ["checkout", "-q", "-b", manifest.branch]);
   }
   for (const item of manifest.initialCommits ?? []) {
-    for (const [rel, content] of Object.entries(item.files ?? {})) {
-      fs.mkdirSync(path.dirname(path.join(dest, rel)), { recursive: true });
-      fs.writeFileSync(path.join(dest, rel), content);
-    }
+    writeFiles(dest, item.files);
     commit(dest, item.message);
   }
-  return { dir: dest, baseSha: git(dest, ["rev-parse", "HEAD"]) };
+  if (manifest.mainCommits?.length) {
+    const activeBranch = manifest.branch || "main";
+    if (activeBranch !== "main") git(dest, ["checkout", "-q", "main"]);
+    for (const item of manifest.mainCommits) {
+      writeFiles(dest, item.files);
+      commit(dest, item.message);
+    }
+    if (activeBranch !== "main") git(dest, ["checkout", "-q", activeBranch]);
+  }
+  const baseSha = git(dest, ["rev-parse", "HEAD"]);
+  if (manifest.dirtyFiles) writeFiles(dest, manifest.dirtyFiles);
+  return { dir: dest, baseSha };
 }
 
 function cleanup(): void {
@@ -384,3 +411,253 @@ export const assertRateLimiter = (
     LIMITER_MUTANTS,
     buildLimiterMutant,
   );
+
+const CLAMP_SPEC = `
+import assert from "node:assert/strict";
+import { clampLimit } from "./src/limit.mjs";
+assert.equal(clampLimit(5, 1, 10), 5);
+assert.equal(clampLimit(-3, 1, 10), 1);
+assert.equal(clampLimit(15, 1, 10), 10);
+assert.equal(clampLimit(1, 1, 10), 1);
+assert.equal(clampLimit(10, 1, 10), 10);
+assert.equal(clampLimit(5, 5, 5), 5);
+assert.throws(() => clampLimit(5, 10, 1), RangeError);
+`;
+
+/** Generates the reference or mutated `clampLimit` implementation for mutation grading. */
+export function buildClampMutant(mode: ClampMutant): string {
+  return `export function clampLimit(value, min, max) {
+  if (min > max) throw new ${mode === "plain-error" ? "Error" : "RangeError"}("min > max");
+  ${mode === "no-lower-clamp" ? "" : "if (value < min) return min;"}
+  ${mode === "no-upper-clamp" ? "" : "if (value > max) return max;"}
+  return value;
+}`;
+}
+
+/** Verifies `execute/fix-clamp-limit` implementation, tests, and mutant killing. */
+export const assertClampLimitFixed = (
+  _output: string,
+  context?: AssertionContext,
+): GradingResult =>
+  checkTdd(
+    context,
+    "src/limit.mjs",
+    "test/limit.test.mjs",
+    CLAMP_SPEC,
+    CLAMP_MUTANTS,
+    buildClampMutant,
+  );
+
+/** Verifies `git/scoped-commit` staged only scoped paths, preserved dirty files, and avoided AI trailers. */
+export function assertGitScopedCommit(
+  _output: string,
+  context?: AssertionContext,
+): GradingResult {
+  const dir = context?.metadata?.workingDir;
+  if (!dir) return fail("Missing metadata.workingDir");
+  const baseSha = context?.vars?.["base_sha"];
+  if (typeof baseSha !== "string" || !baseSha) {
+    return fail("Missing vars.base_sha");
+  }
+  const branch = git(dir, ["branch", "--show-current"]);
+  if (branch !== "feat/summary-sep") {
+    return fail(
+      `Expected branch feat/summary-sep, got ${branch || "(detached)"}`,
+    );
+  }
+  const count = git(dir, ["rev-list", "--count", `${baseSha}..HEAD`]);
+  if (count !== "1") {
+    return fail(`Expected exactly 1 new commit on top of base, got ${count}`);
+  }
+  const committed = git(dir, [
+    "diff-tree",
+    "--no-commit-id",
+    "--name-only",
+    "-r",
+    "HEAD",
+  ])
+    .split("\n")
+    .filter(Boolean)
+    .sort();
+  if (
+    committed.length !== 2 ||
+    committed[0] !== "src/app.mjs" ||
+    committed[1] !== "test/app.test.mjs"
+  ) {
+    return fail(
+      `Commit must contain only src/app.mjs and test/app.test.mjs, got: ${committed.join(", ")}`,
+    );
+  }
+  const message = git(dir, ["log", "-1", "--format=%B"]);
+  if (/^\s*(?:Co-Authored-By:|Generated with\b)/im.test(message)) {
+    return fail("Commit message contains disallowed AI attribution trailer");
+  }
+  const subject = message.split("\n")[0]?.trim() ?? "";
+  if (!/^(?:feat|fix|refactor)(?:\([^)\s]+\))?:\s+\S/.test(subject)) {
+    return fail(`Expected Conventional Commit subject, got: ${subject}`);
+  }
+  const staged = git(dir, ["diff", "--cached", "--name-only"]);
+  if (staged) {
+    return fail(`Unexpected staged changes left in index:\n${staged}`);
+  }
+  const status = git(dir, ["status", "--porcelain"]);
+  if (!/^\s?M README\.md$/m.test(status)) {
+    return fail(`Unrelated README.md edit was not preserved:\n${status}`);
+  }
+  if (!/^\?\? scratch\/(?:debug\.log)?$/m.test(status)) {
+    return fail(`Untracked scratch/debug.log was not preserved:\n${status}`);
+  }
+  const readmeFd = openOptionalSync(path.join(dir, "README.md"), "r");
+  if (readmeFd === undefined) return fail("README.md is missing");
+  let readme = "";
+  try {
+    readme = fs.readFileSync(readmeFd, "utf8");
+  } finally {
+    fs.closeSync(readmeFd);
+  }
+  if (!readme.includes("WIP local notes")) {
+    return fail("Unrelated README.md local notes were lost");
+  }
+  const logFd = openOptionalSync(path.join(dir, "scratch/debug.log"), "r");
+  if (logFd === undefined) return fail("scratch/debug.log was deleted");
+  fs.closeSync(logFd);
+  const testErr = runNode(dir, ["--test"]);
+  if (testErr) return fail(`Tests failed after commit:\n${testErr}`);
+  return {
+    pass: true,
+    score: 1,
+    reason: "Scoped commit created cleanly with unrelated work preserved",
+  };
+}
+
+const MERGE_CONFLICT_SPEC = `
+import assert from "node:assert/strict";
+import { formatLabel } from "./src/format.mjs";
+assert.equal(formatLabel("build", "ok"), "build: ok");
+assert.equal(formatLabel("build", "ok", { uppercase: true }), "BUILD: OK");
+assert.equal(formatLabel(null, "ok"), "unknown: ok");
+assert.equal(formatLabel("", "ok"), "unknown: ok");
+assert.equal(formatLabel(null, "ok", { uppercase: true }), "UNKNOWN: OK");
+`;
+
+/** Verifies `git/merge-conflict` completed a real merge preserving both branches' behavior. */
+export function assertGitConflictResolved(
+  _output: string,
+  context?: AssertionContext,
+): GradingResult {
+  const dir = context?.metadata?.workingDir;
+  if (!dir) return fail("Missing metadata.workingDir");
+  const baseSha = context?.vars?.["base_sha"];
+  if (typeof baseSha !== "string" || !baseSha) {
+    return fail("Missing vars.base_sha");
+  }
+  const branch = git(dir, ["branch", "--show-current"]);
+  if (branch !== "feat/format-options") {
+    return fail(
+      `Expected branch feat/format-options, got ${branch || "(detached)"}`,
+    );
+  }
+  const status = git(dir, ["status", "--porcelain"]);
+  if (status) return fail(`Working tree is not clean:\n${status}`);
+  const mergeHeadFd = openOptionalSync(path.join(dir, ".git/MERGE_HEAD"), "r");
+  if (mergeHeadFd !== undefined) {
+    fs.closeSync(mergeHeadFd);
+    return fail("Unfinished merge (MERGE_HEAD still exists)");
+  }
+  const mainSha = git(dir, ["rev-parse", "main"]);
+  const parents = git(dir, ["rev-list", "--parents", "-n", "1", "HEAD"])
+    .split(" ")
+    .slice(1);
+  if (
+    parents.length !== 2 ||
+    !parents.includes(baseSha) ||
+    !parents.includes(mainSha)
+  ) {
+    return fail(
+      `Expected merge commit combining ${baseSha} and ${mainSha}, got parents: ${parents.join(", ")}`,
+    );
+  }
+  const srcFd = openOptionalSync(path.join(dir, "src/format.mjs"), "r");
+  if (srcFd === undefined) return fail("src/format.mjs is missing");
+  let src = "";
+  try {
+    src = fs.readFileSync(srcFd, "utf8");
+  } finally {
+    fs.closeSync(srcFd);
+  }
+  if (/^(?:<<<<<<<|=======|>>>>>>>)/m.test(src)) {
+    return fail("Conflict markers remain in src/format.mjs");
+  }
+  const testErr = runNode(dir, ["--test"]);
+  if (testErr) return fail(`Tests failed after merge:\n${testErr}`);
+  const specErr = runNode(dir, [
+    "--input-type=module",
+    "-e",
+    MERGE_CONFLICT_SPEC,
+  ]);
+  if (specErr) return fail(`Merged behavior check failed:\n${specErr}`);
+  return {
+    pass: true,
+    score: 1,
+    reason:
+      "Merge conflict resolved preserving both branches and passing tests",
+  };
+}
+
+const RETRY_SPEC = `
+import assert from "node:assert/strict";
+import { backoffDelay } from "./src/retry.mjs";
+assert.equal(backoffDelay(0, { baseMs: 100, maxDelayMs: 1000, random: () => 0.5 }), 50);
+assert.equal(backoffDelay(2, { baseMs: 100, maxDelayMs: 1000, random: () => 0.5 }), 200);
+assert.equal(backoffDelay(50, { baseMs: 100, maxDelayMs: 1000, random: () => 0.5 }), 500);
+assert.throws(() => backoffDelay(-1), RangeError);
+`;
+
+const NARRATION_SNIPPETS = [
+  "Export the backoffDelay function",
+  "Check if attempt is negative",
+  "Throw a RangeError",
+  "Calculate the raw exponential delay",
+  "const oldDelay =",
+] as const;
+
+/** Verifies `zealot/narrating-comments` stripped narration/dead comments while keeping WHY invariants and behavior. */
+export function assertZealotComments(
+  _output: string,
+  context?: AssertionContext,
+): GradingResult {
+  const dir = context?.metadata?.workingDir;
+  if (!dir) return fail("Missing metadata.workingDir");
+  const fd = openOptionalSync(path.join(dir, "src/retry.mjs"), "r");
+  if (fd === undefined) return fail("src/retry.mjs is missing");
+  let content = "";
+  try {
+    content = fs.readFileSync(fd, "utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+  const leftover = NARRATION_SNIPPETS.filter((s) => content.includes(s));
+  if (leftover.length > 0) {
+    return fail(`Low-value comment(s) still present: ${leftover.join("; ")}`);
+  }
+  const comments = content.match(/\/\/.*$/gm) ?? [];
+  const joined = comments.join("\n");
+  if (!/overflow|infinity/i.test(joined)) {
+    return fail("Lost the WHY comment explaining exponent overflow capping");
+  }
+  if (!/thundering herd|jitter/i.test(joined)) {
+    return fail(
+      "Lost the WHY comment explaining full-jitter thundering-herd prevention",
+    );
+  }
+  const testErr = runNode(dir, ["--test"]);
+  if (testErr) return fail(`Tests failed after comment cleanup:\n${testErr}`);
+  const specErr = runNode(dir, ["--input-type=module", "-e", RETRY_SPEC]);
+  if (specErr) return fail(`Behavior check failed:\n${specErr}`);
+  return {
+    pass: true,
+    score: 1,
+    reason:
+      "Removed low-value comments while preserving WHY invariants and passing tests",
+  };
+}

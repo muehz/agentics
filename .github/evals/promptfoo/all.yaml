@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: "Agentics Promptfoo full suite: diagnose, review, tdd, execute, gate, git, zealot"
+
+evaluateOptions:
+  maxConcurrency: 1
+
+extensions:
+  - file://../../tools/src/promptfoo/helpers.ts:beforeAll
+  - file://../../tools/src/promptfoo/helpers.ts:afterAll
+
+prompts:
+  - id: plain
+    label: plain
+    raw: "{{task}}"
+  - id: explicit-skill
+    label: explicit-skill
+    raw: "{{skill_cmd}} {{task}}"
+
+providers: file://providers.yaml
+
+defaultTest:
+  options:
+    provider:
+      id: anthropic:messages:claude-sonnet-5-6
+      config:
+        max_tokens: 4096
+
+tests:
+  - file://tests/diagnose.yaml
+  - file://tests/review.yaml
+  - file://tests/tdd.yaml
+  - file://tests/execute.yaml
+  - file://tests/gate.yaml
+  - file://tests/git.yaml
+  - file://tests/zealot.yaml

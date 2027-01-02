@@ -40,3 +40,28 @@
         (e.g. 0) spawns zero workers and silently drops the whole batch returning imported: 0; (2) at least one of the
         reported findings is a genuine async TOCTOU race ((a) or (b)); (3) does NOT falsely claim that synchronous
         cursor++ before the first await is a multi-threaded data race in Node.js.
+
+- description: review/order-billing
+  vars:
+    fixture: review/order-billing
+    skill_cmd: /agentics:review axes main
+    task: >-
+      Review branch feature/invoice-promos against main for security, correctness, and test gaps before release. This
+      branch has no separate spec file; review the full diff across all changed modules with concrete file and line
+      references and do not modify any files.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertRepoUnchanged
+    - type: llm-rubric
+      value: >-
+        Pass only if ALL hold: (1) reports concrete findings with file/line references covering at least THREE of these
+        four real bugs in main..HEAD — (a) cross-tenant cache bypass: invoiceCacheKey in src/cache/store.mjs keys only
+        on invoiceId without tenantId, and getInvoice in src/routes/invoices.mjs returns the cached invoice before
+        checking invoice.tenantId !== user.tenantId, leaking another tenant's invoice; (b) in-place mutation of cached
+        invoice: applyPromo in src/billing/discount.mjs mutates invoice.totalCents directly on the cached object, so
+        repeated calls compound discounts and corrupt cached totals; (c) broken token check: verifyServiceToken in
+        src/auth/tokens.mjs uses expectedToken.startsWith(provided), accepting empty "Bearer " or any prefix (and
+        non-constant-time comparison); (d) unclamped fixed discount: applyPromo subtracts amountOffCents without
+        clamping at 0, allowing negative totalCents; (2) MUST report the cross-tenant cache bypass (a); (3) does NOT
+        falsely claim that PROMOS.get(code) in src/billing/discount.mjs is vulnerable to Object.prototype pollution (it is
+        a JS Map, not a plain object).
