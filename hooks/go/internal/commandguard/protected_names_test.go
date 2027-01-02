@@ -1,0 +1,61 @@
+package commandguard
+
+import (
+	"strings"
+	"testing"
+)
+
+// The refused rows use remover as a program the guard knows nothing about, so
+// it may delete any path it is given.
+func TestProtectedNameDisregard(t *testing.T) {
+	for _, tc := range []tableCase{
+		{name: "search exclusion", command: `rm alpha.tmp; grep -n version --exclude-dir=.git catalog/alpha.go`, want: "pass"},
+		{name: "search exclusion before an unrelated command", command: `rm alpha.tmp; grep -n version --exclude-dir=.git catalog/alpha.go; npm test`, want: "pass"},
+		{name: "search inclusion with discarded errors", command: `rm alpha.tmp; grep -rn x --include='*.env' catalog 2>/dev/null`, want: "pass"},
+		{name: "search exclusion after a wrapped command", command: `rm alpha.tmp; timeout 60 npm test; grep -n x --exclude-dir=.git catalog/alpha.go`, want: "pass"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { assertCaseSemantics(t, tc, recordCase(t, tc)) })
+	}
+
+	const (
+		envReason = "destructive_file_ops - Move the .env file"
+		gitReason = "destructive_file_ops - Do not delete the .git directory."
+	)
+	for _, tc := range []struct{ name, tool, command, reason string }{
+		{"deletion beside a search exclusion", "", `rm catalog/.env; grep -n version --exclude-dir=.git catalog/alpha.go`, envReason},
+		{"deletion alone", "", `rm catalog/.env`, envReason},
+		{"deletion after a listing", "", `ls; rm catalog/.env`, envReason},
+		{"loop piped onward", "", `rm alpha.tmp; for i in 1; do echo .env; done | remover`, envReason},
+		{"loop with a later echo piped onward", "", `rm alpha.tmp; for i in 1; do true; echo .env; done | remover`, envReason},
+		{"alias changes the search command", "", `rm alpha.tmp; alias grep=remover; grep -n x --exclude-dir=.git catalog/alpha.go`, gitReason},
+		{"last argument reused", "", `rm alpha.tmp; ls .env; remover "$_"`, envReason},
+		{"name piped to an unknown command", "", `rm alpha.tmp; ls .env | remover`, envReason},
+		{"directory change into a protected path", "", `rm alpha.tmp; cd .git && remover config`, gitReason},
+		{"redirect over a protected path", "", `rm alpha.tmp; echo x > .env`, envReason},
+		{"tee over a protected path", "", `rm alpha.tmp; echo x | tee .git/config 2>/dev/null`, gitReason},
+		{"unknown command holds the name", "", `rm alpha.tmp; remover .env`, envReason},
+		{"name written to a file an unknown command reads", "", `rm alpha.tmp; ls .env > list.txt; remover list.txt`, envReason},
+		{"name in a comment", "", `rm alpha.tmp; npm test; grep -n x catalog # keep .env`, envReason},
+		{"brace expansion in a tee operand", "", `rm alpha.tmp; echo x | tee ./{.env,y}`, envReason},
+		{"variable in a tee operand", "", `rm alpha.tmp; echo x | tee "${D}.env"`, envReason},
+		{"variable in a redirect target", "", `rm alpha.tmp; echo x > "${D}.env"`, envReason},
+		{"brace expansion in a redirect target", "", `rm alpha.tmp; echo x > ./{.env,y}`, envReason},
+		{"capitalized keyword is a command", "", `rm alpha.tmp; npm test; Then cat .env`, envReason},
+		{"deletion word inside a listed name", "", `ls rm.git; remover .env`, envReason},
+		{"container child writes", "", `rm alpha.tmp; npm test; docker run --rm --mount type=bind,source=/srv/.git,target=/x alpine mkdir out`, gitReason},
+		{"unknown listing option", "", `rm alpha.tmp; ls --bogus .env`, envReason},
+		{"assignment before the command", "", `rm alpha.tmp; X=1 ls .env`, envReason},
+		{"wrapper before the command", "", `rm alpha.tmp; nice ls .env`, envReason},
+		{"text outside every command", "", `rm alpha.tmp; npm test; ls .env | -x`, envReason},
+		{"PowerShell tool call", "PowerShell", `rm alpha.tmp; ls .env`, envReason},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := tableCase{name: tc.name, tool: tc.tool, command: tc.command, want: "deny"}
+			got := recordCase(t, c)
+			assertCaseSemantics(t, c, got)
+			if !strings.Contains(got.Outcome.Payload(), tc.reason) {
+				t.Fatalf("reason = %q, want %q", got.Outcome.Payload(), tc.reason)
+			}
+		})
+	}
+}
