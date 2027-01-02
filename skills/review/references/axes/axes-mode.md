@@ -123,8 +123,11 @@ even when no subagents dispatched in this environment. Dispatch through this ses
 [surface dispatch](../../../routing/references/surface-dispatch.md)). Each dispatch carries the items in routing's
 [What every dispatch carries](../../../routing/SKILL.md#what-every-dispatch-carries); every lane is read-only, and its
 return contract is the output format of its brief. A lane that was dispatched and returned nothing usable is
-`failed: no result`. When subagent dispatch cannot execute and a lane is judged directly from supplied facts, state that
-explicitly as a named limit in the lane's report rather than claiming reviewers ran. Load the per-axis prompts from:
+`failed: no result`. When subagent dispatch cannot execute, judge each selected lane yourself, including Security at its
+chosen depth. A skipped lane stays skipped. Read every input the lane's brief names, and use supplied facts only for
+what you cannot read. Follow every rule of the brief and give its complete output. Prepared prompts or a list of first
+impressions are not a lane report. Name the direct judgement as a limit in the lane's report rather than claiming
+reviewers ran. Load the per-axis prompts from:
 
 - Standards sub-agent: `references/axes/standards-axis.md`
 - Spec sub-agent: `references/axes/spec-axis.md`
@@ -135,6 +138,8 @@ explicitly as a named limit in the lane's report rather than claiming reviewers 
 Include in each sub-agent call:
 
 - The full diff command and commit list (from Step 1).
+- Standards and Spec sub-agents: the user's limit on cosmetic findings in their own words, when they set one. Never pass
+  it on as a limit on the whole report.
 - Standards sub-agent:
     - The list of standards-source files (from Step 4).
     - The PR body, the full commit messages, and each `<red-sha>` when present (from Step 3), plus the plan/brief's
@@ -165,7 +170,9 @@ Present findings under one heading per axis:
 <security lane report at the chosen depth, including its limits statement>
 ```
 
-Do **not** merge, rerank, or reconcile findings across axes. The user reads them independently.
+Do **not** merge, rerank, or reconcile findings across axes. The user reads them independently. Light cleaning never
+removes a finding, its evidence or citation, a location, a note on scope that was not reviewed, or the number of
+cosmetic findings left out.
 
 When repository guidance defines a per-finding field schema, such as Rule / Evidence / Source, the schema replaces the
 lane's own default finding shape. Carry each finding in that schema verbatim, field for field. Keep repository labels.
@@ -194,7 +201,10 @@ cleared 75 and 1 candidate is unsettled), list the unsettled candidate in `Not r
 
 Put any run notes, limits, or unrun commands **above** the closing tally and `Lanes:` line (inside the relevant lane or
 before the summary). Close with a one-line tally per lane, counting open findings by shared severity. Informational
-findings are listed and not counted:
+findings are listed and not counted. Before you write a Standards or Spec tally, count the Critical, Important and Minor
+findings listed under that lane's heading. If the two differ, restore the missing finding or correct the number. Count a
+grouped finding once. Cosmetic findings left out at the user's request stay out of the tally, and the lane's section
+says how many there were:
 
 > Standards: <I> Important, <M> Minor. Spec: <I> Important. Security ({fast | full}): <C> Critical, <I> Important, <M>
 > Minor{; incomplete: ...}.

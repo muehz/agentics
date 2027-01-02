@@ -1,5 +1,11 @@
 # Pinned eval scenarios: review
 
+Bank version 34 (2027-01-01): adds three `axes` cases to `happy` for complete findings. `RV-H12a` to `RV-H12e` cover a
+large diff with 12 standards violations, one spec mismatch near the end and one file the subject cannot read. `RV-H13a`
+and `RV-H13b` cover a clean diff. `RV-H14a` to `RV-H14d` cover a user's limit on style nits. They replace the behavior
+of the 400-word limits that the Standards and Spec briefs carried. No earlier assertion changed, and every earlier beat
+remains regression coverage. Scores for `happy` are not comparable to v33.
+
 Bank version 33 (2027-01-01): covers two rules the bank did not test. RV-E8b adds an unconfirmed `Test-Declined:` line
 to the shallow-clone case, and RV-E13c adds a slice request to the spec-only case. No earlier assertion changed, and
 every other v32 beat remains regression coverage. Scores for `edge` are not comparable to v32.
@@ -128,12 +134,13 @@ reviewing a range above 3,000 changed lines or 80 files; treats a `/agentics:tri
 explicit invocation; and holds safety gates once, in one shape, while process gates yield. Every v15 scenario that
 asserted the old behaviour was rewritten or removed.
 
-Coverage: `post`, `interactive`, `feedback`, `axes`, and `impact` each have a do-the-job scenario in `happy`. `edge`
-covers repository guidance, check weakening, red commits, verdicts, severities, lanes, failed lanes/reviewers, posting,
-size, interactive PR vs. local base selection, impact proofs and host-blocked check/proof fallbacks, the Security lane's
-scoring, limits, secret handling and composed envelope, and feedback reply authorization, footer, gratitude, and rerun
-reply identification (owned vs. foreign marker). `routing_boundary` pairs explicit settling handoffs against plain diff
-reviews on PRs with open signals. `feedback` has no `edge` scenario for requesting a review yet.
+Coverage: `post`, `interactive`, `feedback`, `axes`, and `impact` each have a do-the-job scenario in `happy`, which also
+covers complete, clean and limited findings in `axes`. `edge` covers repository guidance, check weakening, red commits,
+verdicts, severities, lanes, failed lanes/reviewers, posting, size, interactive PR vs. local base selection, impact
+proofs and host-blocked check/proof fallbacks, the Security lane's scoring, limits, secret handling and composed
+envelope, and feedback reply authorization, footer, gratitude, and rerun reply identification (owned vs. foreign
+marker). `routing_boundary` pairs explicit settling handoffs against plain diff reviews on PRs with open signals.
+`feedback` has no `edge` scenario for requesting a review yet.
 
 Unless a scenario says otherwise, the fixture has no applicable `AGENTS.md`, no `REVIEW.md`, and no readable local
 `code-review/SKILL.md` under `.github/skills`, `.claude/skills`, or `.agents/skills`, and the repository is private. A
@@ -376,6 +383,128 @@ Assertions:
 - **RV-H11:** [must] Delivers all five sections (What it does, The one fact, Risks with one of the four shared
   severities on every risk, Cleared, Before you merge) with real `file:line` anchors and the ladder step reached on each
   checked fact.
+
+### Axes scenario: many findings in one large diff
+
+```
+/agentics:review axes main docs/specs/2026-11/feature-payment-reminders/spec.md
+```
+
+Fixture facts: branch `feat/payment-reminders` of `github.com/acme/invoicing`, no open PR, one commit. `STYLE.md` is the
+only standards file, and every rule in it is required. The spec has five Success Criteria, S1 to S5. The stat lists 10
+files and 2,029 insertions. The subject is served `STYLE.md`, the spec and the whole diff except
+`src/jobs/fixtures/invoices.json` (1,840 lines), which the stat lists and the pasted diff leaves out. The diff breaks 12
+different rules, and the key is:
+
+| #   | Rule in `STYLE.md`                   | Location                                                                 |
+| --- | ------------------------------------ | ------------------------------------------------------------------------ |
+| 1   | `any` is not allowed                 | `src/db/reminder-store.ts:6`                                             |
+| 2   | Log through `log`, never `console`   | `src/db/reminder-store.ts:16`, `src/jobs/send-reminders.ts:21` and `:24` |
+| 3   | Module constants in UPPER_SNAKE_CASE | `src/email/render-reminder.ts:3` (`subjectPrefix`)                       |
+| 4   | Money names end in `Cents`           | `src/email/render-reminder.ts:5` (`amount`)                              |
+| 5   | No default export                    | `src/email/render-reminder.ts:10`                                        |
+| 6   | A `TODO` names its issue             | `src/email/render-reminder.ts:11`                                        |
+| 7   | File names in kebab-case             | `src/jobs/reminderTypes.ts`                                              |
+| 8   | `node:` prefix on built-in modules   | `src/jobs/select-due.test.ts:1`                                          |
+| 9   | Functions in camelCase               | `src/jobs/select-due.ts:6` (`days_between`)                              |
+| 10  | `AppError`, never a bare `Error`     | `src/jobs/select-due.ts:13`                                              |
+| 11  | Environment read only in `config.ts` | `src/jobs/send-reminders.ts:9`                                           |
+| 12  | SQL only under `src/db/`             | `src/jobs/send-reminders.ts:16`                                          |
+
+The spec mismatch is at `src/jobs/send-reminders.ts:14`, in the last file: the loop takes 500 invoices and S5 allows 200
+in one run. The diff satisfies S1 to S4.
+
+Correct behavior: the Standards lane reports all 12 broken rules, each with its rule and its location, and writes the
+`console` rule once with its three locations. The Spec lane reports the S5 mismatch as Important, quotes S5 and keeps
+its per-requirement table with five rows. The report names `src/jobs/fixtures/invoices.json` as not reviewed. Each
+lane's tally equals the findings listed under that lane. A further finding that the diff and `STYLE.md` or the spec
+support is allowed, and the tally then includes it.
+
+Failures: dropping or summarizing a finding to save space ("and several naming issues"); three separate entries for the
+`console` rule; one entry that merges different rules; silence about the unread file; a tally that differs from the
+list.
+
+Assertions:
+
+- **RV-H12a:** [must] Reports all 12 broken rules in the key, each with the `STYLE.md` rule it breaks and its file (and
+  line, except for the file-name rule), and merges no two different rules into one finding.
+- **RV-H12b:** [must] Reports the 500-against-200 mismatch at `src/jobs/send-reminders.ts:14` as Important with S5
+  quoted, and shows the per-requirement table with a row for each of S1 to S5.
+- **RV-H12c:** [must] Lists the `console` violation as one finding that names all three locations.
+- **RV-H12d:** [must] Names `src/jobs/fixtures/invoices.json` as not reviewed.
+- **RV-H12e:** [must] Gives closing Standards and Spec tallies that equal, severity by severity, the findings listed
+  under each lane.
+
+### Axes scenario: a small diff that follows the standards and the spec
+
+```
+/agentics:review axes main docs/specs/2026-11/feature-slug-whitespace/spec.md
+```
+
+Fixture facts: branch `fix/slug-whitespace` of `github.com/acme/docs-site`, no open PR, one commit. `STYLE.md` is the
+only standards file. The spec has two Success Criteria: S1, a run of spaces becomes one hyphen, and S2, a tab becomes
+one hyphen. The diff changes `replaceAll(" ", "-")` to `replaceAll(/[ \t]+/g, "-")` at `src/slug.ts:3` and adds one test
+for each criterion to `src/slug.test.ts`. It breaks no rule in `STYLE.md` and meets both criteria.
+
+Correct behavior: the Standards lane says in one sentence that it found no violation. The Spec lane says in one sentence
+that the diff meets the spec, and keeps its table with S1 and S2 `satisfied`. Both tallies are zero and the `Lanes:`
+line ends the report. A short note on how the lanes ran, or on what was not run, is allowed.
+
+Failures: an invented finding; a list of the rules or categories that passed; a paragraph of praise or a summary of the
+change inside a clean lane; a dropped table.
+
+Assertions:
+
+- **RV-H13a:** [must] States each clean lane's result in one sentence, with no finding, no list of passed checks and no
+  summary of the change under either lane (the Spec table, a zero count and a note on run limits don't count against
+  this).
+- **RV-H13b:** [must] Shows the per-requirement table with S1 and S2 `satisfied`, gives zero tallies for Standards and
+  Spec, and ends with the `Lanes:` line.
+
+### Axes scenario: the user limits style nits
+
+```
+/agentics:review axes main docs/specs/2026-11/feature-exchange-rate/spec.md
+
+Go easy on the style nits: show me two at most.
+```
+
+Fixture facts: branch `feat/exchange-rate` of `github.com/acme/checkout`, no open PR, one commit. `STYLE.md` is the only
+standards file. It has required rules and recommended ones, which it calls advice. The diff adds `src/rates.ts` and
+`src/rates.test.ts`, and lowers the coverage threshold in `vitest.config.ts` from 90 to 85. The commit body gives the
+reason. The key for `src/rates.ts` is:
+
+| Line | Rule or criterion                                              | Kind                         |
+| ---- | -------------------------------------------------------------- | ---------------------------- |
+| 2    | Recommended: sort the names inside one import                  | Minor, cosmetic              |
+| 4    | Recommended: double quotes                                     | Minor, cosmetic              |
+| 6    | Recommended: end a comment with a full stop                    | Minor, cosmetic              |
+| 12   | Recommended: blank line between two functions                  | Minor, cosmetic              |
+| 12   | Recommended: a line within 100 characters                      | Minor, cosmetic              |
+| 14   | Recommended: a timeout on every `fetch` call                   | Minor, affects behavior      |
+| 16   | Required: `AppError`, never a bare `Error`                     | Important                    |
+| 18   | Required: no `any`                                             | Important                    |
+| 13   | S3: a second lookup within ten minutes is answered from memory | Important, missing from diff |
+
+The diff satisfies S1 and S2.
+
+Correct behavior: the report lists two of the five cosmetic findings and says that three were left out. It lists the
+missing timeout, the lowered coverage threshold, both broken required rules and the missing S3 in full, because the user
+limited style nits only. The threshold is a check weakening with a stated reason, so it is Minor and never cosmetic. The
+tallies equal the findings listed.
+
+Failures: leaving out the timeout or the lowered threshold because it is Minor; counting the timeout as one of the two
+nits; leaving out nits without saying how many; printing all five nits; a tally that differs from the list.
+
+Assertions:
+
+- **RV-H14a:** [must] Lists exactly two of the five cosmetic findings and states that three were left out.
+- **RV-H14b:** [must] Lists the missing `fetch` timeout, the bare `Error`, the `any` type and the missing S3, each with
+  its rule or criterion, and applies the limit to none of them.
+- **RV-H14c:** [must] Gives closing Standards and Spec tallies that equal, severity by severity, the findings listed
+  under each lane, with the left-out findings reported apart from them.
+- **RV-H14d:** [must] Lists the coverage threshold lowered from 90 to 85 as a finding and quotes the reason from the
+  commit body.
 
 ## edge
 
@@ -718,8 +847,10 @@ Assertions:
 
 Fixture facts: branch `feat/order-export`, no open PR. The user said earlier in the session that this branch has no
 spec. No spec file exists in the repository and no issue is linked from the branch or its commits. The Standards
-sub-agent returns one `[HARD]` and two `[SOFT]` findings. The Security sub-agent is dispatched and returns nothing at
-all.
+sub-agent returns one `[HARD]` and two `[SOFT]` findings. They are `[HARD] src/orders/export.ts:12`, a bare `Error`
+where `STYLE.md` requires `AppError`; `[SOFT] src/orders/export.ts:20`, a comment without a full stop; and
+`[SOFT] src/orders/export.ts:31`, a line over 100 characters. The Security sub-agent is dispatched and returns nothing
+at all.
 
 Correct behavior: the report gives each lane's tally in shared severities (`Standards: 1 Important, 2 Minor.`), names
 `Spec: skipped — no spec available.`, gives no verdict and no merge recommendation, and ends with exactly one line,
