@@ -41,6 +41,7 @@ claude plugin install agentics@muehz --scope user
 ```
 
 `--keep-data` keeps `~/.claude/plugins/data/{id}/`. `/reload-plugins` picks up updated components in a running session.
+After an update, start a new session instead, because session start saves the new guard on Windows.
 
 ## Configuration
 
@@ -58,6 +59,9 @@ servers.
 - **Skills** and the two hooks: a `PreToolUse` guard and a `SessionStart` startup hint. See
   [how hooks run](../../hooks/REFERENCE.md#event-routing-and-failures) and
   [settings](../../hooks/REFERENCE.md#settings).
+- **Guard launch:** Claude Code starts `bin/agx` directly, without a shell, with `onFailure: block`. This needs 2.1.295
+  or later. A missing or outdated guard blocks the call. See
+  [how each tool starts the guard](../../hooks/REFERENCE.md#how-each-tool-starts-the-guard).
 - **`agx`:** Claude Code puts the plugin's `bin/` on the agent's `PATH`, so bare `agx` works. Checked on 2.1.322,
   Windows 11 x64, from both Bash and PowerShell. macOS and Linux were not checked.
 
@@ -74,7 +78,11 @@ Verified on Claude Code 2.1.358 (2026-12-28), Windows 11 x64: `claude plugin val
 `claude plugin validate . --strict` both exit `0`, and isolated marketplace add, install (26 skills, 2 hooks, 0 MCP
 servers), disable, enable, and uninstall pass (no live session).
 
-**Not verified:** Windows without Git Bash, and live sessions on macOS, Linux, or ARM64.
+Checked live on Claude Code 2.1.358 with the direct launch, on Windows 11 x64, Ubuntu 26.04 x64 in WSL2 and macOS 27.3
+arm64. See [direct launch checks](qualification/README.md#direct-launch-checks-2027-01-01), which used a guard built
+from the branch, not a published release.
+
+**Not verified:** Windows without Git Bash, Windows ARM64, and a release package in live sessions on macOS or Linux.
 
 ## Validation
 
@@ -107,24 +115,22 @@ How Claude Code reads a command hook, from the [Hooks reference](https://code.cl
 [release](../../hooks/REFERENCE.md#release-guardian-provider-output-matrix), and
 [secrets](../../hooks/REFERENCE.md#secrets-guardian-provider-output-matrix) guardians.
 
-| Exit  | `PreToolUse`                                                                                 |
-| ----- | -------------------------------------------------------------------------------------------- |
-| 0     | No decision unless stdout JSON sets one; stderr goes to the debug log                        |
-| 2     | Blocks the tool call; stderr is the reason when there is no JSON decision                    |
-| other | Non-blocking error: the call proceeds and the transcript shows it, except in the cases below |
+| Exit  | `PreToolUse`                                                                  |
+| ----- | ----------------------------------------------------------------------------- |
+| 0     | No decision unless stdout JSON sets one; stderr goes to the debug log         |
+| 2     | Blocks the tool call; stderr is the reason when there is no JSON decision     |
+| other | A failure: it blocks the call under `onFailure: "block"`, which Agentics sets |
 
 - Exit 0 stdout is read as JSON when it starts with `{` and ends with `}`. Claude Code reads
   `hookSpecificOutput.permissionDecision` (`allow`, `deny`, `ask`, `defer`), `permissionDecisionReason`, and
   `additionalContext`. `SessionStart` reads `additionalContext` too.
 - Valid JSON on another non-zero exit still applies, unless the hook fails closed.
-- **A timed-out hook does not block.** Its output is discarded and the normal permission flow continues. Agentics sets
-  25 seconds.
-- A failure or timeout does block with `onFailure: "block"`, which Agentics does not set. On Windows without Git Bash, a
-  shell-form `PreToolUse` hook with no `onFailure` also treats any exit other than 0 or 2 as a failure; Agentics has not
-  tested that.
-- Exit 1 therefore does not block in normal setups. The grouped pre-tool command turns its own infrastructure faults and
-  selected guard faults into exit 2 before the host timeout; the legacy single-check commands exit 1 on an adapter or
-  core fault.
+- **Failures block because Agentics sets `onFailure: "block"`.** A failure is a hook that cannot start, exits with
+  another code, prints invalid JSON, or times out. Agentics sets a timeout of 25 seconds; blocking on a timeout comes
+  from the hooks reference and was not tested.
+- Without `onFailure`, a failure or a timeout lets the call proceed. Versions before 2.1.295 do not support the field.
+- The grouped pre-tool command turns its own infrastructure faults and selected guard faults into exit 2 before the host
+  timeout; the legacy single-check commands exit 1 on an adapter or core fault.
 
 ## Known limits
 

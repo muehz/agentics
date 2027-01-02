@@ -123,6 +123,14 @@ Follow the page for your tool, using the absolute `Verified package` path.
 - [Antigravity](../surfaces/antigravity.md#install-and-discover)
 - [VS Code Copilot Chat](../surfaces/vscode.md#configuration): install through Copilot CLI, then reload VS Code
 
+Check the version of your tool, because the guards depend on it:
+
+- **Claude Code 2.1.295 or later**, on every operating system. Older versions do not support `onFailure`, the setting
+  that blocks a call when the guard cannot run.
+- **Copilot CLI**: tested with 1.0.129.
+- **VS Code Copilot Chat**: the Copilot harness. The hooks are not supported on the deprecated
+  [Local harness](../surfaces/vscode.md#harnesses).
+
 The [Cursor plugin](../surfaces/cursor.md) was removed.
 
 On Codex, restart after installing, run `/hooks`, and trust the Agentics entries. The hooks do not run until you do.

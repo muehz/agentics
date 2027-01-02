@@ -21,14 +21,15 @@ The checks share a compiled binary for each supported platform. Each provider co
 a tool call (`pre-tool`), one session-start launcher-hint callback (`startup`), and no post-tool hook:
 
 ```text
-run-hook.cmd <provider> pre-tool
+agx <provider> pre-tool
 run-hook.cmd <provider> startup
 ```
 
 Both event commands accept no flags (`<provider>` is `claude-code`, `copilot`, `codex`, or `antigravity`). `startup`
-emits the installed `agx` launcher path as session context and carries no guard decision. For `pre-tool`, the dispatcher
-starts one Agentics binary per registered event. The binary normalizes the actual input and selects the applicable
-checks. Two checks make up the event:
+emits the installed `agx` launcher path as session context and carries no guard decision. For `pre-tool`, one Agentics
+binary starts per registered event, directly or through the dispatcher `run-hook.cmd`
+([How each tool starts the guard](#how-each-tool-starts-the-guard)). The binary normalizes the actual input and selects
+the applicable checks. Two checks make up the event:
 
 - `commands` runs the command rules (command-guardian) and then the release rules (release-guardian) as one check.
 - `secrets-guardian` runs the credential read and secret write checks.
@@ -36,9 +37,9 @@ checks. Two checks make up the event:
 `commands` is event-only. It is not a hook name, so it has no single-check command. Git subprocesses can still run
 inside a check.
 
-The Windows fast path runs the native `.exe` through `cmd.exe` without Bash. On Unix, Bash's platform variables replace
-per-call `uname` probes. The Rosetta `sysctl` check remains so an emulated shell selects the native ARM binary. The
-source lives in [`hooks/go/`](go/).
+On Windows, the dispatcher runs the native `.exe` through `cmd.exe` without Bash. On Unix, Bash's platform variables
+replace per-call `uname` probes. The Rosetta `sysctl` check remains so an emulated shell selects the native ARM binary.
+The source lives in [`hooks/go/`](go/).
 
 The three single-check commands remain supported:
 
@@ -52,6 +53,26 @@ run-hook.cmd <provider> release-guardian --mode block
 longer hook names. When the binary runs, it answers each with its usage error and exit 1. When the binary is missing and
 cannot be fetched, the dispatcher exits 0 for them, as it does for any name other than `pre-tool` and the three guards.
 A consumer whose own hook registration still names one of them should remove that registration.
+
+### How each tool starts the guard
+
+[ADR 0029](../docs/adr/0029-pre-tool-hooks-launch-agx-directly.md) records why the tools differ and which limits are
+accepted.
+
+| Tool        | Command for a guarded call                                                                  | Guard missing                                                      | Guard outdated (Windows)                     |
+| ----------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------- |
+| Claude Code | `bin/agx claude-code pre-tool`, without a shell, with `onFailure: block`                    | Blocks: the program does not start, or `bin/agx` exits 126         | Blocks: the guard exits 126                  |
+| Copilot CLI | `bin/agx copilot pre-tool`, without a shell (`exec`)                                        | Blocks: the same failures count as a denial                        | Blocks: the guard exits 126                  |
+| Antigravity | `bin/agx antigravity pre-tool`, then the dispatcher if that fails, then a fixed deny answer | The dispatcher looks for the guard and denies if it finds none     | The dispatcher answers from a verified guard |
+| Codex       | `hooks/run-hook.cmd codex pre-tool`, through `cmd` on Windows                               | The dispatcher finds or downloads the guard, or blocks with exit 2 | Not affected: it never starts `bin/agx.exe`  |
+
+On macOS and Linux, `bin/agx` is a script. It verifies the installed or cached guard on each call, and asks the
+dispatcher to download one if there is none. On Windows, Claude Code and Copilot CLI start `bin/agx.exe`, which session
+start saves, so a guarded call there does not download a missing guard. Until the first save, the release archive's
+launcher is at that path, and it can find or download the guard.
+
+Session start runs the dispatcher on all four tools. Claude Code runs it for new, resumed and forked sessions, and Codex
+for new ones. The Copilot CLI and Antigravity configs set no filter.
 
 ### Event routing and failures
 
@@ -102,7 +123,8 @@ The same `agx` binary also runs the flow engine. Skills call bare `agx` with `fl
 package's top-level `bin/` holds two launchers that provision the verified runtime and preserve the original arguments.
 `bin/agx` is a POSIX `sh` script, and `bin/agx.exe` is a native Windows executable built from
 [`go/cmd/launcher`](go/cmd/launcher/). Use the [verified setup guide](../docs/guide/01-setup.md) to install both
-launchers. `run-hook.cmd` handles hook dispatch.
+launchers. On Windows, session start [replaces `bin/agx.exe`](#when-a-binary-is-missing) with the guard itself, which
+runs the same `flow` and `help` commands.
 
 ```text
 agx flow [--for <tool>]
@@ -269,16 +291,18 @@ use offline `npm run plugin:setup` (which runs `hooktool stage-dev` to build a p
 `bin/agx.exe`, and a matching staged `hooks/SHA256SUMS` under the local marketplace cache without touching the
 checkout's `hooks/SHA256SUMS`) and invoke the staged launchers.
 
-If fetching fails or is disabled, missing runtime fails closed for `pre-tool` and for the three single-check commands,
-and exits 0 for every other name. For `claude-code`, `copilot`, and `codex`, missing runtime exits 2, and on Windows
-grouped Pre-tool converts unexpected child statuses to 2. For `antigravity`, the host treats non-zero hook exits as
-non-blocking errors (failing open), so missing runtime and any non-zero grouped Pre-tool exit emit a single-line JSON
-deny decision on stdout (`{"decision":"deny","reason":"agx: guard binary missing - failing closed"}` on the Windows
-`cmd.exe` missing-binary path, or `{"decision":"deny","reason":"agx: guard runtime unavailable - failing closed"}` on
-POSIX or unexpected grouped child exit), write the same message to stderr, and exit 0. Single-check commands preserve
-the binary's exact exit status when the binary runs. A successful Unix `exec` preserves that status for the other three
-providers; Antigravity grouped Pre-tool runs as a child process so launch failures or non-zero exits convert into that
-fail-closed JSON deny document on exit 0.
+The rest of this section describes the dispatcher. [How each tool starts the guard](#how-each-tool-starts-the-guard) has
+the results of a direct launch. If fetching fails or is disabled, missing runtime fails closed for `pre-tool` and for
+the three single-check commands, and exits 0 for every other name. For `claude-code`, `copilot`, and `codex`, missing
+runtime exits 2, and on Windows grouped Pre-tool converts unexpected child statuses to 2. For `antigravity`, the host
+treats non-zero hook exits as non-blocking errors (failing open), so missing runtime and any non-zero grouped Pre-tool
+exit emit a single-line JSON deny decision on stdout
+(`{"decision":"deny","reason":"agx: guard binary missing - failing closed"}` on the Windows `cmd.exe` missing-binary
+path, or `{"decision":"deny","reason":"agx: guard runtime unavailable - failing closed"}` on POSIX or unexpected grouped
+child exit), write the same message to stderr, and exit 0. Single-check commands preserve the binary's exact exit status
+when the binary runs. A successful Unix `exec` preserves that status for the other three providers; Antigravity grouped
+Pre-tool runs as a child process so launch failures or non-zero exits convert into that fail-closed JSON deny document
+on exit 0.
 
 ## Hook index
 
@@ -939,12 +963,12 @@ script text, the call's arguments, and the call chain are never logged.
 
 ## Command-guardian internal boundary
 
-Each surface config invokes `hooks/run-hook.cmd <provider> pre-tool`. This grouped event selects the `commands` check
-from the normalized tool input and runs it in block mode with no arguments, alongside `secrets-guardian` where that
-applies. `commands` runs the command rules described here and then the [release-guardian](#release-guardian-overview)
-rules. Each rule set keeps its own settings, environment variables, log file, and log directory, and a panic or fault in
-either denies. The 10-second worker limit fits inside the 25-second host budget. See
-[event routing and failures](#event-routing-and-failures).
+Each surface config runs the `pre-tool` event ([How each tool starts the guard](#how-each-tool-starts-the-guard)). This
+grouped event selects the `commands` check from the normalized tool input and runs it in block mode with no arguments,
+alongside `secrets-guardian` where that applies. `commands` runs the command rules described here and then the
+[release-guardian](#release-guardian-overview) rules. Each rule set keeps its own settings, environment variables, log
+file, and log directory, and a panic or fault in either denies. The 10-second worker limit fits inside the 25-second
+host budget. See [event routing and failures](#event-routing-and-failures).
 
 `commands` is event-only: it has no single-check command. The `SKIP_COMMAND_GUARD`, `COMMAND_GUARD_ALLOWLIST`, and
 `COMMAND_GUARD_MODE=warn` controls below apply to the command rules alone and never lift the release-guardian deploy
@@ -1357,12 +1381,12 @@ adversarial actor deliberately working around it.
 
 ## Command-guardian platform compatibility
 
-| Platform    | Event Name   | Dispatch                                                                                            | Deny Mechanism                                      |
-| ----------- | ------------ | --------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Claude Code | `PreToolUse` | `hooks/run-hook.cmd claude-code pre-tool` → platform binary → Claude adapter → selected checks      | `exit 2` with the reason on stderr                  |
-| Copilot CLI | `preToolUse` | `hooks/run-hook.cmd copilot pre-tool` → platform binary → Copilot adapter → selected checks         | `permissionDecision: "deny"` JSON, `exit 0`         |
-| Codex       | `PreToolUse` | `hooks/run-hook.cmd codex pre-tool` → platform binary → Codex adapter → selected checks             | `permissionDecision: "deny"` JSON, `exit 0`         |
-| Antigravity | `PreToolUse` | `hooks/run-hook.cmd antigravity pre-tool` → platform binary → Antigravity adapter → selected checks | `{"decision":"deny","reason":"..."}` JSON, `exit 0` |
+| Platform    | Event Name   | Dispatch                                                                                 | Deny Mechanism                                      |
+| ----------- | ------------ | ---------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Claude Code | `PreToolUse` | `bin/agx claude-code pre-tool` → platform binary → Claude adapter → selected checks      | `exit 2` with the reason on stderr                  |
+| Copilot CLI | `preToolUse` | `bin/agx copilot pre-tool` → platform binary → Copilot adapter → selected checks         | `permissionDecision: "deny"` JSON, `exit 0`         |
+| Codex       | `PreToolUse` | `hooks/run-hook.cmd codex pre-tool` → platform binary → Codex adapter → selected checks  | `permissionDecision: "deny"` JSON, `exit 0`         |
+| Antigravity | `PreToolUse` | `bin/agx antigravity pre-tool` → platform binary → Antigravity adapter → selected checks | `{"decision":"deny","reason":"..."}` JSON, `exit 0` |
 
 Each platform has its own config: PascalCase events in `hooks/hooks.claude.json` (Claude Code), `hooks/hooks.codex.json`
 (Codex), and repository-root `hooks.json` (Antigravity), and camelCase events in `hooks/hooks.copilot.json` (Copilot
@@ -1400,12 +1424,12 @@ commands pass silently.
 
 ## Release-guardian internal boundary
 
-Each surface invokes `hooks/run-hook.cmd <provider> pre-tool`. The grouped event runs these rules inside its `commands`
-check, after the [command-guardian](#command-guardian-overview) rules, with their own settings, environment variables,
-and log. The command rules' `SKIP_COMMAND_GUARD`, `COMMAND_GUARD_ALLOWLIST`, and `COMMAND_GUARD_MODE=warn` never lift
-this gate. The release rules apply to normalized shell tools, run in block mode with no arguments, and share the check's
-10-second worker limit within the 25-second Pre-tool host budget. A panic or fault in either rule set denies. See
-[event routing and failures](#event-routing-and-failures).
+Each surface runs the `pre-tool` event ([How each tool starts the guard](#how-each-tool-starts-the-guard)). The grouped
+event runs these rules inside its `commands` check, after the [command-guardian](#command-guardian-overview) rules, with
+their own settings, environment variables, and log. The command rules' `SKIP_COMMAND_GUARD`, `COMMAND_GUARD_ALLOWLIST`,
+and `COMMAND_GUARD_MODE=warn` never lift this gate. The release rules apply to normalized shell tools, run in block mode
+with no arguments, and share the check's 10-second worker limit within the 25-second Pre-tool host budget. A panic or
+fault in either rule set denies. See [event routing and failures](#event-routing-and-failures).
 
 The single-check `hooks/run-hook.cmd <provider> release-guardian --mode block` command keeps working alone and runs only
 these rules. The dispatcher selects the platform binary, which normalizes the provider payload before calling the Go

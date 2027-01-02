@@ -56,8 +56,11 @@ The hooks do **not** gate merging a pull request, force pushing `main` or `maste
 branch protection, rulesets and repository permissions for those. Where a repository has none, or you are exempt, the
 hooks will not stop you.
 
-All guards are one Go binary per platform, using only the standard library. Each tool's config calls it through
-`hooks/run-hook.cmd`; don't copy hook logic into a config.
+All guards are one Go binary per platform, using only the standard library. For a guarded call, Claude Code, Copilot CLI
+and Antigravity start `bin/agx` directly, and Codex starts the dispatcher, `hooks/run-hook.cmd`. Session start uses the
+dispatcher on every tool. On Windows, except on Codex, it also saves the verified guard as `bin/agx.exe`. See
+[how each tool starts the guard](../hooks/REFERENCE.md#how-each-tool-starts-the-guard) and
+[ADR 0029](adr/0029-pre-tool-hooks-launch-agx-directly.md). Don't copy hook logic into a config.
 
 | Tool        | Hook config                |
 | ----------- | -------------------------- |
@@ -153,7 +156,7 @@ Build verification and published-install compatibility stay separate:
   to `main`, pushes to `main`, and recovery dispatches setting `expected-release-tag`, independent of area selection.
   They compare all six entries of `hooks/SHA256SUMS` against the exact published GitHub release `v<V>` (including
   published prereleases, never mutable `latest`, drafts, or bare tags), then stage a clean source-only copy with private
-  cache and data roots and run cold download followed by offline cache replay across all 12 registered hook command
+  cache and data roots and run cold download followed by offline cache replay across all 11 registered hook command
   fields (8 on Linux x64, 4 on Windows x64, extracting only `bin/agx.exe` from the verified plugin archive on Windows
   for startup hints while keeping the runtime absent for cold fetch).
 - **Publication before registration.** There is no exception list for compatibility checks. Ship runtime support for a

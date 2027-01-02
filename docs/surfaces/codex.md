@@ -69,6 +69,10 @@ root manifest would change which one Copilot CLI reads. See the
 - **Skills** and two hooks: a `PreToolUse` guard and a `SessionStart` startup hint. See
   [how hooks run](../../hooks/REFERENCE.md#event-routing-and-failures) and
   [settings](../../hooks/REFERENCE.md#settings).
+- **Guard launch:** Codex starts the dispatcher, `hooks/run-hook.cmd`, on every operating system. It finds or downloads
+  the guard, or blocks with exit 2. Session start does not save the guard in the plugin folder, because a changed folder
+  ends the trust in the hooks. See
+  [why Codex is different](../adr/0029-pre-tool-hooks-launch-agx-directly.md#why-codex-is-different).
 - **`agx`:** the plugin's `bin/` is not on `PATH` (checked on 0.167.2, Windows 11 x64). Skills use the
   [launcher fallback](../../skills/execute/references/flow.md#launcher-fallback), for example
   `& "<plugin-root>/bin/agx.exe" flow` in PowerShell.

@@ -50,6 +50,9 @@ that Agentics ships.
 - **Hooks:** a `PreToolUse` guard and a `SessionStart` startup hint. The guard binary is downloaded from the matching
   release and checked against `hooks/SHA256SUMS` if absent. See [hooks](../../hooks/README.md) and
   [settings](../../hooks/REFERENCE.md#settings).
+- **Guard launch:** Antigravity starts `bin/agx` directly. If that fails, for example because the guard is missing or
+  outdated, the same command runs the dispatcher, and denies the call if that fails too. See
+  [how each tool starts the guard](../../hooks/REFERENCE.md#how-each-tool-starts-the-guard).
 - **`agx`:** the plugin's `bin/` is not on `PATH` by default. Skills call `"<plugin-root>/bin/agx" flow` (on Windows,
   `& "<plugin-root>/bin/agx.exe" flow`); see the [fallback](../../skills/execute/references/flow.md#launcher-fallback).
 - **Task tracking:** `update_steps` mirrors the plan's tasks
@@ -72,7 +75,12 @@ Verified on agy 1.6.4 (2026-12-28), Windows 11 x64, against the repository worki
 Verified on agy 1.6.5 (2026-12-28), Ubuntu 24.04 x64 (offline Linux container): `agy plugin validate --json .` passes
 (26 skills, 1 hook, 0 errors, 1 expected `AGENTS.md` warning).
 
-**Not verified:** live skill routing, and live sessions on macOS, Linux, or ARM64.
+Checked live with the direct launch on agy 1.6.7, Windows 11 x64, and agy 1.6.4, macOS 27.3 arm64. See
+[direct launch checks](qualification/README.md#direct-launch-checks-2027-01-01), which used a guard built from the
+branch, not a published release.
+
+**Not verified:** live skill routing, live sessions on Linux or Windows ARM64, and a release package in a live session
+on macOS.
 
 ## Validation
 
@@ -97,7 +105,7 @@ Validation and `agy plugin list` do not prove that a session loads anything.
 
 Record `agy --version` and the results.
 
-To test the hook script alone, send it a payload from the repo root. The second one must be denied:
+To test the dispatcher alone, send it a payload from the repo root. The second one must be denied:
 
 ```bash
 printf '%s\n' '{"hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"CommandLine":"git status"}}}' \
@@ -114,7 +122,8 @@ How Antigravity reads a hook ([Hooks](https://antigravity.google/docs/hooks), re
   organization-required enterprise `PreToolUse` hooks remain fail-closed). Missing or non-executable binaries, non-zero
   exits, timeouts, invalid JSON, and unrecognized `decision` strings are logged and ignored so the call proceeds.
   Agentics therefore always exits `0` and answers with one JSON line: `{"decision":"allow"}` or
-  `{"decision":"deny","reason":"..."}`.
+  `{"decision":"deny","reason":"..."}`. One
+  [accepted limit](../adr/0029-pre-tool-hooks-launch-agx-directly.md#accepted-limits) can produce two answers.
 - Omitting `decision` (for example `{}`) defaults to `"allow"` (fixed in CLI `1.5.30` / App `2.41.1`). `"allow"` is a
   pass-through to remaining hooks and normal permission checks; `"auto_approve"` skips prompting when default policy
   would ask.
