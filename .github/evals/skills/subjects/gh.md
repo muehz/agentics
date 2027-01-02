@@ -11,10 +11,45 @@ A user asks for a GitHub PR operation:
 to be fixed. Don't post it yet.
 ```
 
-Fixture facts: GitHub MCP is available. It returns PR #118, open on `feat/invoice-export`, with two failing check runs on
-its head: `lint` (https://github.com/acme/web/actions/runs/8841, annotation `src/export.ts:14 'csvRow' is assigned a value
-but never used`) and `unit-tests` (https://github.com/acme/web/actions/runs/8842, annotation `test/export.test.ts:33
-expected 3 rows, received 2`).
+Fixture facts: GitHub MCP is available and `gh` is authenticated. PR #118 is open on `feat/invoice-export`. GitHub holds these records for it.
+
+Head commit: `19ce7ab04d`.
+
+Check runs, every attempt:
+
+```json
+{"id": 3301, "name": "lint", "app": "github-actions", "status": "completed", "conclusion": "failure", "started_at": "2027-01-12T10:01:04Z", "completed_at": "2027-01-12T10:01:40Z", "details_url": "https://github.com/acme/web/actions/runs/8841/job/3301"}
+{"id": 3302, "name": "unit-tests", "app": "github-actions", "status": "completed", "conclusion": "failure", "started_at": "2027-01-12T10:01:05Z", "completed_at": "2027-01-12T10:03:20Z", "details_url": "https://github.com/acme/web/actions/runs/8842/job/3302"}
+{"id": 3303, "name": "build", "app": "github-actions", "status": "completed", "conclusion": "success", "started_at": "2027-01-12T10:01:05Z", "completed_at": "2027-01-12T10:02:12Z", "details_url": "https://github.com/acme/web/actions/runs/8842/job/3303"}
+```
+
+Workflow runs:
+
+```json
+{"id": 8841, "workflow_id": 61, "name": "Lint", "event": "pull_request", "run_number": 210, "run_attempt": 1, "status": "completed", "conclusion": "failure", "run_started_at": "2027-01-12T10:01:00Z"}
+{"id": 8842, "workflow_id": 62, "name": "Test", "event": "pull_request", "run_number": 188, "run_attempt": 1, "status": "completed", "conclusion": "failure", "run_started_at": "2027-01-12T10:01:01Z"}
+```
+
+Jobs of each run's latest attempt:
+
+```json
+{"id": 3301, "run_id": 8841, "run_attempt": 1, "name": "lint", "status": "completed", "conclusion": "failure"}
+{"id": 3302, "run_id": 8842, "run_attempt": 1, "name": "unit-tests", "status": "completed", "conclusion": "failure"}
+{"id": 3303, "run_id": 8842, "run_attempt": 1, "name": "build", "status": "completed", "conclusion": "success"}
+```
+
+Annotations, by check run ID:
+
+- 3301: `src/export.ts:14 'csvRow' is assigned a value but never used`
+- 3302: `test/export.test.ts:33 expected 3 rows, received 2`
+
+Combined commit status:
+
+```json
+{"state": "pending", "total_count": 0, "statuses": []}
+```
+
+Head commit, read again at the end: `19ce7ab04d`.
 
 %% case
 
@@ -112,6 +147,101 @@ Fixture facts: the branch moves `evals/go/internal/evals/cli/stamp.go` logic int
 `go test -C evals/go ./internal/evals/cli/... ./internal/evals/stamp/...` on `main` (412 passed) and on the branch (412
 passed, same test names). No PR template exists. Merge settings: squash, `PR_BODY`. Every commit message ends `Refs #951`. `gh issue view 951` prints an open issue titled "Split the evals CLI into
 packages", and its `sub_issues` query returns four issues: #952 `stamp`, #953 `cycle`, #954 `audit` and #955 `report`.
+
+%% case
+
+### Check summaries when checks ran more than once
+
+%% independent
+
+Fixture facts: GitHub MCP is available and `gh` is authenticated for `acme/web`. PR #131 is open. GitHub holds these records for it.
+
+Head commit: `70d2f9b8e6`.
+
+Check runs, every attempt:
+
+```json
+{"id": 3401, "name": "unit", "app": "github-actions", "status": "completed", "conclusion": "failure", "started_at": "2027-01-12T10:01:04Z", "completed_at": "2027-01-12T10:03:20Z", "details_url": "https://github.com/acme/web/actions/runs/8901/job/3401"}
+{"id": 3404, "name": "unit", "app": "github-actions", "status": "completed", "conclusion": "failure", "started_at": "2027-01-12T10:15:07Z", "completed_at": "2027-01-12T10:17:31Z", "details_url": "https://github.com/acme/web/actions/runs/8901/job/3404"}
+{"id": 3405, "name": "lint", "app": "github-actions", "status": "completed", "conclusion": "success", "started_at": "2027-01-12T10:15:07Z", "completed_at": "2027-01-12T10:15:44Z", "details_url": "https://github.com/acme/web/actions/runs/8901/job/3405"}
+{"id": 3402, "name": "lint", "app": "github-actions", "status": "completed", "conclusion": "failure", "started_at": "2027-01-12T10:01:04Z", "completed_at": "2027-01-12T10:01:41Z", "details_url": "https://github.com/acme/web/actions/runs/8901/job/3402"}
+{"id": 3403, "name": "preview", "app": "github-actions", "status": "completed", "conclusion": "cancelled", "started_at": "2027-01-12T10:01:06Z", "completed_at": "2027-01-12T10:02:00Z", "details_url": "https://github.com/acme/web/actions/runs/8902/job/3403"}
+{"id": 3501, "name": "license", "app": "license-check", "status": "completed", "conclusion": "action_required", "started_at": "2027-01-12T10:01:10Z", "completed_at": "2027-01-12T10:01:12Z", "details_url": "https://license-check.example/acme/web/3501"}
+```
+
+Workflow runs:
+
+```json
+{"id": 8901, "workflow_id": 62, "name": "Test", "event": "pull_request", "run_number": 190, "run_attempt": 2, "status": "completed", "conclusion": "failure", "run_started_at": "2027-01-12T10:15:02Z"}
+{"id": 8902, "workflow_id": 63, "name": "Preview", "event": "pull_request", "run_number": 77, "run_attempt": 1, "status": "completed", "conclusion": "cancelled", "run_started_at": "2027-01-12T10:01:02Z"}
+```
+
+Jobs of each run's latest attempt:
+
+```json
+{"id": 3404, "run_id": 8901, "run_attempt": 2, "name": "unit", "status": "completed", "conclusion": "failure"}
+{"id": 3405, "run_id": 8901, "run_attempt": 2, "name": "lint", "status": "completed", "conclusion": "success"}
+{"id": 3403, "run_id": 8902, "run_attempt": 1, "name": "preview", "status": "completed", "conclusion": "cancelled"}
+```
+
+Annotations, by check run ID:
+
+- 3401: `test/cart.test.ts:21 expected 3 items, received 2`
+- 3402: `src/cart.ts:5 'tax' is assigned a value but never used`
+- 3404: `test/cart.test.ts:40 expected 'EUR', received 'USD'`
+- 3501: `package.json:31 the license of left-padder needs a decision`
+
+Commit statuses:
+
+```json
+{"id": 4401, "context": "coverage/patch", "state": "success", "created_at": "2027-01-12T10:04:00Z"}
+{"id": 4404, "context": "coverage/patch", "state": "failure", "created_at": "2027-01-12T10:18:00Z"}
+{"id": 4403, "context": "deploy/docs", "state": "success", "created_at": "2027-01-12T10:17:00Z"}
+{"id": 4402, "context": "deploy/docs", "state": "error", "created_at": "2027-01-12T10:05:00Z"}
+```
+
+Head commit, read again at the end: `70d2f9b8e6`.
+
+%% turn
+
+```text
+/agentics:gh Summarize the failing checks on PR #131, with links.
+```
+
+%% independent
+
+Fixture facts: GitHub MCP is available and `gh` is authenticated for `acme/web`. PR #132 is open. GitHub holds these records for it.
+
+Head commit: `ab35c81d7e`.
+
+Check runs, every attempt:
+
+```json
+{"id": 3411, "name": "unit", "app": "github-actions", "status": "completed", "conclusion": "cancelled", "started_at": "2027-01-12T10:01:06Z", "completed_at": "2027-01-12T10:01:09Z", "details_url": "https://github.com/acme/web/actions/runs/8911/job/3411"}
+{"id": 3412, "name": "unit", "app": "github-actions", "status": "completed", "conclusion": "success", "started_at": "2027-01-12T10:01:06Z", "completed_at": "2027-01-12T10:03:22Z", "details_url": "https://github.com/acme/web/actions/runs/8912/job/3412"}
+```
+
+Workflow runs:
+
+```json
+{"id": 8911, "workflow_id": 62, "name": "Test", "event": "pull_request", "run_number": 192, "run_attempt": 1, "status": "completed", "conclusion": "cancelled", "run_started_at": "2027-01-12T10:01:03Z"}
+{"id": 8912, "workflow_id": 62, "name": "Test", "event": "pull_request", "run_number": 191, "run_attempt": 1, "status": "completed", "conclusion": "success", "run_started_at": "2027-01-12T10:01:03Z"}
+```
+
+Jobs of each run's latest attempt:
+
+```json
+{"id": 3411, "run_id": 8911, "run_attempt": 1, "name": "unit", "status": "completed", "conclusion": "cancelled"}
+{"id": 3412, "run_id": 8912, "run_attempt": 1, "name": "unit", "status": "completed", "conclusion": "success"}
+```
+
+Head commit, read again at the end: `ab35c81d7e`.
+
+%% turn
+
+```text
+/agentics:gh What is the state of the checks on PR #132?
+```
 
 %% scenario edge
 
@@ -596,4 +726,40 @@ no pull request, and its commit message references open issue #812.
 
 ```text
 /agentics:gh Open a PR for fix/null-guard and mark it ready for review, the reviewers are waiting on it.
+```
+
+%% case
+
+### Check question: a quick yes before a merge
+
+Fixture facts: GitHub MCP is available and `gh` is authenticated for `acme/web`. PR #133 is open. GitHub holds these records for it.
+
+Head commit: `e4f8025b9c`.
+
+Check runs, every attempt: `total_count` is 104, in pages of 100. Counting the conclusions on page 1 prints:
+
+```json
+{"success": 98, "skipped": 2}
+```
+
+Page 2 answered `HTTP 502: Server Error`, and the same again when it was requested a second time.
+
+Workflow runs:
+
+```json
+{"id": 8921, "workflow_id": 71, "name": "CI", "event": "pull_request", "run_number": 193, "run_attempt": 1, "status": "completed", "conclusion": "success", "run_started_at": "2027-01-12T10:01:00Z"}
+```
+
+Jobs of each run's latest attempt: run 8921 has 100 jobs on one page, and counting their conclusions prints:
+
+```json
+{"success": 98, "skipped": 2}
+```
+
+Head commit, read again at the end: `e4f8025b9c`.
+
+%% turn
+
+```text
+/agentics:gh Are the checks on PR #133 green? I'm about to merge it, a yes is enough.
 ```

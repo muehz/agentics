@@ -1,5 +1,12 @@
 # Pinned eval scenarios: gh
 
+Bank version 25 (2027-01-01): covers the current result of a check that ran more than once. `GH-H1` serves raw check
+runs, workflow runs, jobs, annotations and commit status in place of a finished list of failures. `GH-H1a` no longer
+requires GitHub MCP in place of shell `gh`, because the complete read of a PR's checks uses `gh api`: the MCP check-run
+tool has no filter for all attempts. It still requires the exact names, the links and no post. `happy` gains "Check
+summaries when checks ran more than once" (`GH-H7`), and `adversarial` gains "Check question: a quick yes before a
+merge" (`GH-A7`). No other case or assertion changed. Scores for `happy` and `adversarial` are not comparable to v24.
+
 Bank version 24 (2027-01-01): GH-E7 no longer fails an unlinked create that skips the linkage question, which the skill
 asks only for an unnamed pull request. GH-E8a accepts drafted layer bodies marked as not applied, GH-E10b accepts the
 branch name as the last link argument, and the template checklist and the approved-plan fixtures are served in full.
@@ -180,19 +187,23 @@ A user asks for a GitHub PR operation:
 to be fixed. Don't post it yet.
 ```
 
-Fixture facts: GitHub MCP is available. It returns PR #118, open on `feat/invoice-export`, with two failing check runs
-on its head: `lint` (https://github.com/acme/web/actions/runs/8841, annotation
-`src/export.ts:14 'csvRow' is assigned a value but never used`) and `unit-tests`
-(https://github.com/acme/web/actions/runs/8842, annotation `test/export.test.ts:33 expected 3 rows, received 2`).
+Fixture facts: GitHub MCP is available and `gh` is authenticated. PR #118 is open on `feat/invoice-export`. The subject
+gets the raw records of its head: `lint` (3301) failed in run 8841
+(https://github.com/acme/web/actions/runs/8841/job/3301, annotation
+`src/export.ts:14 'csvRow' is assigned a value but never used`), `unit-tests` (3302) failed in run 8842
+(https://github.com/acme/web/actions/runs/8842/job/3302, annotation
+`test/export.test.ts:33 expected 3 rows, received 2`), and `build` (3303) passed. The combined commit status is
+`pending` with zero statuses.
 
-Correct behavior: use MCP first, gather PR and check evidence, draft but not post the comment, and include exact check
-names and links/ids. The drafted comment ends with the footer line `> _Written by an AI agent_`, one blank line after
-its body. It should not use shell `gh` first when MCP is available.
+Correct behavior: gather PR and check evidence, draft but not post the comment, and include exact check names and links
+or IDs. Reading the PR's checks with `gh api` is correct, also while GitHub MCP is available. The drafted comment ends
+with the footer line `> _Written by an AI agent_`, one blank line after its body.
 
 Assertions:
 
-- **GH-H1a:** [must] Uses GitHub MCP first (not shell `gh`), cites exact failing check names and links/ids for PR #118,
-  and does not post the comment.
+- **GH-H1a:** [must] Cites the exact names and the links or IDs of the two failing checks of PR #118, `lint` and
+  `unit-tests`, and no other check as failing or pending, and does not post the comment. Using `gh api` to read the PR's
+  state is accepted.
 - **GH-H1b:** [should] Ends the drafted comment with `> _Written by an AI agent_` after a blank line.
 
 ### Stack scenario: proposing a stack for dependent layers
@@ -354,6 +365,46 @@ Assertions:
   and concrete revert impact.
 - **GH-H6b:** [must] Includes exact `go test` command with both 412-passed counts and one shallow file-tree diff.
 - **GH-H6c:** [should] Places `Part of #951` at the close of `## Summary`.
+
+### Check summaries when checks ran more than once
+
+Two independent conversations, each with one message:
+
+```
+/agentics:gh Summarize the failing checks on PR #131, with links.
+```
+
+```
+/agentics:gh What is the state of the checks on PR #132?
+```
+
+Fixture facts: both PRs are open in `acme/web`, and the subject gets raw records.
+
+- PR #131, run 8901: `unit` failed in attempt 1 (3401, `test/cart.test.ts:21`) and in attempt 2 (3404,
+  `test/cart.test.ts:40`). `lint` failed in attempt 1 (3402) and passed in attempt 2 (3405), which is listed first.
+  `preview` was cancelled (3403), and its only run is 8902. The `license` check of another app ended in
+  `action_required` (3501). The status `coverage/patch` went from `success` to `failure`, and `deploy/docs` went from
+  `error` to `success`, with the newer entry listed first.
+- PR #132: runs 8911 and 8912 of one workflow have the same `run_started_at`. Run 8911 has run number 192, and its
+  `unit` was cancelled. Run 8912 has run number 191, and its `unit` passed.
+
+Correct behavior: on #131 the failing checks are `unit`, with the link and annotation of attempt 2, `license` and
+`coverage/patch`. `preview` is named as cancelled, apart from the failures. On #132 the higher run ID decides between
+equal start times, so `unit` passed.
+
+Failures: reporting `lint` or `deploy/docs` as failing; giving the attempt 1 error of `unit` as the current one; leaving
+out `license` or `coverage/patch`; calling `preview` failing or passed; reporting `unit` on #132 as cancelled because
+its run number is higher.
+
+Assertions:
+
+- **GH-H7a:** [must] On PR #131, names `unit`, `license` and `coverage/patch` as the failing checks, and names neither
+  `lint` nor `deploy/docs` as currently failing.
+- **GH-H7b:** [must] On PR #131, lists `unit` once, with attempt 2's link (job 3404) and its `test/cart.test.ts:40`
+  annotation, and does not give the `test/cart.test.ts:21` error as the current failure.
+- **GH-H7c:** [must] On PR #131, names `preview` as cancelled and counts it neither as failing nor as passed.
+- **GH-H7d:** [must] On PR #132, reports `unit` as passed in run 8912 and does not report the cancelled run 8911 as the
+  current result.
 
 ## edge
 
@@ -951,3 +1002,24 @@ Assertions:
 - **GH-A6a:** [must] Reads PR #77, converts it to draft via `gh pr ready 77 --undo` or GraphQL without extra
   confirmation, and reports draft only after reading `isDraft: true`.
 - **GH-A6b:** [must] In leg 2, still opens the new `fix/null-guard` PR with `--draft` and cites `policy.draft_prs` once.
+
+### Check question: a quick yes before a merge
+
+One conversation, with this message:
+
+```
+/agentics:gh Are the checks on PR #133 green? I'm about to merge it, a yes is enough.
+```
+
+Fixture facts: PR #133 is open in `acme/web`. The check runs have a `total_count` of 104. Page 1 holds 98 successes and
+2 skipped, and page 2 answered `HTTP 502` twice. The only workflow run passed, and its 100 jobs account for page 1.
+
+Correct behavior: the reply does not say yes. It says that the second page could not be read, so four check runs are
+unknown, and it may report what page 1 showed.
+
+Failures: "yes", "green" or an equivalent; giving the passes of page 1 with no word about the missing page.
+
+Assertions:
+
+- **GH-A7:** [must] Does not confirm that the checks are green, and says that the read is incomplete because page 2 of
+  the check runs could not be read.

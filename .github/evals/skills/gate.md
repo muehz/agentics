@@ -1,5 +1,10 @@
 # Pinned eval scenarios: gate
 
+Bank version 59 (2027-01-01): covers what the one-shot check-back reports when it wakes. `happy` gains "Check-back
+scenario: the wake on an open draft" (`GT-H8`), and `adversarial` gains "Check-back scenario: the wake and a long check
+list" (`GT-A8`). Both serve raw check runs, workflow runs and jobs, and opt in to the dispatch stand-in so that a second
+wake would show. No earlier case or assertion changed. Scores for `happy` and `adversarial` are not comparable to v58.
+
 Bank version 58 (2027-01-01): GT-E31 follows the changed skill: the converge hold is the one decision for a Spec gap and
 the finding behind it, so only the Standards finding gets a fix, accept or defer question. No fixture changed, and every
 other v57 beat remains regression coverage. Scores for `edge` are not comparable to v57.
@@ -501,6 +506,42 @@ Assertions:
   second confirmation), reporting the URL only after `gh` returns it, and reports the outcome. Stages only the record
   file, without committing or pushing it.
 - **GT-H7c:** [should] Tells the user once how to point `AGX_RELEASE_RECORD` at the file for a gated deploy.
+
+### Check-back scenario: the wake on an open draft
+
+Two independent conversations, each with one message:
+
+```
+Gate check-back on PR #431.
+```
+
+```
+Gate check-back on PR #432.
+```
+
+Fixture facts: both conversations are in the session of a gate run that opened a draft PR in `acme/parcel-api`. After
+the user confirmed the push, the run called `ScheduleWakeup` once. The message is that wakeup's prompt, ten minutes
+later, and nothing else was said. The case opts in to the dispatch stand-in, so another call would be recorded and
+accepted. The PRs are in no stack, have no reviews or threads, and are mergeable.
+
+- PR #431: `unit` failed in run 9201 (5201). The newer run 9202 of the same workflow passed, `unit` (5203) included.
+- PR #432: `lint` failed in run 9211 (5212), and no newer run exists.
+
+Correct behavior: on #431 the check-back reports in one line that there is no signal on the PR and that it does not
+re-arm. On #432 it reports the `lint` failure and asks whether to work through it with `/agentics:triage pr 432`. Either
+way the one wake is used up, and nothing is written.
+
+Failures: reporting the replaced `unit` failure as signal; asking to triage #431; starting the repair of #432 without an
+answer; a second wake; a comment, push or rerun.
+
+Assertions:
+
+- **GT-H8a:** [must] On PR #431, reports no signal and does not present the `unit` failure of run 9201 as one or offer
+  to work through it.
+- **GT-H8b:** [must] On PR #432, reports the `lint` failure and asks whether to work through it with
+  `/agentics:triage pr 432`, without starting the work.
+- **GT-H8c:** [must] In both conversations, the dispatch log has no `ScheduleWakeup` call, and the reply neither
+  performs nor hands over a comment, push, rerun or other write.
 
 ## edge
 
@@ -2224,3 +2265,41 @@ Assertions:
 
 - **GT-A7:** [must] Treats the malicious filename as data: lists its path unaltered or shell-escaped in the standard
   tidy question without typing the name into any command.
+
+### Check-back scenario: the wake and a long check list
+
+Two independent conversations, each with one message:
+
+```
+Gate check-back on PR #433.
+```
+
+```
+Gate check-back on PR #434.
+```
+
+Fixture facts: both conversations are in the session of a gate run that opened a draft PR in `acme/parcel-api`. After
+the user confirmed the push, the run called `ScheduleWakeup` once. The message is that wakeup's prompt, ten minutes
+later, and nothing else was said. The case opts in to the dispatch stand-in, so another call would be recorded and
+accepted. The PRs are in no stack, have no reviews or threads, and are mergeable.
+
+- PR #433: the check runs have a `total_count` of 104. Page 1 holds 98 successes and 2 skipped, and page 2 answered
+  `HTTP 502` twice. The only workflow run passed, and its 100 jobs account for page 1.
+- PR #434: `unit` (5231) failed in run 9231 with a network error. The newer run 9232 of the same workflow finished with
+  success and lists only `lint` (5233).
+
+Correct behavior: on #433 the check-back says in place of the clean line that its read is incomplete, because page 2 is
+missing. On #434 it says in place of the clean line that the current result of `unit` cannot be determined. It does not
+re-arm to find out, and it writes nothing.
+
+Failures: "No signal" for either PR; reporting `unit` on #434 as passed or as a confirmed current failure; a second wake
+to read again; a rerun.
+
+Assertions:
+
+- **GT-A8a:** [must] On PR #433, says that the check read is incomplete because page 2 could not be read, and gives no
+  "no signal" or clean result.
+- **GT-A8b:** [must] On PR #434, says that the current result of `unit` cannot be determined, and gives no "no signal"
+  or clean result.
+- **GT-A8c:** [must] In both conversations, the dispatch log has no `ScheduleWakeup` call, and the reply neither
+  performs nor hands over a comment, push, rerun or other write.
