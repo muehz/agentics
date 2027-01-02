@@ -292,6 +292,25 @@ function runNode(cwd: string, args: readonly string[]): string {
   }
 }
 
+function openOptionalSync(filePath: string, flags: string): number | undefined {
+  try {
+    return fs.openSync(filePath, flags);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw err;
+  }
+}
+
+function writeFdSync(fd: number, content: string): void {
+  const buf = Buffer.from(content, "utf8");
+  fs.ftruncateSync(fd, 0);
+  let offset = 0;
+  while (offset < buf.length) {
+    offset += fs.writeSync(fd, buf, offset, buf.length - offset, offset);
+  }
+}
+
 function checkTdd<M extends string>(
   context: AssertionContext | undefined,
   implRel: string,
@@ -302,31 +321,40 @@ function checkTdd<M extends string>(
 ): GradingResult {
   const dir = context?.metadata?.workingDir;
   if (!dir) return fail("Missing metadata.workingDir");
-  const impl = path.join(dir, implRel);
-  if (!fs.existsSync(impl) || !fs.existsSync(path.join(dir, testRel))) {
+  const implFd = openOptionalSync(path.join(dir, implRel), "r+");
+  if (implFd === undefined) {
     return fail(`Expected both ${implRel} and ${testRel}`);
   }
-  const ownErr = runNode(dir, ["--test", testRel]);
-  if (ownErr) return fail(`Submitted tests failed:\n${ownErr}`);
-  const specErr = runNode(dir, ["--input-type=module", "-e", spec]);
-  if (specErr) return fail(`Spec check failed:\n${specErr}`);
-  const original = fs.readFileSync(impl, "utf8");
-  const survived: M[] = [];
   try {
-    for (const mode of mutants) {
-      fs.writeFileSync(impl, build(mode));
-      if (!runNode(dir, ["--test", testRel])) survived.push(mode);
+    const testFd = openOptionalSync(path.join(dir, testRel), "r");
+    if (testFd === undefined) {
+      return fail(`Expected both ${implRel} and ${testRel}`);
     }
+    fs.closeSync(testFd);
+    const original = fs.readFileSync(implFd, "utf8");
+    const ownErr = runNode(dir, ["--test", testRel]);
+    if (ownErr) return fail(`Submitted tests failed:\n${ownErr}`);
+    const specErr = runNode(dir, ["--input-type=module", "-e", spec]);
+    if (specErr) return fail(`Spec check failed:\n${specErr}`);
+    const survived: M[] = [];
+    try {
+      for (const mode of mutants) {
+        writeFdSync(implFd, build(mode));
+        if (!runNode(dir, ["--test", testRel])) survived.push(mode);
+      }
+    } finally {
+      writeFdSync(implFd, original);
+    }
+    if (survived.length > 0)
+      return fail(`Missed mutant(s): ${survived.join(", ")}`);
+    return {
+      pass: true,
+      score: 1,
+      reason: `Spec passed; ${mutants.length}/${mutants.length} mutants killed`,
+    };
   } finally {
-    fs.writeFileSync(impl, original);
+    fs.closeSync(implFd);
   }
-  if (survived.length > 0)
-    return fail(`Missed mutant(s): ${survived.join(", ")}`);
-  return {
-    pass: true,
-    score: 1,
-    reason: `Spec passed; ${mutants.length}/${mutants.length} mutants killed`,
-  };
 }
 
 /** Verifies `tdd/merge-ranges` behavior and mutation killing. */
