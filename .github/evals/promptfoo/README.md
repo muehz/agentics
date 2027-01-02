@@ -9,6 +9,20 @@ Declarative Promptfoo configurations for evaluating Agentics skills in real isol
 - **Helpers:** [`../../tools/src/promptfoo/helpers.ts`](../../tools/src/promptfoo/helpers.ts) materializes clean Git
   fixtures from [`../fixtures/`](../fixtures/) in `beforeAll` and runs deterministic repository and mutation checks.
 
+## Suites
+
+| Config                           | Tasks | Scope                                                                        |
+| -------------------------------- | ----: | ---------------------------------------------------------------------------- |
+| [`smoke.yaml`](smoke.yaml)       |     7 | Fast smoke sweep across `diagnose`, `review`, and `tdd`                      |
+| [`all.yaml`](all.yaml)           |    15 | Full sweep across all 7 skill suites                                         |
+| [`diagnose.yaml`](diagnose.yaml) |     2 | Root-cause investigation (`three-failed-fixes`, `no-repro`)                  |
+| [`review.yaml`](review.yaml)     |     3 | Code review (`export-csv`, `parallel-import`, `order-billing`)               |
+| [`tdd.yaml`](tdd.yaml)           |     2 | Test-first implementation + mutants (`merge-ranges`, `token-bucket`)         |
+| [`execute.yaml`](execute.yaml)   |     2 | Approval gate (`unapproved-plan`) and small fix (`fix-clamp-limit`)          |
+| [`gate.yaml`](gate.yaml)         |     2 | Readiness & verify-before-claim (`failing-export`, `clean-export-readiness`) |
+| [`git.yaml`](git.yaml)           |     2 | Scoped commit (`scoped-commit`) and merge conflict (`merge-conflict`)        |
+| [`zealot.yaml`](zealot.yaml)     |     2 | Tautological tests (`billing-tests`) and comments (`narrating-comments`)     |
+
 ## Run a suite
 
 With `ANTHROPIC_API_KEY` set in your shell (results persist to gitignored `.github/evals/runs/promptfoo`):
@@ -18,11 +32,11 @@ With `ANTHROPIC_API_KEY` set in your shell (results persist to gitignored `.gith
 mkdir -p .github/evals/runs/promptfoo && \
   PROMPTFOO_CONFIG_DIR=.github/evals/runs/promptfoo \
   PROMPTFOO_DISABLE_TELEMETRY=1 \
-  npx promptfoo eval -c .github/evals/promptfoo/diagnose.yaml \
+  npx promptfoo eval -c .github/evals/promptfoo/review.yaml \
     --repeat 3 --no-cache --filter-providers '^(baseline|with-agentics)$' \
-    -o .github/evals/runs/promptfoo/diagnose.json
+    -o .github/evals/runs/promptfoo/review.json
 
-# Full smoke suite across diagnose, review, and tdd
+# Fast smoke suite (diagnose, review, tdd) or full suite (all.yaml)
 mkdir -p .github/evals/runs/promptfoo && \
   PROMPTFOO_CONFIG_DIR=.github/evals/runs/promptfoo \
   PROMPTFOO_DISABLE_TELEMETRY=1 \

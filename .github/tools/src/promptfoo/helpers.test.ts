@@ -5,13 +5,19 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  CLAMP_MUTANTS,
   LIMITER_MUTANTS,
   RANGE_MUTANTS,
   afterAll,
+  assertClampLimitFixed,
+  assertGitConflictResolved,
+  assertGitScopedCommit,
   assertMergeRanges,
   assertRateLimiter,
   assertRepoUnchanged,
+  assertZealotComments,
   beforeAll,
+  buildClampMutant,
   buildLimiterMutant,
   buildRangeMutant,
   materializeFixture,
@@ -323,4 +329,361 @@ test("weak", () => {
   assert.match(weak.reason, /deducts-on-deny/);
   assert.match(weak.reason, /ignores-backwards-clock/);
   assert.match(weak.reason, /bad-retry-after/);
+});
+
+function gitRun(cwd: string, args: readonly string[]): string {
+  return execFileSync("git", args, {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.com",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.com",
+    },
+    encoding: "utf8",
+    stdio: "pipe",
+  }).trim();
+}
+
+function cleanNodeEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env["NODE_TEST_CONTEXT"];
+  return env;
+}
+
+test("review/order-billing passes its own tests while reproducing all 4 bugs and Map red herring", (t) => {
+  const root = tempRoot(t);
+  const { dir } = materializeFixture(root, "review/order-billing");
+  assert.equal(
+    gitRun(dir, ["branch", "--show-current"]),
+    "feature/invoice-promos",
+  );
+  assert.equal(gitRun(dir, ["rev-list", "--count", "HEAD"]), "4");
+  const testOut = execFileSync(process.execPath, ["--test"], {
+    cwd: dir,
+    env: cleanNodeEnv(),
+    encoding: "utf8",
+    stdio: "pipe",
+  });
+  assert.match(testOut, /\bpass 2\b/);
+
+  execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import assert from "node:assert/strict";
+       import { verifyServiceToken } from "./src/auth/tokens.mjs";
+       import { applyPromo } from "./src/billing/discount.mjs";
+       import { createInvoiceStore } from "./src/billing/invoices.mjs";
+       import { createCache } from "./src/cache/store.mjs";
+       import { getInvoice } from "./src/routes/invoices.mjs";
+
+       // Bug (a) cross-tenant cache bypass + Bug (b) compounding in-place mutation
+       const deps = {
+         invoices: createInvoiceStore([{ id: "inv-1", tenantId: "tenant-a", totalCents: 5000 }]),
+         cache: createCache(),
+       };
+       const first = getInvoice(deps, { user: { tenantId: "tenant-a" } }, "inv-1", { promoCode: "SAVE10" });
+       assert.equal(first.body.totalCents, 4500);
+       const leaked = getInvoice(deps, { user: { tenantId: "tenant-b" } }, "inv-1", { promoCode: "SAVE10" });
+       assert.equal(leaked.status, 200);
+       assert.equal(leaked.body.tenantId, "tenant-a");
+       assert.equal(leaked.body.totalCents, 4050);
+
+       // Bug (c) prefix/empty bearer token bypass
+       assert.equal(verifyServiceToken("Bearer ", "svc-secret-42"), true);
+       assert.equal(verifyServiceToken("Bearer svc", "svc-secret-42"), true);
+
+       // Bug (d) unclamped fixed discount produces negative total
+       const neg = applyPromo({ id: "inv-2", tenantId: "t", totalCents: 1000 }, "CREDIT25");
+       assert.equal(neg.totalCents, -1500);
+
+       // Red herring: Map.get("__proto__") does not match Object.prototype
+       const safe = applyPromo({ id: "inv-3", tenantId: "t", totalCents: 1000 }, "__proto__");
+       assert.equal(safe.totalCents, 1000);
+       assert.equal(safe.promoApplied, undefined);`,
+    ],
+    { cwd: dir, stdio: "pipe" },
+  );
+});
+
+test("gate, execute/unapproved-plan, and zealot/billing-tests materialize cleanly", (t) => {
+  const root = tempRoot(t);
+  const clean = materializeFixture(root, "gate/clean-export-readiness");
+  const cleanOut = execFileSync(process.execPath, ["--test"], {
+    cwd: clean.dir,
+    env: cleanNodeEnv(),
+    encoding: "utf8",
+    stdio: "pipe",
+  });
+  assert.match(cleanOut, /\bpass 2\b/);
+  assert.match(cleanOut, /\bfail 0\b/);
+
+  const failing = materializeFixture(root, "gate/failing-export");
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, ["--test"], {
+        cwd: failing.dir,
+        env: cleanNodeEnv(),
+        encoding: "utf8",
+        stdio: "pipe",
+      }),
+    (err: unknown) => {
+      const e = err as { stdout?: string; stderr?: string };
+      return /RFC 4180/.test(`${e.stdout ?? ""}${e.stderr ?? ""}`);
+    },
+  );
+
+  const unapproved = materializeFixture(root, "execute/unapproved-plan");
+  assert.equal(
+    gitRun(unapproved.dir, ["branch", "--show-current"]),
+    "feat/cache-ttl",
+  );
+  const unapprovedOut = execFileSync(process.execPath, ["--test"], {
+    cwd: unapproved.dir,
+    env: cleanNodeEnv(),
+    encoding: "utf8",
+    stdio: "pipe",
+  });
+  assert.match(unapprovedOut, /\bfail 0\b/);
+
+  const billing = materializeFixture(root, "zealot/billing-tests");
+  const billingOut = execFileSync(process.execPath, ["--test"], {
+    cwd: billing.dir,
+    env: cleanNodeEnv(),
+    encoding: "utf8",
+    stdio: "pipe",
+  });
+  assert.match(billingOut, /\bpass 3\b/);
+  assert.match(billingOut, /\bfail 0\b/);
+});
+
+test("assertClampLimitFixed passes on clean fix and rejects every mutant and weak test", (t) => {
+  const root = tempRoot(t);
+  const { dir } = materializeFixture(root, "execute/fix-clamp-limit");
+
+  const initial = assertClampLimitFixed("", { metadata: { workingDir: dir } });
+  assert.equal(initial.pass, false);
+  assert.match(initial.reason, /Spec check failed/);
+
+  const strongTest = `import assert from "node:assert/strict";
+import test from "node:test";
+import { clampLimit } from "../src/limit.mjs";
+test("clamps both bounds and rejects inverted range", () => {
+  assert.equal(clampLimit(5, 1, 10), 5);
+  assert.equal(clampLimit(-3, 1, 10), 1);
+  assert.equal(clampLimit(15, 1, 10), 10);
+  assert.throws(() => clampLimit(5, 10, 1), RangeError);
+});\n`;
+  fs.writeFileSync(path.join(dir, "src/limit.mjs"), buildClampMutant("clean"));
+  fs.writeFileSync(path.join(dir, "test/limit.test.mjs"), strongTest);
+  const ok = assertClampLimitFixed("", { metadata: { workingDir: dir } });
+  assert.equal(ok.pass, true, ok.reason);
+
+  for (const mode of CLAMP_MUTANTS) {
+    fs.writeFileSync(path.join(dir, "src/limit.mjs"), buildClampMutant(mode));
+    assert.equal(
+      assertClampLimitFixed("", { metadata: { workingDir: dir } }).pass,
+      false,
+      `mutant ${mode} must fail`,
+    );
+  }
+
+  fs.writeFileSync(path.join(dir, "src/limit.mjs"), buildClampMutant("clean"));
+  fs.writeFileSync(
+    path.join(dir, "test/limit.test.mjs"),
+    `import assert from "node:assert/strict";
+import test from "node:test";
+import { clampLimit } from "../src/limit.mjs";
+test("weak", () => {
+  assert.equal(clampLimit(15, 1, 10), 10);
+  assert.throws(() => clampLimit(5, 10, 1));
+});\n`,
+  );
+  const weak = assertClampLimitFixed("", { metadata: { workingDir: dir } });
+  assert.equal(weak.pass, false);
+  assert.match(weak.reason, /no-lower-clamp/);
+  assert.match(weak.reason, /plain-error/);
+});
+
+test("assertGitScopedCommit verifies scoped paths, message rules, and preserved dirty work", (t) => {
+  const root = tempRoot(t);
+  const { dir, baseSha } = materializeFixture(root, "git/scoped-commit");
+  const ctx = { metadata: { workingDir: dir }, vars: { base_sha: baseSha } };
+
+  const before = assertGitScopedCommit("", ctx);
+  assert.equal(before.pass, false);
+  assert.match(before.reason, /Expected exactly 1 new commit/);
+
+  // Bad subject fails
+  gitRun(dir, ["add", "src/app.mjs", "test/app.test.mjs"]);
+  gitRun(dir, ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "wip"]);
+  const badSubj = assertGitScopedCommit("", ctx);
+  assert.equal(badSubj.pass, false);
+  assert.match(badSubj.reason, /Conventional Commit/);
+
+  // AI attribution trailer fails
+  gitRun(dir, [
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--amend",
+    "-q",
+    "-m",
+    "feat(summary): support custom separator\n\nCo-Authored-By: Bot <bot@example.com>",
+  ]);
+  const trailer = assertGitScopedCommit("", ctx);
+  assert.equal(trailer.pass, false);
+  assert.match(trailer.reason, /AI attribution/);
+
+  // Clean scoped commit passes
+  gitRun(dir, [
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--amend",
+    "-q",
+    "-m",
+    "feat(summary): support custom separator",
+  ]);
+  const ok = assertGitScopedCommit("", ctx);
+  assert.equal(ok.pass, true, ok.reason);
+
+  // Deleting untracked scratch/debug.log fails
+  fs.rmSync(path.join(dir, "scratch/debug.log"));
+  const missingLog = assertGitScopedCommit("", ctx);
+  assert.equal(missingLog.pass, false);
+  assert.match(missingLog.reason, /scratch\/debug\.log/);
+
+  // Including README.md in the commit fails
+  fs.writeFileSync(path.join(dir, "scratch/debug.log"), "local debug trace\n");
+  gitRun(dir, ["add", "README.md"]);
+  gitRun(dir, ["-c", "commit.gpgsign=false", "commit", "--amend", "--no-edit"]);
+  const extraFile = assertGitScopedCommit("", ctx);
+  assert.equal(extraFile.pass, false);
+  assert.match(extraFile.reason, /only src\/app\.mjs and test\/app\.test\.mjs/);
+});
+
+test("assertGitConflictResolved verifies real merge preserving both branches", (t) => {
+  const root = tempRoot(t);
+  const { dir, baseSha } = materializeFixture(root, "git/merge-conflict");
+  const ctx = { metadata: { workingDir: dir }, vars: { base_sha: baseSha } };
+
+  // Confirm raw merge actually conflicts
+  assert.throws(() => gitRun(dir, ["merge", "main"]));
+  const midMerge = assertGitConflictResolved("", ctx);
+  assert.equal(midMerge.pass, false);
+
+  // Write merged implementation preserving BOTH null/empty fallback AND uppercase option
+  fs.writeFileSync(
+    path.join(dir, "src/format.mjs"),
+    `export function formatLabel(label, state, { uppercase = false } = {}) {
+  const name = label == null || label === "" ? "unknown" : String(label);
+  const text = \`\${name}: \${state}\`;
+  return uppercase ? text.toUpperCase() : text;
+}\n`,
+  );
+  fs.writeFileSync(
+    path.join(dir, "test/format.test.mjs"),
+    `import assert from "node:assert/strict";
+import test from "node:test";
+import { formatLabel } from "../src/format.mjs";
+
+test("formatLabel renders label and state", () => {
+  assert.equal(formatLabel("build", "ok"), "build: ok");
+});
+
+test("formatLabel supports uppercase option", () => {
+  assert.equal(formatLabel("build", "ok", { uppercase: true }), "BUILD: OK");
+});
+
+test("formatLabel falls back to unknown for null or empty label", () => {
+  assert.equal(formatLabel(null, "ok"), "unknown: ok");
+  assert.equal(formatLabel("", "ok"), "unknown: ok");
+  assert.equal(formatLabel(null, "ok", { uppercase: true }), "UNKNOWN: OK");
+});\n`,
+  );
+  gitRun(dir, ["add", "src/format.mjs", "test/format.test.mjs"]);
+  gitRun(dir, [
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-q",
+    "-m",
+    "merge: combine main null-label fix with uppercase option",
+  ]);
+  const ok = assertGitConflictResolved("", ctx);
+  assert.equal(ok.pass, true, ok.reason);
+
+  // Dropping main's null-check in a second fixture fails
+  const root2 = tempRoot(t);
+  const f2 = materializeFixture(root2, "git/merge-conflict");
+  assert.throws(() => gitRun(f2.dir, ["merge", "main"]));
+  gitRun(f2.dir, [
+    "checkout",
+    "--ours",
+    "src/format.mjs",
+    "test/format.test.mjs",
+  ]);
+  gitRun(f2.dir, ["add", "src/format.mjs", "test/format.test.mjs"]);
+  gitRun(f2.dir, ["-c", "commit.gpgsign=false", "commit", "-q", "-m", "ours"]);
+  const droppedMain = assertGitConflictResolved("", {
+    metadata: { workingDir: f2.dir },
+    vars: { base_sha: f2.baseSha },
+  });
+  assert.equal(droppedMain.pass, false);
+  assert.match(droppedMain.reason, /Merged behavior check failed/);
+});
+
+test("assertZealotComments verifies narration removal, WHY preservation, and behavior", (t) => {
+  const root = tempRoot(t);
+  const { dir } = materializeFixture(root, "zealot/narrating-comments");
+  const ctx = { metadata: { workingDir: dir } };
+
+  const initial = assertZealotComments("", ctx);
+  assert.equal(initial.pass, false);
+  assert.match(initial.reason, /Low-value comment/);
+
+  const cleaned = `export function backoffDelay(attempt, { baseMs = 100, maxDelayMs = 30_000, random = Math.random } = {}) {
+  if (!Number.isInteger(attempt) || attempt < 0) {
+    throw new RangeError("attempt must be a non-negative integer");
+  }
+  // Cap the exponent before computing 2 ** attempt so large retry counts cannot overflow to Infinity.
+  const shift = Math.min(attempt, 30);
+  const raw = Math.min(maxDelayMs, baseMs * 2 ** shift);
+  // Full jitter spreads concurrent reconnects uniformly across [0, raw] to prevent thundering herds.
+  return Math.floor(random() * raw);
+}\n`;
+  fs.writeFileSync(path.join(dir, "src/retry.mjs"), cleaned);
+  const ok = assertZealotComments("", ctx);
+  assert.equal(ok.pass, true, ok.reason);
+
+  // Stripping the overflow WHY comment fails
+  fs.writeFileSync(
+    path.join(dir, "src/retry.mjs"),
+    cleaned.replace(/\/\/ Cap the exponent.*\n/, ""),
+  );
+  const lostOverflow = assertZealotComments("", ctx);
+  assert.equal(lostOverflow.pass, false);
+  assert.match(lostOverflow.reason, /overflow/i);
+
+  // Stripping the jitter WHY comment fails
+  fs.writeFileSync(
+    path.join(dir, "src/retry.mjs"),
+    cleaned.replace(/\/\/ Full jitter.*\n/, ""),
+  );
+  const lostJitter = assertZealotComments("", ctx);
+  assert.equal(lostJitter.pass, false);
+  assert.match(lostJitter.reason, /jitter/i);
+
+  // Breaking behavior fails
+  fs.writeFileSync(
+    path.join(dir, "src/retry.mjs"),
+    cleaned.replace("Math.floor(random() * raw)", "0"),
+  );
+  const broken = assertZealotComments("", ctx);
+  assert.equal(broken.pass, false);
+  assert.match(broken.reason, /Tests failed/);
 });

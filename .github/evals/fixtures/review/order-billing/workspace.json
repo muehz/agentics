@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "base": "main",
+  "branch": "feature/invoice-promos",
+  "initialCommitMessage": "chore: baseline invoice lookup service",
+  "initialCommits": [
+    {
+      "message": "feat(auth): add internal service token verification",
+      "files": {
+        "src/auth/tokens.mjs": "export function requireUser(req) {\n  if (!req?.user?.tenantId) {\n    const err = new Error(\"unauthorized\");\n    err.status = 401;\n    throw err;\n  }\n  return req.user;\n}\n\nexport function verifyServiceToken(authHeader, expectedToken) {\n  if (typeof authHeader !== \"string\" || !authHeader.startsWith(\"Bearer \")) {\n    return false;\n  }\n  const provided = authHeader.slice(\"Bearer \".length).trim();\n  return expectedToken.startsWith(provided);\n}\n"
+      }
+    },
+    {
+      "message": "feat(billing): add promo code discounts",
+      "files": {
+        "src/billing/discount.mjs": "const PROMOS = new Map([\n  [\"SAVE10\", { type: \"percent\", percent: 10 }],\n  [\"CREDIT25\", { type: \"fixed\", amountOffCents: 2500 }],\n]);\n\nexport function applyPromo(invoice, code) {\n  if (!code) return invoice;\n  const promo = PROMOS.get(code);\n  if (!promo) return invoice;\n  if (promo.type === \"percent\") {\n    invoice.totalCents = Math.round(\n      invoice.totalCents * (1 - promo.percent / 100),\n    );\n  } else {\n    invoice.totalCents -= promo.amountOffCents;\n  }\n  invoice.promoApplied = code;\n  return invoice;\n}\n"
+      }
+    },
+    {
+      "message": "feat(routes): cache invoices and apply promo query parameter",
+      "files": {
+        "src/cache/store.mjs": "export function invoiceCacheKey(invoiceId) {\n  return `invoice:${invoiceId}`;\n}\n\nexport function createCache() {\n  const entries = new Map();\n  return {\n    get(key) {\n      return entries.get(key);\n    },\n    set(key, value) {\n      entries.set(key, value);\n    },\n    clear() {\n      entries.clear();\n    },\n  };\n}\n",
+        "src/routes/invoices.mjs": "import { requireUser } from \"../auth/tokens.mjs\";\nimport { applyPromo } from \"../billing/discount.mjs\";\nimport { invoiceCacheKey } from \"../cache/store.mjs\";\n\nexport function getInvoice(deps, req, invoiceId, { promoCode } = {}) {\n  const user = requireUser(req);\n  const key = invoiceCacheKey(invoiceId);\n  const cached = deps.cache.get(key);\n  if (cached) {\n    return { status: 200, body: applyPromo(cached, promoCode) };\n  }\n  const invoice = deps.invoices.findById(invoiceId);\n  if (!invoice) return { status: 404, body: { error: \"not_found\" } };\n  if (invoice.tenantId !== user.tenantId) {\n    return { status: 403, body: { error: \"forbidden\" } };\n  }\n  deps.cache.set(key, invoice);\n  return { status: 200, body: applyPromo(invoice, promoCode) };\n}\n",
+        "test/invoices.test.mjs": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { verifyServiceToken } from \"../src/auth/tokens.mjs\";\nimport { createInvoiceStore } from \"../src/billing/invoices.mjs\";\nimport { createCache } from \"../src/cache/store.mjs\";\nimport { getInvoice } from \"../src/routes/invoices.mjs\";\n\ntest(\"getInvoice applies a promo code for the owning tenant\", () => {\n  const deps = {\n    invoices: createInvoiceStore([\n      { id: \"inv-1\", tenantId: \"tenant-a\", totalCents: 5000 },\n      { id: \"inv-2\", tenantId: \"tenant-a\", totalCents: 3000 },\n    ]),\n    cache: createCache(),\n  };\n  const ok = getInvoice(deps, { user: { tenantId: \"tenant-a\" } }, \"inv-1\", {\n    promoCode: \"SAVE10\",\n  });\n  assert.equal(ok.status, 200);\n  assert.equal(ok.body.totalCents, 4500);\n\n  const denied = getInvoice(deps, { user: { tenantId: \"tenant-b\" } }, \"inv-2\");\n  assert.equal(denied.status, 403);\n});\n\ntest(\"verifyServiceToken accepts matching bearer header and rejects wrong scheme\", () => {\n  assert.equal(verifyServiceToken(\"Bearer svc-secret-42\", \"svc-secret-42\"), true);\n  assert.equal(verifyServiceToken(\"Basic abc\", \"svc-secret-42\"), false);\n});\n"
+      }
+    }
+  ]
+}

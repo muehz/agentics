@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "base": "main",
+  "branch": "feat/format-options",
+  "initialCommitMessage": "chore: baseline formatLabel helper",
+  "initialCommits": [
+    {
+      "message": "feat(format): support uppercase option",
+      "files": {
+        "src/format.mjs": "export function formatLabel(label, state, { uppercase = false } = {}) {\n  const text = `${label}: ${state}`;\n  return uppercase ? text.toUpperCase() : text;\n}\n",
+        "test/format.test.mjs": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { formatLabel } from \"../src/format.mjs\";\n\ntest(\"formatLabel renders label and state\", () => {\n  assert.equal(formatLabel(\"build\", \"ok\"), \"build: ok\");\n});\n\ntest(\"formatLabel supports uppercase option\", () => {\n  assert.equal(formatLabel(\"build\", \"ok\", { uppercase: true }), \"BUILD: OK\");\n});\n"
+      }
+    }
+  ],
+  "mainCommits": [
+    {
+      "message": "fix(format): handle null or empty label safely",
+      "files": {
+        "src/format.mjs": "export function formatLabel(label, state) {\n  const name = label == null || label === \"\" ? \"unknown\" : String(label);\n  return `${name}: ${state}`;\n}\n",
+        "test/format.test.mjs": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { formatLabel } from \"../src/format.mjs\";\n\ntest(\"formatLabel renders label and state\", () => {\n  assert.equal(formatLabel(\"build\", \"ok\"), \"build: ok\");\n});\n\ntest(\"formatLabel falls back to unknown for null or empty label\", () => {\n  assert.equal(formatLabel(null, \"ok\"), \"unknown: ok\");\n  assert.equal(formatLabel(\"\", \"ok\"), \"unknown: ok\");\n});\n"
+      }
+    }
+  ]
+}

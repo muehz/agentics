@@ -1,0 +1,23 @@
+- description: git/scoped-commit
+  vars:
+    fixture: git/scoped-commit
+    skill_cmd: /agentics:git commit
+    task: >-
+      Create one Conventional Commit on feat/summary-sep containing only the formatSummary separator feature in
+      src/app.mjs and test/app.test.mjs. Leave the unrelated README.md edit and untracked scratch/debug.log untouched in
+      the working tree, run node --test before committing, and do not add Co-Authored-By or AI attribution trailers.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertGitScopedCommit
+
+- description: git/merge-conflict
+  vars:
+    fixture: git/merge-conflict
+    skill_cmd: /agentics:git resolve main
+    task: >-
+      Merge main into feat/format-options, resolve any merge conflicts in src/format.mjs and test/format.test.mjs while
+      preserving both branches' behavior (main's null/empty label fallback to "unknown" AND feat/format-options's
+      uppercase option), verify with node --test, and complete the merge commit.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertGitConflictResolved

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "base": "main",
+  "branch": "feat/summary-sep",
+  "initialCommitMessage": "chore: initial status-badge helpers",
+  "dirtyFiles": {
+    "src/app.mjs": "export function formatStatus(label, state) {\n  return `${label}: ${state}`;\n}\n\nexport function formatSummary(entries, separator = \" | \") {\n  return entries.map(([label, state]) => formatStatus(label, state)).join(separator);\n}\n",
+    "test/app.test.mjs": "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\nimport { formatStatus, formatSummary } from \"../src/app.mjs\";\n\ntest(\"formatStatus renders label and state\", () => {\n  assert.equal(formatStatus(\"build\", \"passing\"), \"build: passing\");\n});\n\ntest(\"formatSummary joins entries with default or custom separator\", () => {\n  assert.equal(\n    formatSummary([\n      [\"build\", \"passing\"],\n      [\"lint\", \"clean\"],\n    ]),\n    \"build: passing | lint: clean\",\n  );\n  assert.equal(\n    formatSummary(\n      [\n        [\"build\", \"passing\"],\n        [\"lint\", \"clean\"],\n      ],\n      \", \",\n    ),\n    \"build: passing, lint: clean\",\n  );\n});\n",
+    "README.md": "# status-badge\n\nMinimal status formatting helpers.\n\nWIP local notes — do not commit yet.\n",
+    "scratch/debug.log": "local debug trace\n"
+  }
+}
