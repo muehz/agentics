@@ -111,7 +111,7 @@ func TestFallbackPatternScannerAndPrefilterBoundaries(t *testing.T) {
 	t.Run("heap masks path (>8 texts) and script newline normalization", func(t *testing.T) {
 		texts := []string{"a", "b", "c", "d", "e", "f", "g", "h", "rm -rf /"}
 		var rules []string
-		scanThreatPatternBankTexts(texts, nil, false, false, func(r rule, _, _ string) {
+		scanThreatPatternBankTexts(texts, nil, false, false, 0, func(r rule, _, _ string) {
 			rules = append(rules, r.category)
 		})
 		if len(rules) == 0 {
@@ -119,7 +119,7 @@ func TestFallbackPatternScannerAndPrefilterBoundaries(t *testing.T) {
 		}
 		for _, script := range []string{"rm -rf /", "rm -rf /\n"} {
 			matched := false
-			scanThreatPatternBankTexts([]string{"benign"}, []string{script}, false, false, func(r rule, _, _ string) {
+			scanThreatPatternBankTexts([]string{"benign"}, []string{script}, false, false, 0, func(r rule, _, _ string) {
 				if r.category == "destructive_file_ops" {
 					matched = true
 				}
