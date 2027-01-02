@@ -209,39 +209,60 @@ present, also pass it.
 
 ### Identity
 
-- **API endpoint:** `pull_request_read` method `get_check_runs` (or `get_status_checks` for the rolled-up state). No
-  single "bot username" exists, because check runs come from many providers (`github-actions`, `circleci`, `buildkite`,
-  `azure-pipelines`, custom apps).
+- **Read:** [pr-state.md](../../gh/references/pull-requests/pr-state.md). It alone decides which result of a check is
+  current. No single "bot username" exists, because checks come from many providers (`github-actions`,
+  `circleci-checks`, `buildkite`, `azure-pipelines`, custom apps).
 - **Comment type:** None. Check runs arrive through the Checks API, not as PR comments.
-- **Detection method:** Check-runs API filtered to `status == "completed"` AND (`conclusion == "failure"` OR
-  `conclusion == "timed_out"`).
+- **Detection method:** Current checks that are `completed` with the conclusion `failure` or `timed_out`.
 
 ### Detection steps
 
-1. Resolve the SHA CI ran on: `PR_REMOTE_SHA`, the head GitHub holds, recorded in orchestrator Phase 0.4. After a base
-   sync, `PR_HEAD_SHA` is the local merge commit, which has no check runs yet.
-2. Fetch all check runs for that SHA: `pull_request_read` method `get_check_runs` (paginate with `perPage: 100`).
-3. Filter to runs where `status == "completed"` AND (`conclusion == "failure"` OR `conclusion == "timed_out"`). Skip
-   `cancelled`, `neutral`, `skipped`, `success`. Treat `timed_out` as actionable. Tier it as `intervention`.
-4. Group the surviving runs by `app.slug`, so the subagent can apply provider-specific log retrieval (see
-   [checks-log-parsing.md](checks/checks-log-parsing.md)).
-5. If the resulting list is empty, do these steps:
-    - Report "No failed check runs on this PR".
+1. Follow `pr-state.md` once per run. Skip its `reviews`, `requests` and `threads` files: the other sources read those.
+2. Compare the head of the read with `PR_REMOTE_SHA`, the head GitHub holds, recorded in Phase 0.3. After a base sync,
+   `PR_HEAD_SHA` is the local merge commit, which has no checks yet. If the two heads differ, the PR moved:
+    - **No worktree exists yet:** restart
+      [Phase 0.3](lifecycle-preflight.md#03--read-the-pr-and-decide-what-the-run-may-do). Use only results of the new
+      head. Read the checks again if this read does not cover it.
+    - **A worktree exists:** treat the read as incomplete and name both commits. Phase 5.6 stops the push.
+3. If the read is incomplete, follow [Incomplete check read](#incomplete-check-read).
+4. Sort each current entry by this table:
+
+    | Current entry                                          | What triage does                                                                   |
+    | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+    | Check, `completed`: `failure` or `timed_out`           | One finding. Triage it now, even while other checks or its own run are unfinished. |
+    | Run, `completed`: `failure` or `timed_out`             | Its failed jobs are the findings. If it has no failed job, it needs the user.      |
+    | Check or run: `startup_failure` or `action_required`   | Needs the user. Give the conclusion and URL.                                       |
+    | Commit status: `failure` or `error`                    | Needs the user. Give the description and target URL.                               |
+    | `pending`                                              | Name it as still running, even when an older attempt failed with an easy fix.      |
+    | `uncertain`                                            | Name it as a check whose current result is unknown. Never call it clean or passed. |
+    | `cancelled`, or any other conclusion that is not clean | Name it with its raw conclusion.                                                   |
+
+    Only the first row gives a finding, a dispatch or a repair. Never rerun, re-request or approve anything. You may
+    tell the developer that they can start a rerun.
+
+5. Apply the edge cases below to the findings. Then group them by `app.slug`, so the subagent can apply
+   provider-specific log retrieval (see [checks-log-parsing.md](checks/checks-log-parsing.md)).
+6. Put every entry you named in the detection summary and the session report. In a rollup, each entry that needs the
+   user is one numbered needs-you item outside the source table. The others go in **Detection notes**.
+7. If the read is complete and gives no finding, do these steps:
+    - Report "No failed check runs on this PR", with every entry you named.
     - Skip this source.
 
-> **Why filter by `head_sha == PR_REMOTE_SHA`?** The API also returns older runs from earlier PR commits. Only runs on
-> the head GitHub holds reflect the code under review. The Checks specialist still verifies its fixes at the synced
-> head, where the base merge may already have fixed a failure.
+### Incomplete check read
+
+Say that the check read is incomplete and give the reason from `pr-state.md`. Never say "no failed checks", "clean" or
+"nothing to triage", also not in the Phase 1.4 message.
+
+- **Only `statuses`, `reviews`, `requests` or `threads` is incomplete:** the check results are still current. Triage the
+  failures. In a rollup, put the gap in **Detection notes**.
+- **Anything else is incomplete:** a newer result can be missing. List the failures that did arrive as partial results.
+  Give them no finding, dispatch or repair. In a rollup, the incomplete read is one numbered needs-you item.
 
 ### Edge cases
 
 | Scenario                                                                                                                          | Handling                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| All checks succeeded                                                                                                              | Skip this source                                                                                                                                                                                                                                                                                                                                                                       |
-| Some checks still `in_progress`                                                                                                   | Triage what failed. Do not block on in-progress checks. The user can re-run triage when they finish.                                                                                                                                                                                                                                                                                   |
-| `conclusion == "neutral"` or `"skipped"`                                                                                          | Not a failure. Skip it.                                                                                                                                                                                                                                                                                                                                                                |
-| `conclusion == "timed_out"`                                                                                                       | Include it. Tier it as `intervention`, because the root cause of a timeout requires environment context.                                                                                                                                                                                                                                                                               |
-| Re-run created multiple check runs for the same name                                                                              | Use the latest by `completed_at`                                                                                                                                                                                                                                                                                                                                                       |
+| `conclusion == "timed_out"`                                                                                                       | Tier it as `intervention`, because the root cause of a timeout requires environment context.                                                                                                                                                                                                                                                                                           |
 | Workflow has matrix jobs (e.g., `test (node 18)`, `test (node 20)`)                                                               | Each is a separate check run. Triage each independently.                                                                                                                                                                                                                                                                                                                               |
 | Provider is not GitHub Actions and full logs are unavailable                                                                      | Use annotations only. Tier on annotations alone. If the annotations are insufficient, demote the tier to `intervention`.                                                                                                                                                                                                                                                               |
 | Deploy-stage check failure                                                                                                        | Always tier as `intervention` per [checks-tier-policy.md](checks/checks-tier-policy.md)                                                                                                                                                                                                                                                                                                |
@@ -256,10 +277,12 @@ Pass an array of failed check-run objects. Each object has these fields:
 - `app.slug` (provider identity)
 - `head_sha` (must equal `PR_REMOTE_SHA`)
 - `details_url`
+- `state` (always `completed`)
 - `conclusion`
-- `started_at` / `completed_at`
+- `run_id` and `run_attempt` (empty when the check is not a GitHub Actions job)
 
-The subagent fetches annotations and logs itself via the references in `checks/`.
+The subagent fetches annotations and logs itself via the references in `checks/`. It verifies its fixes at the synced
+head, where the base merge may already have fixed a failure.
 
 ## Bot Review
 

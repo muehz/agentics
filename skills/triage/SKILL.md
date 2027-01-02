@@ -70,6 +70,8 @@ For PR settlement, use the [shared signal read](references/source-detection.md#p
 | 1 unresolved human thread alone, someone present                    | `/agentics:review feedback` for one local draft   |
 | None, including excluded bots alone                                 | Nothing to settle. Review only if requested.      |
 
+With nothing to settle, still name each check that is pending, uncertain, not clean or needs the user.
+
 When triage receives a settlement request, use [Phase 1.3](references/orchestration-lifecycle.md#13--combine-detection-results) once for a lone attended human thread, even alongside bot, check or base sync work. In a mixed run, triage keeps the other sources. Human feedback stays draft-only. In [unattended](../routing/references/contracts/unattended.md) runs, never forward, draft or post human feedback. Record `Pending Review` with one fixed needs-you bullet.
 
 ## Step 0 — Preflight (run before any mode)
