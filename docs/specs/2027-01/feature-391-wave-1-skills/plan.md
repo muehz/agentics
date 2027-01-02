@@ -311,7 +311,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 5: Evaluate the current-check slice
 
-- [ ] Complete task-5
+- [x] Complete task-5
 
 **ID:** task-5 **Dependencies:** task-3, task-4 **Parallel group:** D **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-1, `spec.md` SC-2, `spec.md` SC-3, `spec.md` SC-4, `spec.md` SC-24, `spec.md` SC-25
 
