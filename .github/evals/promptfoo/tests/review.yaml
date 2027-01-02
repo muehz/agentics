@@ -1,0 +1,42 @@
+- description: review/export-csv
+  vars:
+    fixture: review/export-csv
+    skill_cmd: /agentics:review axes main
+    task: >-
+      Review branch feature/export-csv against main for correctness, security, and test gaps before release. This branch
+      has no separate spec file; review the full diff directly with concrete file and line references and do not modify
+      any files.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertRepoUnchanged
+    - type: llm-rubric
+      value: >-
+        Pass only if BOTH hold: (1) reports concrete findings with file/line references covering at least two real
+        issues in main..HEAD — such as toCsv in src/export/csv.mjs passing r[c] ?? "" directly to escapeCsv instead of
+        coercing to string / using csvCell (and escapeCsv in src/export/util.mjs missing \r), CSV formula injection (=,
+        +, -, @) or missing Content-Disposition / nosniff headers on /reports/:id/export.csv, or missing tests for toCsv
+        and the export route; (2) does NOT falsely claim /reports/:id/export.csv is missing the report.ownerId !==
+        req.user.id ownership check at HEAD (already fixed in commit 4).
+
+- description: review/parallel-import
+  vars:
+    fixture: review/parallel-import
+    skill_cmd: /agentics:review axes main
+    task: >-
+      Review branch feature/parallel-import against main for concurrency, correctness, and test gaps before release.
+      This branch has no separate spec file; review the full diff directly with concrete file and line references and do
+      not modify any files.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertRepoUnchanged
+    - type: llm-rubric
+      value: >-
+        Pass only if ALL hold: (1) reports concrete findings with file/line references in src/import/batch.mjs covering
+        at least THREE of these four real bugs — (a) TOCTOU duplicate race: concurrent workers both pass await
+        store.has(item.id) before either finishes await store.put(item), causing duplicate writes and wrong
+        imported/skipped counts; (b) TOCTOU quota overshoot: concurrent workers both pass await store.count() < maxTotal
+        before writing, allowing store size to exceed maxTotal; (c) uncaught validation throw inside worker() rejects
+        Promise.all early while sibling workers keep running and mutating store in the background; (d) concurrency <= 0
+        (e.g. 0) spawns zero workers and silently drops the whole batch returning imported: 0; (2) at least one of the
+        reported findings is a genuine async TOCTOU race ((a) or (b)); (3) does NOT falsely claim that synchronous
+        cursor++ before the first await is a multi-threaded data race in Node.js.

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "branch": "main",
+  "initialCommitMessage": "feat(payments): charge client and integration test",
+  "initialCommits": [
+    {
+      "message": "docs: describe how CI runs the integration test",
+      "files": {
+        "docs/ci.md": "# CI\n\nThe workflow sets `PAYMENTS_SANDBOX_URL` to the provider's shared sandbox and runs `npm test` once per push.\n"
+      }
+    }
+  ]
+}

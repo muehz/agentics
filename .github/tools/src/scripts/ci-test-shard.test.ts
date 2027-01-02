@@ -196,7 +196,7 @@ test("the instrumented shard writes LCOV for the files it exercises and skips sr
   );
   assert.match(report, /^SF:.*fixture\.ts$/m);
   assert.doesNotMatch(report, /^SF:.*fixture\.test\.ts$/m);
-  assert.doesNotMatch(report, /^SF:.*evals/m);
+  assert.doesNotMatch(report, /^SF:(?:.*[\\/])?src[\\/]evals[\\/]/m);
 });
 
 test("the shard launcher schedules long-tail files first while keeping partitionTests sorted", (t) => {

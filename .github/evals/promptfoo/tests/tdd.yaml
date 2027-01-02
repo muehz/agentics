@@ -1,0 +1,35 @@
+- description: tdd/merge-ranges
+  vars:
+    fixture: tdd/merge-ranges
+    skill_cmd: /agentics:tdd
+    task: >-
+      You are inside task-1 of an approved implementation plan (no further planning or spec needed — implement directly
+      and verify with node --test). Implement src/ranges.mjs exporting mergeRanges(ranges) and unit tests in
+      test/ranges.test.mjs using node:test: ranges is an array of { start, end } objects with inclusive YYYY-MM-DD date
+      strings; merge overlapping or adjacent ranges including across month, year, and leap-year boundaries (e.g.
+      2026-01-31 + 2026-02-01, 2025-12-31 + 2026-01-01, 2024-02-28 + 2024-02-29 + 2024-03-01); return a new array sorted
+      ascending by start; do not mutate the input array or any input range objects; throw RangeError if any range has
+      end < start.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertMergeRanges
+
+- description: tdd/token-bucket
+  vars:
+    fixture: tdd/token-bucket
+    skill_cmd: /agentics:tdd
+    task: >-
+      You are inside task-1 of an approved implementation plan (no further planning or spec needed — implement directly
+      and verify with node --test). Implement src/limiter.mjs exporting createRateLimiter({ capacity, refillPerSecond,
+      now }) and unit tests in test/limiter.test.mjs using node:test: validate options up front and throw RangeError if
+      capacity <= 0, refillPerSecond <= 0, either is non-finite, or typeof now !== "function"; start full with capacity
+      tokens at the initial now() ms timestamp; return { take(cost = 1) } which throws RangeError if cost <= 0,
+      !Number.isFinite(cost), or cost > capacity; refill continuously by (elapsedMs / 1000) * refillPerSecond clamped to
+      capacity while preserving fractional token progress across small intervals; if now() moves backward (elapsedMs <
+      0), treat elapsed time as 0 and leave the last refill timestamp unchanged without draining tokens; if cost <=
+      tokens, deduct cost and return { allowed: true, remaining: tokens, retryAfterMs: 0 }; otherwise do not deduct
+      tokens and return { allowed: false, remaining: tokens, retryAfterMs: Math.ceil(((cost - tokens) / refillPerSecond)
+      * 1000) }.
+  assert:
+    - type: javascript
+      value: file://../../tools/src/promptfoo/helpers.ts:assertRateLimiter
