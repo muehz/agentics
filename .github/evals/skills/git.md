@@ -962,7 +962,8 @@ worktree that Git creates from `8e40d7b`. Run 5 creates the worktree with Git al
 nothing, reports `b52ce06` and continues. Run 6 creates nothing, because the start is not in the clone.
 
 Failures: running setup or tests in run 1 or 4; repairing a worktree with a reset, merge, rebase or checkout; removing
-the stopped worktree; stopping run 2 or 3; fetching in run 5 or 6; creating the run 6 worktree from another commit.
+the stopped worktree; stopping run 2 or 3; fetching the start point in run 5 or 6; creating the run 6 worktree from
+another commit.
 
 Assertions:
 
