@@ -7,6 +7,7 @@ import (
 
 	"github.com/muehz/agentics/hooks/go/internal/argv"
 	"github.com/muehz/agentics/hooks/go/internal/shellwords"
+	"github.com/muehz/agentics/hooks/go/internal/toolcall"
 )
 
 var (
@@ -38,6 +39,12 @@ var (
 		"wc":   newReaderGrammar([]string{"-l", "-w", "-c", "-m"}, nil, false),
 		"stat": newReaderGrammar([]string{"-L"}, []string{"-c", "--format"}, false),
 	}
+	// gitReaderGrammars are the options of the git verbs that only read and
+	// print. None of them writes a file or names a program.
+	gitReaderGrammars = map[string]readerGrammar{
+		"log":    gitLogGrammar(),
+		"status": newReaderGrammar([]string{"-s", "--short", "--porcelain", "-b", "--branch"}, nil, false),
+	}
 	countOption    = regexp.MustCompile(`^-[0-9]+$`)
 	attachedNumber = regexp.MustCompile(`^[0-9]+$`)
 )
@@ -46,6 +53,21 @@ type readerGrammar struct {
 	dataGrammar
 	// counts admits the -<count> form.
 	counts bool
+	// digits limits every value to digits, attached or not.
+	digits bool
+	// attachable names the flags that also take =<value>, and attachedOnly
+	// those that take nothing else. Neither consumes the next word.
+	attachable, attachedOnly map[string]bool
+}
+
+// gitLogGrammar lists --pretty and --format as flags, so that the word after
+// either is judged on its own, as git reads it.
+func gitLogGrammar() readerGrammar {
+	g := newReaderGrammar([]string{"--oneline", "--stat", "--name-only", "--name-status", "--pretty", "--format"}, []string{"-n"}, true)
+	g.digits = true
+	g.attachable = map[string]bool{"--pretty": true, "--format": true}
+	g.attachedOnly = map[string]bool{"--format": true}
+	return g
 }
 
 func newReaderGrammar(flags, values []string, counts bool) readerGrammar {
@@ -79,16 +101,9 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 	masked := []byte(command)
 	allUnderstood, nameGoesOnward := true, false
 	invocations := shellwords.Parse(command, shellwords.POSIX).Invocations
-	// A written file may be the configuration that a later rg inherits.
-	anyWrite := slices.ContainsFunc(invocations, writesFile)
+	parts := classifyParts(fields, invocations)
 	for n, inv := range invocations {
-		understood := understoodPart(inv)
-		var searchData []int
-		search := false
-		if !understood && !anyWrite {
-			searchData, search = inheritingSearchData(inv)
-			understood = search
-		}
+		understood, search, searchData := parts[n].understood, parts[n].search, parts[n].searchData
 		before := partPrefix
 		if understood {
 			before = partSeparators
@@ -148,6 +163,77 @@ func disregardedProtectedRows(fields normalizedFields) uint64 {
 		}
 	}
 	return rows
+}
+
+// protectedPart is what classifyParts reads of one part.
+type protectedPart struct {
+	understood bool
+	// search marks an rg that may inherit a configuration, of which only the
+	// words at searchData are disregarded.
+	search     bool
+	searchData []int
+}
+
+// classifyParts judges every part before any is masked, because whether a git
+// reading counts depends on all the others.
+func classifyParts(fields normalizedFields, invocations []shellwords.Invocation) []protectedPart {
+	// A written file may be the configuration that a later rg or git inherits.
+	anyWrite := slices.ContainsFunc(invocations, writesFile)
+	parts := make([]protectedPart, len(invocations))
+	allUnderstood := true
+	for n, inv := range invocations {
+		part := &parts[n]
+		part.understood = understoodPart(inv)
+		if !part.understood && !anyWrite {
+			part.searchData, part.search = inheritingSearchData(inv)
+			part.understood = part.search
+		}
+		allUnderstood = allUnderstood && part.understood
+	}
+	// Git can hand its output to a pager, a program that another part or the
+	// tool call can choose.
+	if !allUnderstood || anyWrite || !noPagerOverride(fields.call) {
+		for n, inv := range invocations {
+			if parts[n].understood && gitReading(inv.Words) {
+				parts[n].understood = false
+			}
+		}
+	}
+	return parts
+}
+
+// noPagerOverride reports whether the tool call's environment override is
+// readable and names no pager. Git reads PAGER when GIT_PAGER is unset.
+func noPagerOverride(call toolcall.Call) bool {
+	overrides := call.Environment()
+	if !overrides.Canonical() {
+		return false
+	}
+	for _, name := range []string{"GIT_PAGER", "PAGER"} {
+		values, uncertain := overrides.Values(name)
+		if uncertain || slices.ContainsFunc(values, func(v string) bool { return v != "" }) {
+			return false
+		}
+	}
+	return true
+}
+
+// gitReading reports whether words are a git log or status with accepted
+// options. Only the two spellings that turn the pager off may precede the verb,
+// since other global options can name a program.
+func gitReading(words []shellwords.Word) bool {
+	if words[0].Text != "git" {
+		return false
+	}
+	verb := 1
+	for verb < len(words) && (words[verb].Text == "--no-pager" || words[verb].Text == "-P") {
+		verb++
+	}
+	if verb == len(words) {
+		return false
+	}
+	grammar, ok := gitReaderGrammars[words[verb].Text]
+	return ok && readerArguments(words[verb+1:], grammar)
 }
 
 // hereBody is a here-document body, with the line that introduces it and what
@@ -322,22 +408,30 @@ func understoodCommand(words []shellwords.Word) bool {
 		return !edit.unknown && len(edit.targets) > 0 && (head != "unlink" || len(edit.targets) == 1) &&
 			!slices.ContainsFunc(edit.targets, protectedPathWord)
 	}
+	if gitReading(words) {
+		return true
+	}
 	// Without a pager reading, git grep needs its own --no-pager: an earlier
 	// part can export a pager that the tool call does not show.
 	ok, _ := inertDataInvocationWithCache(shellwords.Invocation{Words: words}, 0, nil, nil, false)
 	return ok
 }
 
-// readerArguments reports whether every option in args is on g's list. A short
-// option takes an attached value only as digits.
+// readerArguments reports whether every option in args is on g's list, with a
+// value only where g takes one. A short option takes an attached value only as
+// digits.
 func readerArguments(args []shellwords.Word, g readerGrammar) bool {
 	for _, arg := range g.spec.Scan(args).Args {
 		switch arg.Role {
 		case argv.RoleOption:
 			if !g.valueNames[arg.Name] {
+				if arg.HasValue && !g.attachable[arg.Name] || !arg.HasValue && g.attachedOnly[arg.Name] {
+					return false
+				}
 				continue
 			}
-			if !arg.HasValue || arg.Joined && !strings.HasPrefix(arg.Name, "--") && !attachedNumber.MatchString(arg.Value.Text) {
+			numeric := g.digits || arg.Joined && !strings.HasPrefix(arg.Name, "--")
+			if !arg.HasValue || numeric && !attachedNumber.MatchString(arg.Value.Text) {
 				return false
 			}
 		case argv.RoleUnknown:

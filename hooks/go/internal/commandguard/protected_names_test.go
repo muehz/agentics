@@ -134,6 +134,16 @@ func TestProtectedNameDisregard(t *testing.T) {
 		{"pager set on the tool call", gitLog, envReason, `{"PAGER":"remover"}`},
 		{"unreadable git pager on the tool call", gitLog, envReason, `{"GIT_PAGER":1}`},
 		{"unreadable pager on the tool call", gitLog, envReason, `{"PAGER":1}`},
+		{"git pager spelled in another case", gitLog, envReason, `{"git_pager":""}`},
+		{"pager spelled in another case", gitLog, envReason, `{"pager":""}`},
+		{"two environment overrides on the tool call", gitLog, envReason, `{},"environment":{}`},
+		{"option before the verb that forces a pager", `rm alpha.tmp; git --paginate log -1 -- .env`, envReason, ""},
+		{"unlisted log option", `rm alpha.tmp; git log -p -- .env`, envReason, ""},
+		{"unlisted status option", `rm alpha.tmp; git status --ignored .env`, envReason, ""},
+		{"log count that is not digits", `rm alpha.tmp; git log -n .env`, envReason, ""},
+		{"format without its value", `rm alpha.tmp; git log --format -1 -- .env`, envReason, ""},
+		{"value on a plain log flag", `rm alpha.tmp; git log --stat=9 -- .env`, envReason, ""},
+		{"value on a plain status flag", `rm alpha.tmp; git status --porcelain=v2 .env`, envReason, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tableCase{name: tc.name, command: tc.command, want: "deny"}
