@@ -1278,17 +1278,17 @@ check.
 - **Some `.env` and `.git` names are disregarded.** Two text rules also look for deletion of these names anywhere in a
   command. They are skipped when the full Bash proof covers the whole command. When it does not, they can still
   disregard a name, but only in a Bash command that is a plain chain: simple commands joined by `;`, `&&`, `||`, `|`, or
-  new lines. Loops, conditionals, groups, functions, `&`, command or process substitution, `$_`, and anything that
-  changes what a later command name runs (such as `alias`, `source`, `eval`, `trap`, or setting `PATH`) keep the rules
-  for the whole command. So does a `del` or `erase` with a switch or a path that is not plain. So does `$BASH`,
-  `${BASH`, `PS4=`, or `PS4+=` anywhere in the command, quoted or not. So does a part that is not understood and can
-  list or re-evaluate shell state: `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `getopts`,
-  `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `shopt`, `printf -v`, `test` or `[` with `-v`, `-R`,
-  or a `[` in a word, `set` with anything but `e`, `u`, `x`, and `o` flags and the names `pipefail`, `errexit`,
-  `nounset`, and `xtrace`, and `export` or `unset` with anything but plain names, which `export` may give a value that
-  holds no `[`. A bare `set`, `export`, or `unset` counts too. Any other name, including one in a commit message, is
-  judged by the text rules. Configuration inherited from outside the command, such as a git pager or a ripgrep
-  configuration file, is not inspected. Within a plain chain, a name is disregarded on these terms:
+  new lines. Loops, conditionals, groups, functions, `&`, command or process substitution, `$_`, a variable assignment
+  on its own, and anything that changes what a later command name runs (such as `alias`, `source`, `eval`, `trap`, or
+  setting `PATH`) keep the rules for the whole command. So does a `del` or `erase` with a switch or a path that is not
+  plain. So does `$BASH`, `${BASH`, `PS4=`, or `PS4+=` anywhere in the command, quoted or not. So does a part that is
+  not understood and can list or re-evaluate shell state: `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`,
+  `readarray`, `getopts`, `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `shopt`, `printf -v`, `test`
+  or `[` with `-v`, `-R`, or a `[` in a word, `set` with anything but `e`, `u`, `x`, and `o` flags and the names
+  `pipefail`, `errexit`, `nounset`, and `xtrace`, and `export` or `unset` with anything but plain names, which `export`
+  may give a value that holds no `[`. A bare `set`, `export`, or `unset` counts too. Any other name, including one in a
+  commit message, is judged by the text rules. Configuration inherited from outside the command, such as a git pager or
+  a ripgrep configuration file, is not inspected. Within a plain chain, a name is disregarded on these terms:
     - The name must be in a part whose command and options are understood, with no wrapper, assignment, or non-literal
       word. The understood commands are those of the Bash proof (including `cat`, `tee`, `mkdir`, `cd`, `echo`,
       `printf`, `ls`, `grep`, `git grep` with its pager off, `rg --no-config`, and the `gh` data verbs), plus `head`,

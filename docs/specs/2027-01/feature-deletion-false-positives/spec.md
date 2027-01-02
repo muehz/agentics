@@ -61,7 +61,8 @@ records how the user applies that last one to programs the guard does not know.
 | It is a plain chain: parts joined by `;`, `&&`, `\|\|`, a new line or `\|` | Loops, `if`, `case`, `select`, `( )` and `{ }` groups, function definitions, `&`, command and process substitution, `exec` |
 | No part changes what a later command name runs | A function, `alias`, `source`, `.`, `eval`, `trap`, `hash`, `enable`, an assignment to `PATH` |
 | No part uses `$_` or `${_}` | Any such use |
-| No part is a shell builtin that can list or re-evaluate shell state, and the command text, quoted or not, holds no `$BASH`, `${BASH`, `PS4=` or `PS4+=` | `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `getopts`, `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `printf -v`, `test` or `[` with `-v`, `-R` or a `[` in a word; `set` beyond error-handling and tracing options; `export` and `unset` beyond plain names (an `export` value may not hold `[`); a bare `set`, `export` or `unset` |
+| No variable assignment stands on its own | `x=1` before, between or after the parts |
+| No part is a shell builtin that can list or re-evaluate shell state, and the command text, quoted or not, holds no `$BASH`, `${BASH`, `PS4=` or `PS4+=` | `declare`, `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `getopts`, `let`, `wait`, `compgen`, `complete`, `compopt`, `history`, `fc`, `shopt`, `printf -v`, `test` or `[` with `-v`, `-R` or a `[` in a word; `set` beyond error-handling and tracing options; `export` and `unset` beyond plain names (an `export` value may not hold `[`); a bare `set`, `export` or `unset` |
 | When a part that holds a protected name passes something onward, every part is understood | An unknown part anywhere in that case |
 | No `del` or `erase` has a switch or a word the existing check cannot read as a plain path | `del` or `erase` with a leading `/` or `-`, or a non-literal word |
 
@@ -98,6 +99,8 @@ confirmation):
 | `grep` | Also `--include`, `--exclude`, `--exclude-dir` |
 | `rg` without `--no-config` | Only its search pattern and `-g` or `--glob` values are disregarded, never the paths it searches, because an inherited configuration can run a preprocessor on those paths. It is not understood when any part of the command writes a file, because that preprocessor would run on a file the same command wrote |
 | `docker run` | Also `-v` and `--volume` when the value ends `:ro` (assumed, pending author confirmation); for this check the child after the image must be a read-only understood command, with `--mount` as with `-v`: `ls`, `git status`, `git log`, `head`, `tail`, `wc`, `stat`, `cat`, `grep` or `rg --no-config` |
+
+Short flags may be joined, as in `-rn`.
 
 `git` accepts only `--no-pager` and `-P` ahead of `log` or `status`. Because git can hand its output to a program, a
 `git log` or `git status` outside a container counts as understood only when every part of the command is on these lists

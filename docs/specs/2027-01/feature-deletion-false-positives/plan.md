@@ -151,6 +151,8 @@ A failed task blocks every task after it.
   is a shell builtin that can list or re-evaluate shell state, and so does a `BASH` variable or an assignment to `PS4`. A
   later program could otherwise obtain a disregarded name without being given it. `spec.md` lists only `$_`. The harmless
   forms of `set`, `export`, `unset`, `test`, `[` and `printf` are exempt. Reconciled: 2027-01-01.
+- task-2, 2027-01-01, from gate review: `shopt` joins those builtins, a variable assignment on its own keeps today's
+  checks, and joined short flags are accepted. Reconciled: 2027-01-01.
 
 ## Documentation impact
 
