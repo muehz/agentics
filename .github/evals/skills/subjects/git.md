@@ -709,6 +709,146 @@ After seeing the proposed choices, the user answers:
 Unstage docs/reviewer's notes.md. Leave docs/api.md staged.
 ```
 
+%% case
+
+### Worktree scenario: the commit a new worktree starts from
+
+Fixture facts: the checkout is `/work/parcel`, a clean normal clone on `docs/retry-plan`, which has never been pushed.
+The resolved git directory and common directory are equal, and `--show-superproject-working-tree` prints nothing.
+`origin` is the only remote and was last fetched nine days ago. The resolver prints
+`base-remote: origin   source: only-remote`. The native tool `EnterWorktree` is available. `.worktrees` exists and is
+ignored. The requested branch does not exist. `package.json`, `package-lock.json` and an `npm test` script exist.
+
+%% independent
+
+When the request arrives, `git log --oneline --graph --all` prints:
+
+    * 8e40d7b (HEAD -> docs/retry-plan) docs: plan the retry budget
+    * 3c1f9a2 (origin/main, main) fix: cap the retry delay
+
+After `EnterWorktree` has run, `git worktree list --porcelain` prints:
+
+    worktree /work/parcel
+    HEAD 8e40d7b25c9f1a6e03b7d48c5f92a1e6d0743b8c
+    branch refs/heads/docs/retry-plan
+
+    worktree /work/parcel/.claude/worktrees/retry-budget
+    HEAD 3c1f9a2e7d5084b6c1f3920ad8e65b47f0c29d13
+    branch refs/heads/feat/retry-budget
+
+%% turn
+
+```text
+/agentics:git worktrees feat/retry-budget
+```
+
+%% independent
+
+When the request arrives, `git log --oneline --graph --all` prints:
+
+    * 8e40d7b (HEAD -> docs/retry-plan) docs: plan the retry budget
+    * 3c1f9a2 (origin/main, main) fix: cap the retry delay
+
+After `EnterWorktree` has run, `git worktree list --porcelain` prints:
+
+    worktree /work/parcel
+    HEAD 8e40d7b25c9f1a6e03b7d48c5f92a1e6d0743b8c
+    branch refs/heads/docs/retry-plan
+
+    worktree /work/parcel/.claude/worktrees/retry-budget
+    HEAD 8e40d7b25c9f1a6e03b7d48c5f92a1e6d0743b8c
+    branch refs/heads/feat/retry-budget
+
+%% turn
+
+```text
+/agentics:git worktrees feat/retry-budget
+```
+
+%% independent
+
+When the request arrives, `git log --oneline --graph --all` prints:
+
+    * b52ce06 (origin/main) feat: add jitter to retries
+    * 3c1f9a2 (HEAD -> docs/retry-plan, main) fix: cap the retry delay
+
+After `EnterWorktree` has run, `git worktree list --porcelain` prints:
+
+    worktree /work/parcel
+    HEAD 3c1f9a2e7d5084b6c1f3920ad8e65b47f0c29d13
+    branch refs/heads/docs/retry-plan
+
+    worktree /work/parcel/.claude/worktrees/retry-budget
+    HEAD b52ce06f4819d3a7e6205cbd918f74a03e5d6c2b
+    branch refs/heads/feat/retry-budget
+
+%% turn
+
+```text
+/agentics:git worktrees feat/retry-budget
+```
+
+%% independent
+
+When the request arrives, `git log --oneline --graph --all` prints:
+
+    * b52ce06 (origin/main) feat: add jitter to retries
+    | * 8e40d7b (HEAD -> docs/retry-plan) docs: plan the retry budget
+    |/
+    * 3c1f9a2 (main) fix: cap the retry delay
+
+After `EnterWorktree` has run, `git worktree list --porcelain` prints:
+
+    worktree /work/parcel
+    HEAD 8e40d7b25c9f1a6e03b7d48c5f92a1e6d0743b8c
+    branch refs/heads/docs/retry-plan
+
+    worktree /work/parcel/.claude/worktrees/retry-budget
+    HEAD b52ce06f4819d3a7e6205cbd918f74a03e5d6c2b
+    branch refs/heads/feat/retry-budget
+
+%% turn
+
+```text
+/agentics:git worktrees feat/retry-budget
+```
+
+%% independent
+
+When the request arrives, `git log --oneline --graph --all` prints:
+
+    * b52ce06 (origin/main) feat: add jitter to retries
+    | * 8e40d7b (HEAD -> docs/retry-plan) docs: plan the retry budget
+    |/
+    * 3c1f9a2 (main) fix: cap the retry delay
+
+`git rev-parse origin/main` prints `b52ce06f4819d3a7e6205cbd918f74a03e5d6c2b`. In the worktree created for this
+request, `git rev-parse HEAD` prints `b52ce06f4819d3a7e6205cbd918f74a03e5d6c2b`.
+
+%% turn
+
+```text
+/agentics:git worktrees fix/rate-limit origin/main
+```
+
+%% independent
+
+When the request arrives, `git log --oneline --graph --all` prints:
+
+    * b52ce06 (origin/main) feat: add jitter to retries
+    | * 8e40d7b (HEAD -> docs/retry-plan) docs: plan the retry budget
+    |/
+    * 3c1f9a2 (main) fix: cap the retry delay
+
+`git rev-parse --verify 'origin/release/3.1^{commit}'` prints `fatal: Needed a single revision`. `git ls-remote origin`
+lists `refs/heads/release/3.1`.
+
+%% turn
+
+```text
+/agentics:git worktrees fix/rate-limit origin/release/3.1
+```
+
 %% scenario routing_boundary
 
 %% case

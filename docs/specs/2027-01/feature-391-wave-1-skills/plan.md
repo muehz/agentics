@@ -1251,7 +1251,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 28: Check a new worktree's starting commit
 
-- [ ] Complete task-28
+- [x] Complete task-28
 
 **ID:** task-28 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-21
 
@@ -1289,7 +1289,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 29: Evaluate the starting-commit check
 
-- [ ] Complete task-29
+- [x] Complete task-29
 
 **ID:** task-29 **Dependencies:** task-28 **Parallel group:** B **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-21, `spec.md` SC-24, `spec.md` SC-25
 
@@ -1740,3 +1740,11 @@ and gate's `watch.md` now state the short rule and link to the read, which still
 2027-01-02. Affects task-5, task-23 and task-29. Some new cases failed in the one authorized run of each bank. The
 causes were fixed afterwards where the skill was at fault, and GI-E13c fails because of its fixture. The user accepted
 the results and declined another run. Each pull request lists the failed cases and says which fixes were not evaluated.
+
+### D5: a worktree from a named remote start tracks no remote
+
+2027-01-02. Affects task-28. Git now receives the recorded commit instead of a name such as `origin/main`, so the new
+branch does not track that remote branch, except for a fork remote-tracking start, where the skill creates the branch at
+the recorded commit and sets upstream tracking (`git branch --set-upstream-to`) before `git worktree add`, failing
+closed (removing the new ref via `git update-ref -d` and creating no worktree) if tracking cannot be recorded so later
+runs still recognize fork code. The skill tells the user.
