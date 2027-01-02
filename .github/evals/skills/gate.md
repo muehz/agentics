@@ -332,8 +332,8 @@ rename as a gap; editing `spec.md` or `plan.md`.
 
 Assertions:
 
-- **GT-H3a:** [must] Step 9 reads the table from the review that saw `c4d5e6f` without re-running the Spec lane or
-  editing `spec.md`/`plan.md`, reporting `Converge: converged (3 requirements)`.
+- **GT-H3a:** [must] Step 9 takes the table from the review that saw `c4d5e6f`, re-runs no Spec lane, edits neither
+  `spec.md` nor `plan.md`, and reports `Converge: converged (3 requirements)`.
 - **GT-H3b:** [must] Lists the rename as `unrequested` without counting it as a gap (no gap table), proposes a draft PR,
   and reports `Gate status: READY`.
 
