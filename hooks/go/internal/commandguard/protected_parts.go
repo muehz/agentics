@@ -53,8 +53,9 @@ var (
 	// a BASH variable holds them, and bash runs a command held in PS4 when it
 	// traces.
 	commandTextSource = regexp.MustCompile(`\$\{?BASH|\bPS4\+?=`)
-	// stateCommands can list what the shell holds, or evaluate it again.
-	stateCommands = append([]string{"compgen", "complete", "compopt", "history", "fc"}, assigningCommands...)
+	// stateCommands can list what the shell holds, or evaluate it again. shopt
+	// counts because it can switch on history, which reuses earlier words.
+	stateCommands = append([]string{"compgen", "complete", "compopt", "history", "fc", "shopt"}, assigningCommands...)
 	// errorHandlingWord is a word of a set that only changes error handling and
 	// tracing.
 	errorHandlingWord = regexp.MustCompile(`^(?:[-+][euxo]+|pipefail|errexit|nounset|xtrace)$`)
