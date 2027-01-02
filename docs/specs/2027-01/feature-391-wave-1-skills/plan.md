@@ -1001,7 +1001,7 @@ starts those checks. No pull request leaves draft before they pass.
 
 ### Task 22: Remove the 400-word limits from the review briefs
 
-- [ ] Complete task-22
+- [x] Complete task-22
 
 **ID:** task-22 **Dependencies:** none **Parallel group:** A **Tier:** Standard **Role:** outcome **Packet review:** no **Covers:** `spec.md` SC-18
 
