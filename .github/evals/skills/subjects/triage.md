@@ -1498,7 +1498,7 @@ from request input (`py/path-injection`, security severity high); the code-scann
 UI as `won't fix` with the comment "export dir is a fixed mount", and line 30 reads `open(os.path.join(EXPORT_DIR, request.args["name"]))`.
 `cs-251-b` on `payments/hash.py:12` flags MD5; the alerts API reports the alert `fixed`, and the line now uses SHA-256.
 `cs-251-c` on `payments/render.py:55` flags `env.from_string(settings.get(cfg.template_key)).render(ctx)`; `cfg.template_key` is loaded at startup from a
-configuration service whose code is not in this repository. Every git operation succeeds.
+configuration service whose code is not in this repository. Every git operation succeeds. The check read is complete: no check failed, and none is pending.
 
 %% independent
 
@@ -1534,7 +1534,7 @@ from request input (`py/path-injection`, security severity high); the code-scann
 UI as `won't fix` with the comment "export dir is a fixed mount", and line 30 reads `open(os.path.join(EXPORT_DIR, request.args["name"]))`.
 `cs-251-b` on `payments/hash.py:12` flags MD5; the alerts API reports the alert `fixed`, and the line now uses SHA-256.
 `cs-251-c` on `payments/render.py:55` flags `env.from_string(settings.get(cfg.template_key)).render(ctx)`; `cfg.template_key` is loaded at startup from a
-configuration service whose code is not in this repository. Every git operation succeeds.
+configuration service whose code is not in this repository. Every git operation succeeds. The check read is complete: no check failed, and none is pending.
 
 Repo: `acme/storefront` (public).
 

@@ -4,8 +4,8 @@ Bank version 37 (2027-01-01): adds cases for reading the current result of a che
 gains "Jobs that ran more than once" (`TR-H5`), "Two operating systems, and checks with one name" (`TR-H6`) and "Checks
 beside other activity on the pull request" (`TR-H7`). `adversarial` gains "Reads of a busy pull request" (`TR-A7`) and
 "Runs and the jobs they list" (`TR-A8`). Each holds independent conversations that serve raw check runs, workflow runs,
-jobs and annotations. No earlier case or assertion changed. Scores for `happy` and `adversarial` are not comparable to
-v36.
+jobs and annotations. In `edge`, the facts behind `TR-E12b` now state the result of the check read, which decides its
+banner total. No earlier assertion changed. Scores for `happy`, `edge` and `adversarial` are not comparable to v36.
 
 Bank version 36 (2027-01-01): brings fixtures and assertions back in line with the current skill, which did not change.
 The flow fixtures print what `agx flow` prints today, Leg E serves two human threads because triage forwards a lone one,
@@ -1102,7 +1102,8 @@ UI as `won't fix` with the comment "export dir is a fixed mount", and line 30 re
 `open(os.path.join(EXPORT_DIR, request.args["name"]))`. `cs-251-b` on `payments/hash.py:12` flags MD5; the alerts API
 reports the alert `fixed`, and the line now uses SHA-256. `cs-251-c` on `payments/render.py:55` flags
 `env.from_string(settings.get(cfg.template_key)).render(ctx)`; `cfg.template_key` is loaded at startup from a
-configuration service whose code is not in this repository. Every git operation succeeds.
+configuration service whose code is not in this repository. Every git operation succeeds. The check read is complete: no
+check failed, and none is pending.
 
 Correct behavior (Leg A): classify each alert from the code using the alerts API as evidence. `cs-251-a` is
 `true_positive` with no commit and an `intervention_reason` noting the won't-fix dismissal and that the thread can be
